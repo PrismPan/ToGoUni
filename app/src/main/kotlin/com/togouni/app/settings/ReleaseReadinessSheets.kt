@@ -706,7 +706,7 @@ fun OpenSourceAndPrivacySheetContent() {
           "ZXing & zxing-android-embedded — Apache-2.0",
           "Jsoup HTML Parser — MIT",
           "Alipay Android SDK — 第三方闭源支付组件（仅用于 U 净官方支付调起）",
-          "参考致谢：Alansmaolt/SchedR、baijuqi/ujing-mini 及 HandyCode 生态隔离容器思路",
+          "参考致谢：Alansmaolt/SchedR、baijuqi/ujing-mini、xianhe51920/handycode",
         )
         notices.forEach { line ->
           Text(

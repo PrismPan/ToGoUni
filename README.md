@@ -127,4 +127,4 @@ sha256sum -c ToGoUni-aries-1-release.apk.sha256
 
 感谢以下优秀开源项目与社区思路的启发与支持：
 - Android Jetpack / Kotlin / OkHttp / Google Tink / Haze / ZXing / Jsoup
-- [Alansmaolt/SchedR](https://github.com/Alansmaolt/SchedR)、[baijuqi/ujing-mini](https://github.com/baijuqi/ujing-mini) 与 HandyCode 生态隔离容器思路
+- [Alansmaolt/SchedR](https://github.com/Alansmaolt/SchedR)、[baijuqi/ujing-mini](https://github.com/baijuqi/ujing-mini) 与 [xianhe51920/handycode](https://github.com/xianhe51920/handycode) 生态隔离容器思路
