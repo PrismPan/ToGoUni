@@ -1,0 +1,20 @@
+# Normalize line endings across Windows / macOS / Linux
+* text=auto eol=lf
+
+# Shell scripts and Gradle Unix wrapper must always use LF
+gradlew text eol=lf
+*.sh text eol=lf
+
+# Windows batch scripts require CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.jar binary
+*.keystore binary
+*.jks binary
