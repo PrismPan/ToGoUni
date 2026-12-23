@@ -48,6 +48,7 @@
 
 > 展示截图均来自 `Aries 1` 真实渲染，采用 100% 纯合成演示数据（零真实个人信息）。
 
+### 🧭 核心主页与深浅色体验
 <table>
   <tr>
     <td align="center" width="25%">
@@ -68,6 +69,39 @@
     </td>
   </tr>
 </table>
+
+### 🔥 自定义壁纸、液态玻璃与二级工作台
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/wallpaper-today.png" alt="自定义壁纸与液态毛玻璃主页" width="100%"/>
+      <br/><sub><b>🖼️ 自定义壁纸主页</b><br/>离线预模糊 · 液态毛玻璃卡片</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/settings-wallpaper.png" alt="个性化与隐私安全中心（壁纸态）" width="100%"/>
+      <br/><sub><b>🎨 个性化与隐私中心</b><br/>自定义壁纸 · 加密换机备份</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/jwxs-secondary.png" alt="教务系统二级全屏工作台" width="100%"/>
+      <br/><sub><b>🎓 教务二级工作台</b><br/>学期进度 · 成绩 · 考试 · 空教室</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/parcel-secondary.png" alt="快递聚合二级全屏工作台" width="100%"/>
+      <br/><sub><b>📦 快递聚合工作台</b><br/>登机牌取件卡 · 东/西苑快筛</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🖼️ 自定义壁纸与液态毛玻璃引擎
+
+嫌默认纯色太单调？ToGoUni 内置了专为高刷与深浅色对比度打磨的**全局自定义壁纸与液态毛玻璃系统**：
+
+- 📸 **零相册全权打扰**：调用 Android 系统 **Photo Picker**，仅授权你选中的那一张照片，无需授予完整相册读取权限。
+- 🧊 **离线预模糊 + Haze 液态玻璃**：在后台线程通过纯 Kotlin 双通道盒式算法预模糊并缓存壁纸，前景 Bento 卡片与悬浮胶囊底栏呈现通透的液态毛玻璃折射效果，滑动依旧满帧丝滑。
+- 🎛️ **精细自由调参**：支持独立调节**壁纸模糊半径、暗角遮罩、卡片毛玻璃强度与不透明度**，并自动遵循 WCAG 对比度守护，深浅色文字始终清晰易读。
+- ⚡ **三档渲染性能模式**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，兼顾旗舰颜值与轻量化续航。
 
 ---
 
