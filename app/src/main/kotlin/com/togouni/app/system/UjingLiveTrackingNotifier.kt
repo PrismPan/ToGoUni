@@ -105,7 +105,11 @@ object UjingLiveTrackingNotifier {
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .setContentIntent(openIntent)
-        .setRequestPromotedOngoing(true)
+        .apply {
+          if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            setRequestPromotedOngoing(true)
+          }
+        }
         .setShortCriticalText(chipText)
         .setStyle(style)
         .build()

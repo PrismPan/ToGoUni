@@ -136,8 +136,11 @@ object TguNotificationCenter {
       .setAutoCancel(true)
       .setContentIntent(pendingIntent)
       .build()
-    runCatching {
+    if (!hasNotificationPermission(context)) return
+    try {
       NotificationManagerCompat.from(context).notify(NOTIF_ID_PARCEL_ARRIVAL, notification)
+    } catch (_: SecurityException) {
+      // User revoked POST_NOTIFICATIONS at runtime.
     }
   }
 
@@ -532,7 +535,11 @@ object TguNotificationCenter {
       .setAutoCancel(true)
       .setContentIntent(openIntent)
       .build()
-    NotificationManagerCompat.from(context).notify(notificationId, notification)
+    try {
+      NotificationManagerCompat.from(context).notify(notificationId, notification)
+    } catch (_: SecurityException) {
+      // User revoked POST_NOTIFICATIONS at runtime.
+    }
   }
 }
 
