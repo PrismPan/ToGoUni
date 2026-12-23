@@ -1,0 +1,68 @@
+name: Bug Report（缺陷反馈）
+description: 反馈应用闪退、界面异常或功能缺陷
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先搜索是否已有同类 Issue。
+        **重要**：上传截图、日志或诊断文本前，请务必删除学号、密码、Cookie、Token、手机号、取件码、运单号与准考证号。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      description: 可在「设置 → 关于」底部查看
+      placeholder: 例如：Aries 1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备型号与系统版本
+      placeholder: 例如：Xiaomi 14 / HyperOS 2 / Android 15
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: 问题所属模块
+      options:
+        - 今日工作台 / 桌面微件
+        - 课表与教务（成绩 / 考试 / 空教室）
+        - 校园一卡通与电费
+        - U 净（洗衣 / 饮水 / 淋浴 / 吹风机）
+        - 超星学习通（待办 / 作业 / 签到 / 图书馆）
+        - 快递聚合与运单追踪
+        - 设置 / 主题 / 通知 / 加密备份
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 观察到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 vs 实际表现
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志或截图（可选）
+      description: 仅粘贴已脱敏内容，严禁包含任何个人凭据或隐私信息。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私安全确认
+      options:
+        - label: 我已确认提交内容、截图和日志中不含学号、密码、Cookie、Token、手机号、取件码、运单号等个人隐私信息。
+          required: true

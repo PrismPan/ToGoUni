@@ -1,0 +1,40 @@
+{
+  "cainiao_primary": {
+    "url": "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/identity-code",
+    "loginUrl": "https://login.m.taobao.com/login.htm",
+    "appDeepLink": "taobao://m.taobao.com/tbopen/index.html?h5Url=https%3A%2F%2Fpages-fast.m.taobao.com%2Fwow%2Fz%2Funiapp%2F1011717%2Flast-mile-fe%2Fend-collect-platform%2Fidentity-code",
+    "cookieDomains": ["taobao.com", "m.taobao.com", "pages-fast.m.taobao.com", "login.m.taobao.com"],
+    "loginCookieProbeUrl": "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/identity-code"
+  },
+  "cainiao_secondary": {
+    "url": "https://pages-fast.m.taobao.com/wow/z/uniapp/1100333/last-mile-fe/m-end-school-tab/home",
+    "loginUrl": "https://login.m.taobao.com/login.htm",
+    "appDeepLink": "taobao://m.taobao.com/tbopen/index.html?h5Url=https%3A%2F%2Fpages-fast.m.taobao.com%2Fwow%2Fz%2Funiapp%2F1100333%2Flast-mile-fe%2Fm-end-school-tab%2Fhome",
+    "cookieDomains": ["taobao.com", "m.taobao.com", "pages-fast.m.taobao.com", "login.m.taobao.com"],
+    "loginCookieProbeUrl": "https://pages-fast.m.taobao.com/wow/z/uniapp/1100333/last-mile-fe/m-end-school-tab/home"
+  },
+  "pinduoduo": {
+    "url": "https://m.pinduoduo.net/mdkd/package?tab=ID_CODE",
+    "loginUrl": "https://m.pinduoduo.net/login.html?from=https%3A%2F%2Fm.pinduoduo.net%2Fmdkd%2Fpackage%3Ftab%3DID_CODE",
+    "appDeepLink": "pinduoduo://com.xunmeng.pinduoduo/mdkd/package?tab=ID_CODE",
+    "qrScanDeepLink": "pinduoduo://com.xunmeng.pinduoduo/qr_scan.html?show_album_button=true",
+    "cookieDomains": ["pinduoduo.net", "m.pinduoduo.net", "pinduoduo.com", "api.pinduoduo.com"],
+    "loginCookieProbeUrl": "https://m.pinduoduo.net/mdkd/package?tab=ID_CODE",
+    "sameOriginFrom": "https://api.pinduoduo.com/api/",
+    "sameOriginTo": "https://m.pinduoduo.net/proxy/api/api/"
+  },
+  "jd": {
+    "url": "https://convenient-h5.jd.com/identityCode?channel=xueshengjirukou",
+    "loginUrl": "https://plogin.m.jd.com/login/login?appid=100&returnurl=https%3A%2F%2Fconvenient-h5.jd.com%2FidentityCode%3Fchannel%3Dxueshengjirukou",
+    "appDeepLink": "openapp.jdmobile://virtual",
+    "cookieDomains": ["jd.com", "convenient-h5.jd.com", "plogin.m.jd.com", "trade.m.jd.com"],
+    "loginCookieProbeUrl": "https://convenient-h5.jd.com/identityCode?channel=xueshengjirukou"
+  },
+  "jd_orders": {
+    "url": "https://trade.m.jd.com/order/orderlist_jdm.shtml",
+    "loginUrl": "https://plogin.m.jd.com/login/login?appid=100&returnurl=https%3A%2F%2Ftrade.m.jd.com%2Forder%2Forderlist_jdm.shtml",
+    "appDeepLink": "openapp.jdmobile://virtual",
+    "cookieDomains": ["jd.com", "trade.m.jd.com", "plogin.m.jd.com"],
+    "loginCookieProbeUrl": "https://trade.m.jd.com/order/orderlist_jdm.shtml"
+  }
+}

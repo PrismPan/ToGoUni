@@ -1,0 +1,47 @@
+name: Campus Service Change（校园接口变更反馈）
+description: 教务、一卡通、U 净、学习通或快递平台页面/接口变动导致解析或同步异常
+title: "[Connector]: "
+labels: ["connector"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        校园系统或第三方服务更新可能导致解析异常。请尽量附带应用内**已脱敏诊断摘要**，切勿上传包含个人 Token/Cookie 的原始抓包文件。
+  - type: dropdown
+    id: connector
+    attributes:
+      label: 受影响连接器
+      options:
+        - ":connector:jwxs（教务系统）"
+        - ":connector:wxykt（校园一卡通 / 电费）"
+        - ":connector:ujing（U 净校园生活）"
+        - ":connector:chaoxing（超星学习通 / 图书馆）"
+        - ":connector:parcel（快递聚合 / 物流追踪）"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本
+      placeholder: 例如：Aries 1
+    validations:
+      required: true
+  - type: textarea
+    id: symptom
+    attributes:
+      label: 异常现象与错误提示
+      placeholder: 请描述发生异常的具体操作、提示文案与是否可稳定复现
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 应用内脱敏诊断摘要（可选）
+      description: 可在对应服务右上角「⋯」中使用内置脱敏诊断复制，提交前请再次确认无个人信息。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 隐私与合规确认
+      options:
+        - label: 我已确认提交内容已完全脱敏，且不包含任何绕过人机验证、代签或抢座类诉求。
+          required: true

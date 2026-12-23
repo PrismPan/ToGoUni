@@ -1,0 +1,37 @@
+ToGoUni
+Copyright 2026 PrismPan (https://github.com/PrismPan/ToGoUni)
+
+This product is licensed under the Apache License, Version 2.0.
+
+========================================================================
+Third-Party Open-Source Dependencies
+========================================================================
+
+- Android Jetpack (Compose, Material 3, Room, Glance, DataStore, WebKit,
+  Lifecycle, Activity, Core) — Apache License 2.0
+- Kotlin Standard Library, kotlinx.coroutines, kotlinx.serialization —
+  Apache License 2.0
+- OkHttp (Square) — Apache License 2.0
+- Google Tink Crypto (tink-android) — Apache License 2.0
+- Haze (Chris Banes) — Apache License 2.0
+- ZXing & zxing-android-embedded — Apache License 2.0
+- Jsoup HTML Parser — MIT License
+
+========================================================================
+Third-Party Proprietary Binary Dependency Notice
+========================================================================
+
+- Alipay Android SDK (com.alipay.sdk:alipaysdk-android)
+  Used strictly inside `:connector:ujing` to invoke the official Alipay
+  payment flow for Ujing campus laundry/water/dryer services. This SDK
+  is distributed under Ant Group / Alipay's own terms and is not covered
+  by the Apache License 2.0 of ToGoUni.
+
+========================================================================
+Community Acknowledgements
+========================================================================
+
+Design inspirations and ecosystem references:
+- Alansmaolt/SchedR
+- baijuqi/ujing-mini
+- HandyCode isolated container workflow ideas

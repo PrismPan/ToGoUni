@@ -1,0 +1,9 @@
+{
+  "code": 200,
+  "success": true,
+  "msg": "操作成功",
+  "data": {
+    "income": 10000.0,
+    "expenses": 34850.0
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "code": 200,
+  "success": true,
+  "msg": "操作成功",
+  "data": {
+    "retcode": "0",
+    "errmsg": null,
+    "card": [
+      {
+        "account": "9999",
+        "cardname": "学生卡",
+        "db_balance": 4250,
+        "unsettle_amount": 500,
+        "elec_accamt": 1200,
+        "lostflag": 0,
+        "freezeflag": 0,
+        "voucherStatus": 0
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+name: Feature Request（功能建议）
+description: 提出新功能建议或体验优化想法
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 场景与痛点
+      description: 描述您在日常校园使用中遇到的问题或希望改善的场景
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 描述您期望的交互、功能或展示效果
+    validations:
+      required: true
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: 合规确认
+      options:
+        - label: 该建议符合项目纯本地直连与反滥用原则（不涉及定时抢座、并发刷接口、虚拟定位、自动代签或绕过验证码）。
+          required: true

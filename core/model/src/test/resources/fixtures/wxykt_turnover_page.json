@@ -1,0 +1,41 @@
+{
+  "code": 200,
+  "success": true,
+  "msg": "操作成功",
+  "data": {
+    "total": 2,
+    "size": 8,
+    "current": 1,
+    "pages": 1,
+    "records": [
+      {
+        "pid": "tx_001",
+        "orderId": "ORD20261208001",
+        "fromJnNumber": 1001,
+        "tranamt": 1350,
+        "cardBalance": 4250,
+        "typeFrom": "2",
+        "turnoverType": "二维码支付",
+        "payName": "校园卡",
+        "toMerchant": "东苑第一食堂",
+        "locationName": "东苑食堂二楼",
+        "resume": "餐饮消费",
+        "jndatetimeStr": "2026-12-08 12:15:30"
+      },
+      {
+        "pid": "tx_002",
+        "orderId": "ORD20261207009",
+        "fromJnNumber": 1000,
+        "tranamt": 10000,
+        "cardBalance": 5600,
+        "typeFrom": "1",
+        "turnoverType": "充值",
+        "payName": "银行卡圈存",
+        "toMerchant": "校园卡充值",
+        "locationName": "线上服务",
+        "resume": "一卡通充值",
+        "jndatetimeStr": "2026-12-07 18:02:11"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "code": 200,
+  "success": true,
+  "msg": "操作成功",
+  "data": {
+    "uuid": "11111111-2222-3333-4444-555555555555",
+    "numberKeyboard": "9876543210",
+    "lowerLetterKeyboard": "mnbvcxzlkjhgfdsapoiuytrewq",
+    "upperLetterKeyboard": "MNBVCXZLKJHGFDSAPOIUYTREWQ",
+    "symbolKeyboard": "_\"^;$'%`|+:.#@&~?><,!/}{][-\\*"
+  }
+}

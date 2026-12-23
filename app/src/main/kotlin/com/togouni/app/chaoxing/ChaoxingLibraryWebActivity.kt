@@ -1,0 +1,518 @@
+package com.togouni.app.chaoxing
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.Address
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.togouni.connector.chaoxing.ChaoxingSignInEngine
+import com.togouni.core.designsystem.theme.TguTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.coroutines.resume
+
+/**
+ * In-app authenticated WebView for Tiangong University Library seatengine selection & QR check-in.
+ * Uses ToGoUni's already-logged-in Chaoxing cookies (synced before launch) and real device
+ * geolocation callback so students can complete official QR check-in without leaving ToGoUni.
+ */
+class ChaoxingLibraryWebActivity : ComponentActivity() {
+
+  private var webView: WebView? = null
+  private var pendingGeoOrigin: String? = null
+  private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+  private val pendingBridgeCallbackIds = mutableListOf<String>()
+
+  private val locationPermissionLauncher = registerForActivityResult(
+    ActivityResultContracts.RequestMultiplePermissions(),
+  ) { grants ->
+    val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+      grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    val origin = pendingGeoOrigin
+    val cb = pendingGeoCallback
+    pendingGeoOrigin = null
+    pendingGeoCallback = null
+    if (origin != null && cb != null) {
+      cb.invoke(origin, granted, false)
+    }
+    if (pendingBridgeCallbackIds.isNotEmpty()) {
+      val ids = pendingBridgeCallbackIds.toList()
+      pendingBridgeCallbackIds.clear()
+      if (granted) {
+        ids.forEach { resolveRealLocationForBridge(it) }
+      } else {
+        ids.forEach { deliverBridgeLocationError(it, "未授予系统定位权限") }
+      }
+    }
+  }
+
+  private inner class SignInLocationJsBridge {
+    @JavascriptInterface
+    fun requestRealLocation(callbackId: String) {
+      val cleanId = callbackId.trim().take(64)
+      if (cleanId.isBlank() || !SAFE_CALLBACK_ID_REGEX.matches(cleanId)) return
+      runOnUiThread {
+        val currentUrl = webView?.url.orEmpty()
+        if (!isTrustedChaoxingUrl(currentUrl)) {
+          deliverBridgeLocationError(cleanId, "仅支持学习通官方域名定位")
+          return@runOnUiThread
+        }
+        if (hasLocationPermission()) {
+          resolveRealLocationForBridge(cleanId)
+        } else {
+          pendingBridgeCallbackIds += cleanId
+          locationPermissionLauncher.launch(
+            arrayOf(
+              Manifest.permission.ACCESS_FINE_LOCATION,
+              Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+          )
+        }
+      }
+    }
+  }
+
+  private fun hasLocationPermission(): Boolean {
+    val fineGranted = ContextCompat.checkSelfPermission(
+      this,
+      Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED
+    val coarseGranted = ContextCompat.checkSelfPermission(
+      this,
+      Manifest.permission.ACCESS_COARSE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED
+    return fineGranted || coarseGranted
+  }
+
+  private fun isTrustedChaoxingUrl(url: String): Boolean {
+    val host = runCatching { Uri.parse(url).host?.lowercase(Locale.ROOT).orEmpty() }.getOrDefault("")
+    return host == "chaoxing.com" || host.endsWith(".chaoxing.com")
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun resolveRealLocationForBridge(callbackId: String) {
+    lifecycleScope.launch {
+      val loc = fetchBestRealLocation()
+      if (loc == null) {
+        deliverBridgeLocationError(callbackId, "暂未获取到系统定位，请打开位置服务后重试")
+        return@launch
+      }
+      val (bdLat, bdLng) = ChaoxingSignInEngine.wgs84ToBd09(loc.latitude, loc.longitude)
+      val (gcjLat, gcjLng) = ChaoxingSignInEngine.wgs84ToGcj02(loc.latitude, loc.longitude)
+      val address = reverseGeocodeAddress(loc.latitude, loc.longitude).ifBlank { "天津工业大学" }
+      val payload = JSONObject().apply {
+        put("success", true)
+        put("result", 1)
+        put("latitude", String.format(Locale.US, "%.6f", bdLat).toDouble())
+        put("longitude", String.format(Locale.US, "%.6f", bdLng).toDouble())
+        put("latitude_gd", String.format(Locale.US, "%.6f", gcjLat).toDouble())
+        put("longitude_gd", String.format(Locale.US, "%.6f", gcjLng).toDouble())
+        put("address", address)
+        put("locationText", address)
+      }.toString()
+      deliverBridgeLocationPayload(callbackId, payload)
+    }
+  }
+
+  private fun deliverBridgeLocationError(callbackId: String, message: String) {
+    val payload = JSONObject().apply {
+      put("success", false)
+      put("result", 0)
+      put("message", message)
+    }.toString()
+    deliverBridgeLocationPayload(callbackId, payload)
+  }
+
+  private fun deliverBridgeLocationPayload(callbackId: String, jsonPayload: String) {
+    val wv = webView ?: return
+    val escapedId = JSONObject.quote(callbackId)
+    val js = "window.__tguDeliverSignInLocation && window.__tguDeliverSignInLocation($escapedId, $jsonPayload);"
+    runOnUiThread {
+      if (webView === wv) {
+        wv.evaluateJavascript(js, null)
+      }
+    }
+  }
+
+  @SuppressLint("MissingPermission")
+  private suspend fun fetchBestRealLocation(): Location? {
+    val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+    val providers = listOf(
+      LocationManager.FUSED_PROVIDER,
+      LocationManager.NETWORK_PROVIDER,
+      LocationManager.GPS_PROVIDER,
+    )
+    val cached = (providers + LocationManager.PASSIVE_PROVIDER).mapNotNull { provider ->
+      runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+    }.maxByOrNull { it.time }
+    val now = System.currentTimeMillis()
+    if (cached != null && now - cached.time in 0L..120_000L && cached.accuracy in 0.1f..100f) {
+      return cached
+    }
+    val enabled = providers.filter { p ->
+      runCatching { lm.allProviders.contains(p) && lm.isProviderEnabled(p) }.getOrDefault(false)
+    }
+    for (provider in enabled) {
+      val fresh = withTimeoutOrNull(4_500L) {
+        suspendCancellableCoroutine<Location?> { cont ->
+          val signal = CancellationSignal()
+          cont.invokeOnCancellation { signal.cancel() }
+          runCatching {
+            lm.getCurrentLocation(provider, signal, mainExecutor) { location ->
+              if (cont.isActive) cont.resume(location)
+            }
+          }.onFailure {
+            if (cont.isActive) cont.resume(null)
+          }
+        }
+      }
+      if (fresh != null) return fresh
+    }
+    return cached?.takeIf { now - it.time in 0L..300_000L }
+  }
+
+  private suspend fun reverseGeocodeAddress(latitude: Double, longitude: Double): String =
+    withContext(Dispatchers.IO) {
+      if (!Geocoder.isPresent()) return@withContext ""
+      val geocoder = runCatching { Geocoder(this@ChaoxingLibraryWebActivity, Locale.CHINA) }.getOrNull()
+        ?: return@withContext ""
+      val addr: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        withTimeoutOrNull(2_000L) {
+          suspendCancellableCoroutine { cont ->
+            runCatching {
+              geocoder.getFromLocation(latitude, longitude, 1) { list ->
+                if (cont.isActive) cont.resume(list.firstOrNull())
+              }
+            }.onFailure {
+              if (cont.isActive) cont.resume(null)
+            }
+          }
+        }
+      } else {
+        withTimeoutOrNull(2_000L) {
+          @Suppress("DEPRECATION")
+          runCatching { geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull() }.getOrNull()
+        }
+      }
+      if (addr == null) return@withContext ""
+      val line = runCatching { addr.getAddressLine(0)?.trim().orEmpty() }.getOrDefault("")
+      if (line.isNotBlank()) return@withContext line.take(80)
+      listOfNotNull(
+        addr.adminArea?.takeIf(String::isNotBlank),
+        addr.locality?.takeIf(String::isNotBlank),
+        addr.subLocality?.takeIf(String::isNotBlank),
+        addr.thoroughfare?.takeIf(String::isNotBlank),
+        addr.featureName?.takeIf(String::isNotBlank),
+      ).distinct().joinToString("").take(80)
+    }
+
+  @OptIn(ExperimentalMaterial3Api::class)
+  @SuppressLint("SetJavaScriptEnabled")
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
+
+    val titleText = intent.getStringExtra(EXTRA_TITLE) ?: "天工大图书馆选座"
+    val hintText = intent.getStringExtra(EXTRA_HINT).orEmpty()
+    val targetUrl = intent.getStringExtra(EXTRA_URL)
+    val enableSignInBridge = intent.getBooleanExtra(EXTRA_ENABLE_SIGN_IN_BRIDGE, false)
+    if (targetUrl.isNullOrBlank()) {
+      finish()
+      return
+    }
+    setResult(RESULT_OK)
+
+    setContent {
+      BackHandler {
+        val current = webView
+        if (current != null && current.canGoBack()) {
+          current.goBack()
+        } else {
+          finish()
+        }
+      }
+
+      TguTheme {
+        var progress by remember { mutableIntStateOf(0) }
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        ) {
+          TopAppBar(
+            title = {
+              Column {
+                Text(
+                  text = titleText,
+                  style = MaterialTheme.typography.titleMedium,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                if (hintText.isNotBlank()) {
+                  Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            },
+            navigationIcon = {
+              IconButton(onClick = { finish() }) {
+                Icon(Icons.Rounded.Close, contentDescription = "关闭")
+              }
+            },
+            actions = {
+              IconButton(onClick = { webView?.reload() }) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+              }
+            },
+          )
+          if (progress in 1..99) {
+            LinearProgressIndicator(
+              progress = { progress / 100f },
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          AndroidView(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f),
+            factory = { ctx ->
+              WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                settings.apply {
+                  javaScriptEnabled = true
+                  domStorageEnabled = true
+                  setGeolocationEnabled(true)
+                  useWideViewPort = true
+                  loadWithOverviewMode = true
+                  textZoom = 100
+                  setSupportMultipleWindows(false)
+                  builtInZoomControls = true
+                  displayZoomControls = false
+                  mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                  if (enableSignInBridge && !userAgentString.contains("ChaoXingStudy", ignoreCase = true)) {
+                    userAgentString = "$userAgentString $CHAOXING_UA_SUFFIX"
+                  }
+                }
+                if (enableSignInBridge) {
+                  addJavascriptInterface(SignInLocationJsBridge(), "__tguSignInLoc")
+                }
+                webChromeClient = object : WebChromeClient() {
+                  override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                  }
+
+                  override fun onGeolocationPermissionsShowPrompt(
+                    origin: String?,
+                    callback: GeolocationPermissions.Callback?,
+                  ) {
+                    if (origin.isNullOrBlank() || callback == null) return
+                    val trusted = origin.contains("chaoxing.com", ignoreCase = true) ||
+                      origin.contains("tiangong.edu.cn", ignoreCase = true)
+                    if (!trusted) {
+                      callback.invoke(origin, false, false)
+                      return
+                    }
+                    val fineGranted = ContextCompat.checkSelfPermission(
+                      this@ChaoxingLibraryWebActivity,
+                      Manifest.permission.ACCESS_FINE_LOCATION,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    val coarseGranted = ContextCompat.checkSelfPermission(
+                      this@ChaoxingLibraryWebActivity,
+                      Manifest.permission.ACCESS_COARSE_LOCATION,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (fineGranted || coarseGranted) {
+                      callback.invoke(origin, true, false)
+                    } else {
+                      pendingGeoOrigin = origin
+                      pendingGeoCallback = callback
+                      locationPermissionLauncher.launch(
+                        arrayOf(
+                          Manifest.permission.ACCESS_FINE_LOCATION,
+                          Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ),
+                      )
+                    }
+                  }
+                }
+                webViewClient = object : WebViewClient() {
+                  override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                  ): Boolean {
+                    val uri = request?.url ?: return false
+                    val scheme = uri.scheme?.lowercase().orEmpty()
+                    return scheme != "http" && scheme != "https"
+                  }
+
+                  override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (enableSignInBridge && view != null && !url.isNullOrBlank() && isTrustedChaoxingUrl(url)) {
+                      view.evaluateJavascript(SIGN_IN_LOCATION_BRIDGE_SHIM_JS, null)
+                    }
+                  }
+                }
+                webView = this
+                loadUrl(targetUrl)
+              }
+            },
+          )
+        }
+      }
+    }
+  }
+
+  override fun onDestroy() {
+    webView?.apply {
+      stopLoading()
+      loadUrl("about:blank")
+      destroy()
+    }
+    webView = null
+    super.onDestroy()
+  }
+
+  companion object {
+    private const val EXTRA_TITLE = "extra_title"
+    private const val EXTRA_URL = "extra_url"
+    private const val EXTRA_HINT = "extra_hint"
+    private const val EXTRA_ENABLE_SIGN_IN_BRIDGE = "extra_enable_sign_in_bridge"
+    private const val CHAOXING_UA_SUFFIX =
+      "com.chaoxing.mobile/ChaoXingStudy_3_6.1.4_android_phone_10817_249"
+    private val SAFE_CALLBACK_ID_REGEX = Regex("""^[A-Za-z0-9_-]{1,64}$""")
+
+    /**
+     * Compliant real-location JSBridge shim for official Chaoxing sign-in H5 pages.
+     * Strictly bridges `CLIENT_USER_LOCATION` to Android's real LocationManager; never fabricates
+     * coordinates and never interacts with agreements, login dialogs, or captchas.
+     */
+    private val SIGN_IN_LOCATION_BRIDGE_SHIM_JS = """
+      (function() {
+        if (window.__tguSignInBridgeInstalled || !window.__tguSignInLoc) return;
+        window.__tguSignInBridgeInstalled = true;
+        var callbacks = {};
+        var boundHandlers = {};
+        var seq = 0;
+
+        window.__tguDeliverSignInLocation = function(id, resp) {
+          var cb = callbacks[id];
+          delete callbacks[id];
+          try {
+            if (typeof cb === 'function') {
+              cb(resp);
+            } else if (typeof cb === 'string' && typeof window[cb] === 'function') {
+              window[cb](resp);
+            }
+          } catch (e) {}
+          var listeners = boundHandlers['CLIENT_USER_LOCATION'] || [];
+          for (var i = 0; i < listeners.length; i++) {
+            try { listeners[i](resp); } catch (e) {}
+          }
+        };
+
+        window.jsBridge = window.jsBridge || {};
+        var origBind = typeof window.jsBridge.bind === 'function' ? window.jsBridge.bind.bind(window.jsBridge) : null;
+        window.jsBridge.bind = function(name, handler) {
+          if (name === 'CLIENT_USER_LOCATION' && typeof handler === 'function') {
+            boundHandlers[name] = boundHandlers[name] || [];
+            if (boundHandlers[name].indexOf(handler) === -1) boundHandlers[name].push(handler);
+          }
+          if (origBind) {
+            try { return origBind(name, handler); } catch (e) {}
+          }
+        };
+
+        var origPost = typeof window.jsBridge.postNotification === 'function'
+          ? window.jsBridge.postNotification.bind(window.jsBridge)
+          : null;
+        window.jsBridge.postNotification = function(name, userInfo) {
+          if (name === 'CLIENT_USER_LOCATION') {
+            var id = 'loc_' + (++seq);
+            if (userInfo && userInfo.callback) {
+              callbacks[id] = userInfo.callback;
+            }
+            window.__tguSignInLoc.requestRealLocation(id);
+            return;
+          }
+          if (origPost) {
+            return origPost(name, userInfo);
+          }
+        };
+      })();
+    """.trimIndent()
+
+    fun createIntent(
+      context: Context,
+      title: String,
+      url: String,
+      hint: String = "",
+      enableSignInBridge: Boolean = false,
+    ): Intent =
+      Intent(context, ChaoxingLibraryWebActivity::class.java)
+        .putExtra(EXTRA_TITLE, title)
+        .putExtra(EXTRA_URL, url)
+        .putExtra(EXTRA_HINT, hint)
+        .putExtra(EXTRA_ENABLE_SIGN_IN_BRIDGE, enableSignInBridge)
+  }
+}

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Woven Aqua-Cyan U Cradle (Uni / Campus Hub / Forward Vessel) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M37,50L37,56.5A17,17 0,0 0,71 56.5L71,50"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="7.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="71"
+                android:endY="74"
+                android:startX="37"
+                android:startY="50"
+                android:type="linear">
+                <item
+                    android:color="#7EF4EA"
+                    android:offset="0.0" />
+                <item
+                    android:color="#41D4DC"
+                    android:offset="0.55" />
+                <item
+                    android:color="#38B6F0"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Pure White Architectural T Portal (Tiangong / ToGo) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.5,37L72.5,37"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="7.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,37L54,49"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="7.4" />
+
+    <!-- Warm Coral-Amber Campus Beacon Node nestled at the heart of the U cradle -->
+    <path android:pathData="M54,61.5m-4.2,0a4.2,4.2 0,1 1,8.4 0a4.2,4.2 0,1 1,-8.4 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="58.2"
+                android:endY="65.7"
+                android:startX="49.8"
+                android:startY="57.3"
+                android:type="linear">
+                <item
+                    android:color="#FFB37B"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FF7F5C"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

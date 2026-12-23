@@ -1,0 +1,92 @@
+{
+  "rwbgLists": [],
+  "allUnits": 7.5,
+  "csz": "1",
+  "jcsjbs": [
+    {"jc": "1", "kssj": "0820", "jssj": "0905"},
+    {"jc": "2", "kssj": "0915", "jssj": "1000"},
+    {"jc": "3", "kssj": "1020", "jssj": "1105"},
+    {"jc": "4", "kssj": "1115", "jssj": "1200"},
+    {"jc": "5", "kssj": "1400", "jssj": "1445"},
+    {"jc": "6", "kssj": "1455", "jssj": "1540"},
+    {"jc": "7", "kssj": "1600", "jssj": "1645"},
+    {"jc": "8", "kssj": "1655", "jssj": "1740"},
+    {"jc": "9", "kssj": "1830", "jssj": "1915"},
+    {"jc": "10", "kssj": "1925", "jssj": "2010"}
+  ],
+  "xkxx": [{}],
+  "dateList": [
+    {
+      "programPlanCode": "202600000001",
+      "programPlanName": "软件工程培养方案",
+      "totalUnits": 7.5,
+      "courseCalendarList": null,
+      "selectCourseList": [
+        {
+          "id": {
+            "coureNumber": "CS100001",
+            "coureSequenceNumber": "01",
+            "executiveEducationPlanNumber": "2026-2027-1-1",
+            "studentNumber": "0000000000"
+          },
+          "courseName": "数据结构与算法",
+          "attendClassTeacher": "张明",
+          "unit": 4.0,
+          "coursePropertiesName": "必修",
+          "timeAndPlaceList": [
+            {
+              "campusName": "主校区",
+              "teachingBuildingName": "第二公共教学楼",
+              "classroomName": "B201",
+              "classDay": 1,
+              "classSessions": 1,
+              "continuingSession": 2,
+              "classWeek": "111111111111111100000000",
+              "weekDescription": "1-16周",
+              "coureName": "数据结构与算法",
+              "coursePropertiesName": "必修"
+            },
+            {
+              "campusName": "主校区",
+              "teachingBuildingName": "软件学院楼",
+              "classroomName": "A405",
+              "classDay": 3,
+              "classSessions": 5,
+              "continuingSession": 2,
+              "classWeek": "001111111100000000000000",
+              "weekDescription": "3-10周",
+              "coureName": "数据结构与算法",
+              "coursePropertiesName": "必修"
+            }
+          ]
+        },
+        {
+          "id": {
+            "coureNumber": "MA100002",
+            "coureSequenceNumber": "03",
+            "executiveEducationPlanNumber": "2026-2027-1-1",
+            "studentNumber": "0000000000"
+          },
+          "courseName": "概率论与数理统计",
+          "attendClassTeacher": "李华",
+          "unit": 3.5,
+          "coursePropertiesName": "必修",
+          "timeAndPlaceList": [
+            {
+              "campusName": "主校区",
+              "teachingBuildingName": "第一公共教学楼",
+              "classroomName": "C302",
+              "classDay": 2,
+              "classSessions": 3,
+              "continuingSession": 2,
+              "classWeek": "111111111111111111000000",
+              "weekDescription": "1-18周",
+              "coureName": "概率论与数理统计",
+              "coursePropertiesName": "必修"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

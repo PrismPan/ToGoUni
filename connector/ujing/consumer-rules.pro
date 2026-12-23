@@ -1,0 +1,13 @@
+# Keep Alipay SDK classes bundled via :connector:ujing
+-keep class com.alipay.android.app.IAlixPay { *; }
+-keep class com.alipay.android.app.IAlixPay$Stub { *; }
+-keep class com.alipay.android.app.IRemoteServiceCallback { *; }
+-keep class com.alipay.android.app.IRemoteServiceCallback$Stub { *; }
+-keep class com.alipay.sdk.app.PayTask { public *; }
+-keep class com.alipay.sdk.app.AuthTask { public *; }
+-keep class com.alipay.sdk.app.H5PayCallback { *; }
+-keep class com.ta.utdid2.** { *; }
+-keep class com.ut.device.** { *; }
+-dontwarn com.alipay.**
+-dontwarn com.ta.utdid2.**
+-dontwarn com.ut.device.**

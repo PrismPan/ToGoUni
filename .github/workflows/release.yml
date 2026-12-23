@@ -1,0 +1,166 @@
+name: Release Signed APK
+
+on:
+  push:
+    tags:
+      - "aries-*"
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to package (e.g. aries-1)"
+        required: true
+        default: "aries-1"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Verify & Draft GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve and validate release version
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION_NAME="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_CODE="$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Failed to parse versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          EXPECTED_SLUG="$(echo "$VERSION_NAME" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')"
+          if [ "$TAG" != "$EXPECTED_SLUG" ] && [ "$TAG" != "v$EXPECTED_SLUG" ] && [ "$TAG" != "$VERSION_NAME" ]; then
+            echo "::error::Tag '$TAG' does not match app/build.gradle.kts versionName '$VERSION_NAME' (expected '$EXPECTED_SLUG' or 'v$EXPECTED_SLUG')"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Validate signing secrets
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.TGU_RELEASE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.TGU_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TGU_RELEASE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TGU_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in KS_B64 KS_PASS KEY_ALIAS KEY_PASS; do
+            if [ -z "${!var}" ]; then
+              echo "::error::Missing required GitHub Actions release signing secret ($var)."
+              exit 1
+            fi
+          done
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses & install API 37
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "build-tools;36.0.0" || true
+          "$SDKMANAGER" --install "platforms;android-37.0" || "$SDKMANAGER" --install "platforms;android-37"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Decode release keystore
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.TGU_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          echo "$KS_B64" | base64 --decode > "$RUNNER_TEMP/togouni-release.jks"
+          chmod 600 "$RUNNER_TEMP/togouni-release.jks"
+
+      - name: Run full unit tests and build signed Release APK
+        env:
+          TGU_RELEASE_STORE_FILE: ${{ runner.temp }}/togouni-release.jks
+          TGU_RELEASE_STORE_PASSWORD: ${{ secrets.TGU_RELEASE_STORE_PASSWORD }}
+          TGU_RELEASE_KEY_ALIAS: ${{ secrets.TGU_RELEASE_KEY_ALIAS }}
+          TGU_RELEASE_KEY_PASSWORD: ${{ secrets.TGU_RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew :core:model:test testDebugUnitTest :app:assembleRelease --console=plain
+
+      - name: Verify APK signature and generate SHA-256 checksum
+        id: pkg
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$SRC_APK" ]; then
+            echo "::error::Expected signed APK not found at $SRC_APK"
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          VERIFY_OUT="$("$APKSIGNER" verify --verbose --print-certs "$SRC_APK")"
+          echo "$VERIFY_OUT"
+          CERT_SHA256="$(echo "$VERIFY_OUT" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1)"
+
+          mkdir -p dist
+          OUT_NAME="ToGoUni-${TAG}-release.apk"
+          cp "$SRC_APK" "dist/${OUT_NAME}"
+          (cd dist && sha256sum "${OUT_NAME}" > "${OUT_NAME}.sha256")
+          APK_SHA256="$(cut -d ' ' -f 1 "dist/${OUT_NAME}.sha256")"
+
+          echo "apk_name=${OUT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: Cleanup temporary keystore
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/togouni-release.jks"
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "ToGoUni ${{ steps.meta.outputs.version_name }}"
+          draft: true
+          generate_release_notes: true
+          body: |
+            ## ToGoUni ${{ steps.meta.outputs.version_name }}
+
+            - **Android 最低版本**：Android 12 (API 31+)
+            - **versionName / versionCode**：`${{ steps.meta.outputs.version_name }}` / `${{ steps.meta.outputs.version_code }}`
+            - **APK SHA-256**：`${{ steps.pkg.outputs.apk_sha256 }}`
+            - **签名证书 SHA-256**：`${{ steps.pkg.outputs.cert_sha256 }}`
+
+            安装前可使用以下命令核对安装包完整性：
+            ```bash
+            sha256sum -c ${{ steps.pkg.outputs.apk_name }}.sha256
+            ```
+          files: |
+            dist/${{ steps.pkg.outputs.apk_name }}
+            dist/${{ steps.pkg.outputs.apk_name }}.sha256

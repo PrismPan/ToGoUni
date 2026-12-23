@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep Tiangong Royal Indigo to Ocean Teal flat diagonal gradient -->
+    <path android:pathData="M0,0H108V108H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="104"
+                android:endY="106"
+                android:startX="8"
+                android:startY="4"
+                android:type="linear">
+                <item
+                    android:color="#234BC2"
+                    android:offset="0.0" />
+                <item
+                    android:color="#16307A"
+                    android:offset="0.52" />
+                <item
+                    android:color="#0C5E75"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle luminous upper-right flat geometric wash -->
+    <path
+        android:fillColor="#1672F0E6"
+        android:pathData="M90,14m-42,0a42,42 0,1 1,84 0a42,42 0,1 1,-84 0" />
+
+    <!-- Subtle deep bottom-left anchor wash -->
+    <path
+        android:fillColor="#22071433"
+        android:pathData="M16,96m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0" />
+
+    <!-- Delicate woven orbital latitude ring echoing Tiangong engineering heritage -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-41,0a41,41 0,1 1,82 0a41,41 0,1 1,-82 0"
+        android:strokeWidth="0.9"
+        android:strokeColor="#18FFFFFF" />
+</vector>
