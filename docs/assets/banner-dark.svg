@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="ToGoUni Aries 1 — Tiangong University Open-Source Campus App">
+  <defs>
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1328"/>
+      <stop offset="52%" stop-color="#101B36"/>
+      <stop offset="100%" stop-color="#0B2230"/>
+    </linearGradient>
+    <linearGradient id="icon-bg-d" x1="8%" y1="4%" x2="96%" y2="98%">
+      <stop offset="0%" stop-color="#2855D6"/>
+      <stop offset="52%" stop-color="#193688"/>
+      <stop offset="100%" stop-color="#0D6882"/>
+    </linearGradient>
+    <linearGradient id="u-grad-d" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7EF4EA"/>
+      <stop offset="55%" stop-color="#41D4DC"/>
+      <stop offset="100%" stop-color="#38B6F0"/>
+    </linearGradient>
+    <linearGradient id="dot-grad-d" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFB37B"/>
+      <stop offset="100%" stop-color="#FF7F5C"/>
+    </linearGradient>
+    <linearGradient id="title-grad-d" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="65%" stop-color="#A5E8FF"/>
+      <stop offset="100%" stop-color="#7EF4EA"/>
+    </linearGradient>
+    <filter id="card-shadow-d" x="-14%" y="-14%" width="128%" height="132%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <clipPath id="banner-clip-d">
+      <rect x="0" y="0" width="1200" height="320" rx="28"/>
+    </clipPath>
+    <clipPath id="icon-clip-d">
+      <rect x="0" y="0" width="144" height="144" rx="34"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#banner-clip-d)">
+    <rect width="1200" height="320" fill="url(#bg-dark)"/>
+
+    <!-- Ambient luminous glows -->
+    <circle cx="1060" cy="40" r="220" fill="#38B6F0" opacity="0.14"/>
+    <circle cx="170" cy="300" r="200" fill="#2563EB" opacity="0.15"/>
+    <circle cx="950" cy="295" r="150" fill="#FF7F5C" opacity="0.11"/>
+
+    <!-- Subtle Bento glass ornament on right -->
+    <g opacity="0.72">
+      <rect x="880" y="44" width="136" height="92" rx="20" fill="#162447" stroke="#2A4073" stroke-width="1.4"/>
+      <circle cx="908" cy="74" r="12" fill="#243B70"/>
+      <rect x="930" y="66" width="62" height="8" rx="4" fill="#60A5FA" opacity="0.8"/>
+      <rect x="930" y="80" width="44" height="6" rx="3" fill="#475569"/>
+      <rect x="896" y="106" width="104" height="14" rx="7" fill="#133A4B"/>
+
+      <rect x="1032" y="44" width="120" height="92" rx="20" fill="#162447" stroke="#2A4073" stroke-width="1.4"/>
+      <circle cx="1060" cy="74" r="12" fill="#422429"/>
+      <rect x="1080" y="66" width="52" height="8" rx="4" fill="#FB923C" opacity="0.85"/>
+      <rect x="1080" y="80" width="38" height="6" rx="3" fill="#475569"/>
+      <rect x="1048" y="106" width="88" height="14" rx="7" fill="#1E2F5A"/>
+
+      <rect x="880" y="152" width="272" height="122" rx="22" fill="#152242" stroke="#2A4073" stroke-width="1.4"/>
+      <rect x="902" y="174" width="96" height="10" rx="5" fill="#7EF4EA" opacity="0.75"/>
+      <rect x="902" y="192" width="150" height="7" rx="3.5" fill="#94A3B8" opacity="0.45"/>
+      <rect x="902" y="218" width="68" height="34" rx="12" fill="#1D3663"/>
+      <rect x="980" y="218" width="68" height="34" rx="12" fill="#143D4D"/>
+      <rect x="1058" y="218" width="72" height="34" rx="12" fill="#3A262D"/>
+    </g>
+
+    <!-- Official ToGoUni Launcher Icon -->
+    <g transform="translate(76, 88)" filter="url(#card-shadow-d)">
+      <g clip-path="url(#icon-clip-d)">
+        <rect width="144" height="144" fill="url(#icon-bg-d)"/>
+        <circle cx="120" cy="19" r="56" fill="#72F0E6" opacity="0.12"/>
+        <circle cx="21" cy="128" r="53" fill="#071433" opacity="0.18"/>
+        <circle cx="72" cy="72" r="54.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.15" stroke-width="1.2"/>
+        <path d="M49.3,66.7 L49.3,75.3 A22.7,22.7 0 0 0 94.7,75.3 L94.7,66.7" fill="none" stroke="url(#u-grad-d)" stroke-width="9.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M47.3,49.3 L96.7,49.3" fill="none" stroke="#FFFFFF" stroke-width="9.9" stroke-linecap="round"/>
+        <path d="M72,49.3 L72,65.3" fill="none" stroke="#FFFFFF" stroke-width="9.9" stroke-linecap="round"/>
+        <circle cx="72" cy="82" r="5.6" fill="url(#dot-grad-d)"/>
+      </g>
+    </g>
+
+    <!-- Brand Title & Tagline -->
+    <text x="256" y="138" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'PingFang SC', sans-serif" font-size="58" font-weight="800" letter-spacing="-1" fill="url(#title-grad-d)">ToGoUni</text>
+
+    <!-- Version Pill -->
+    <g transform="translate(514, 96)">
+      <rect width="106" height="36" rx="18" fill="#7EF4EA" fill-opacity="0.12" stroke="#7EF4EA" stroke-opacity="0.34" stroke-width="1.2"/>
+      <circle cx="18" cy="18" r="4.5" fill="#FF926B"/>
+      <text x="30" y="23.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="700" fill="#A5F3FC">Aries 1</text>
+    </g>
+
+    <text x="258" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', 'PingFang SC', sans-serif" font-size="22" font-weight="600" fill="#E2E8F0">天津工业大学一站式开源智慧校园 Android 客户端</text>
+    <text x="258" y="212" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="15.5" font-weight="500" fill="#94A3B8">Local-First · Material You Expressive Bento · Zero Backend · Apache-2.0</text>
+
+    <!-- Feature Chips -->
+    <g transform="translate(258, 234)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans SC', sans-serif" font-size="13.5" font-weight="600">
+      <rect x="0" y="0" width="98" height="32" rx="16" fill="#172546" stroke="#315294" stroke-width="1.2"/>
+      <text x="49" y="21" text-anchor="middle" fill="#93C5FD">课表与教务</text>
+
+      <rect x="108" y="0" width="98" height="32" rx="16" fill="#12303D" stroke="#21687A" stroke-width="1.2"/>
+      <text x="157" y="21" text-anchor="middle" fill="#5EEAD4">一卡通电费</text>
+
+      <rect x="216" y="0" width="88" height="32" rx="16" fill="#142C47" stroke="#255B8A" stroke-width="1.2"/>
+      <text x="260" y="21" text-anchor="middle" fill="#7DD3FC">U 净雷达</text>
+
+      <rect x="314" y="0" width="98" height="32" rx="16" fill="#21224D" stroke="#434696" stroke-width="1.2"/>
+      <text x="363" y="21" text-anchor="middle" fill="#C4B5FD">学习通作业</text>
+
+      <rect x="422" y="0" width="98" height="32" rx="16" fill="#352024" stroke="#854437" stroke-width="1.2"/>
+      <text x="471" y="21" text-anchor="middle" fill="#FDBA74">快递聚合</text>
+    </g>
+
+    <rect x="1" y="1" width="1198" height="318" rx="27" fill="none" stroke="#263B66" stroke-width="2"/>
+  </g>
+</svg>
