@@ -1,5 +1,5 @@
 [versions]
-androidGradlePlugin = "9.1.1"
+androidGradlePlugin = "9.5.3"
 alipaySdk = "15.8.33"
 androidxCore = "1.18.0"
 androidxLifecycle = "2.10.0"
