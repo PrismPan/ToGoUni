@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Aries 1.01] - 2026-12-24
+
+日常体验修复与协议适配更新（`versionName = "Aries 1.01"`, `versionCode = 2`）。
+
+### Fixed
+- **课表与超星学习通联动**：新增多信号模糊课程与考试匹配器（`TimetableCourseLinkIndex`），修复课程简称/括号命名差异导致作业与考试未能关联到课表的问题；修复括号规范化正则，并在课表日视图同时展示考试与待交作业角标。
+- **U 净吹风机实时状态**：以 `/status` 作为实时占用状态权威来源（兼容他人使用时脱敏为 `orderId = 0` 的场景），并在指定子设备解析时同步校验状态；新增已扫描吹风机卡片一键刷新按钮。
+- **U 净洗衣机下单与未支付订单体验**：升级客户端协议版本头（`2.4.21` / Weex `1.1.90`）并增加低版本报错 `payVersion=2` 自动重试，修复下单提示“版本过低”问题；支付宝未完成支付返回后保留待支付订单号，提供 5 分钟自动取消倒计时、手动取消订单及同单继续支付。
+- **淘宝校园取件码静默同步**：对齐静默同步 WebView 与可见页策略，补齐脱敏控制台异常采集，并通过 Document-Start `jsonpIncPrefix` 隔离双版本 `lib-mtop` JSONP 计数器，修复 `mtopjsonp1 is not defined` 导致的同步超时。
+
+### Changed
+- **U 净统一全屏导航**：主页快捷扫码、小组件入口、手动输码与诊断统一跳转全屏「U 净校园生活」二级工作台并自动切换至对应服务标签页（洗烘/饮水/洗浴/吹风），彻底清理旧版 `UjingHubSheet` 底部弹窗残留。
+
+### Docs & Engineering
+- **README 视觉展示**：新增自适应浅/深色主横幅与 8 张零隐私纯合成实机展示截图（覆盖主页面、二级工作台与自定义壁纸液态玻璃效果）。
+- **跨平台仓库规范**：新增 `.gitattributes` 统一跨平台 LF/CRLF 换行符行为并保持 `gradlew` 可执行权限。
+
 ## [Aries 1] - 2026-12-23
 
 首个公开发布的开源正式版本（`versionName = "Aries 1"`, `versionCode = 1`, Apache License 2.0）。
@@ -19,4 +36,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **快递聚合（`:connector:parcel`）**：淘宝校园 / 拼多多 / 京东校园三平台内嵌活码舞台与纯原生待取看板、可选端侧通知取件码识别、多承运商运单原生时间轴追踪。
 - **隐私、换机与开源工程基础设施**：本机加密换机备份（`.tgu.enc`）、国产 ROM 权限与后台自检引导、按平台解耦的通知渠道、全量零 Mock 单元测试套件、Apache-2.0 许可与 GitHub Actions CI/Release 流水线。
 
+[Aries 1.01]: https://github.com/PrismPan/ToGoUni/compare/aries-1...aries-1.01
 [Aries 1]: https://github.com/PrismPan/ToGoUni/releases/tag/aries-1
