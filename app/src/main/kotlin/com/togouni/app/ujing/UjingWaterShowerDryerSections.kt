@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -693,6 +694,7 @@ internal fun UjingDryerPageContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -706,7 +708,25 @@ internal fun UjingDryerPageContent(
               Icon(Icons.Rounded.Air, contentDescription = null, modifier = Modifier.size(18.dp))
             }
           }
-          Text(dryer.deviceName.ifBlank { "U 净吹风机" }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+          Text(
+            text = dryer.deviceName.ifBlank { "U 净吹风机" },
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.weight(1f),
+          )
+          if (dryer.qrCode.isNotBlank()) {
+            IconButton(
+              onClick = { onManualQrSubmit(dryer.qrCode) },
+              enabled = !uiState.loading,
+              modifier = Modifier.size(32.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "刷新吹风机状态",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
         }
         if (dryer.subDevices.size > 1) {
           FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

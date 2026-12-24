@@ -428,15 +428,19 @@ class TguHubViewModelTest {
     assertEquals(CampusConnectorId.WXYKT, vm.uiState.value.activeSecondaryService)
     vm.dismissPayCode()
 
-    // Opening Ujing secondary screen and triggering manual QR must NOT spawn duplicate Ujing modal sheet
+    // Opening Ujing secondary screen and triggering manual QR always stays on unified secondary host
     vm.openSecondaryService(CampusConnectorId.UJING)
     advanceUntilIdle()
     assertEquals(CampusConnectorId.UJING, vm.uiState.value.activeSecondaryService)
-    assertFalse(vm.uiState.value.ujingHub.isOpen)
 
+    vm.dismissSecondaryService()
+    advanceUntilIdle()
+    assertNull(vm.uiState.value.activeSecondaryService)
+
+    // Triggering manual QR from outside Ujing secondary screen routes straight into Ujing secondary host
     vm.openUjingManualQrInput()
     advanceUntilIdle()
-    assertFalse(vm.uiState.value.ujingHub.isOpen)
+    assertEquals(CampusConnectorId.UJING, vm.uiState.value.activeSecondaryService)
     assertEquals(1, vm.uiState.value.ujingHub.manualQrRequestedNonce)
 
     // Dismissing secondary screen clears transient nonce and activeSecondaryService

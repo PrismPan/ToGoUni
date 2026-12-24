@@ -43,7 +43,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,6 +67,8 @@ import com.togouni.core.model.UjingServiceCategory
 import com.togouni.core.model.UjingStoreSummary
 import com.togouni.core.model.UjingTrackMode
 import com.togouni.core.model.UjingWashMode
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 internal fun UjingWasherPageContent(
@@ -188,7 +192,7 @@ internal fun UjingWasherPageContent(
                 }
               }
               Spacer(modifier = Modifier.width(6.dp))
-              val hasPendingWasherOrder = uiState.pendingOrderId != null
+              val hasPendingWasherOrder = uiState.pendingOrderId != null || uiState.unpaidWasherOrder != null
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
                   onClick = {
@@ -206,6 +210,87 @@ internal fun UjingWasherPageContent(
                   enabled = !uiState.loading && washer.createOrderEnabled && !hasPendingWasherOrder,
                 ) {
                   Text("支付宝", maxLines = 1, softWrap = false)
+                }
+              }
+            }
+          }
+        }
+        uiState.unpaidWasherOrder?.let { unpaid ->
+          var remainingSec by remember(unpaid.orderId, unpaid.autoCancelAtEpochMs) {
+            mutableLongStateOf(((unpaid.autoCancelAtEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L))
+          }
+          LaunchedEffect(unpaid.orderId, unpaid.autoCancelAtEpochMs) {
+            while (remainingSec > 0L) {
+              delay(1_000L)
+              remainingSec = ((unpaid.autoCancelAtEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+            }
+          }
+          val countdownLabel = String.format(Locale.US, "%02d:%02d", remainingSec / 60L, remainingSec % 60L)
+          val resumeMode = uiState.washModes.firstOrNull { it.workModelId == unpaid.workModelId }
+          Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = semantic.warningContainer.copy(alpha = 0.72f),
+            contentColor = semantic.onWarningContainer,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "未支付订单 · ${unpaid.modeName}（${MoneyFen(unpaid.amountFen).formatYuan()}）",
+                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                  modifier = Modifier.weight(1f),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                TguStatusPill(
+                  label = if (remainingSec > 0L) "约 $countdownLabel 自动取消" else "预计已超时取消",
+                  dotColor = semantic.warning,
+                )
+              }
+              Text(
+                text = if (remainingSec > 0L) {
+                  "已在 U 净建单但未完成支付；U 净通常会在约 5 分钟内自动取消未支付订单，也可立即手动取消释放机器。"
+                } else {
+                  "已超过约 5 分钟，U 净服务端通常已自动取消该未支付订单，点击「取消/释放」即可重新下单。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                OutlinedButton(
+                  onClick = {
+                    if (remainingSec > 0L) {
+                      onRequestConfirm(
+                        "取消未支付订单",
+                        "将立即通知 U 净撤销「${unpaid.modeName}」未支付订单并释放机器，确认取消？",
+                      ) { onClearPendingOrder(UjingServiceCategory.WASHER) }
+                    } else {
+                      onClearPendingOrder(UjingServiceCategory.WASHER)
+                    }
+                  },
+                  enabled = !uiState.loading,
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Text(if (remainingSec > 0L) "取消订单" else "释放并重选", maxLines = 1, softWrap = false)
+                }
+                if (remainingSec > 0L && unpaid.orderInfo.isNotBlank() && resumeMode != null) {
+                  FilledTonalButton(
+                    onClick = { onStartWasherPay(washer, resumeMode, "alipay") },
+                    enabled = !uiState.loading,
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Text("继续支付宝支付", maxLines = 1, softWrap = false)
+                  }
                 }
               }
             }

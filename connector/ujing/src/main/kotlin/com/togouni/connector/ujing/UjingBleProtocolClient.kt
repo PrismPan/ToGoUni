@@ -4,7 +4,6 @@ import com.togouni.core.data.network.runSuspendCatching
 import com.togouni.core.model.UjingDryerModel
 import com.togouni.core.model.UjingDryerScanInfo
 import com.togouni.core.model.UjingDryerSubDevice
-import com.togouni.core.model.UjingModuleType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -21,7 +20,7 @@ import kotlin.math.roundToLong
 
 /**
  * Internal sub-client owning Nordic/Cypress BLE cloud relays and FA ControlBox hair-dryer
- * scanning, pure-BLE false-busy reconciliation (`/info` + `/status`), Yuan price parsing, and diagnostics.
+ * scanning, live port status reconciliation (`/info` + `/status`), Yuan price parsing, and diagnostics.
  */
 internal class UjingBleProtocolClient(
   private val transport: UjingTransport,
@@ -103,8 +102,6 @@ internal class UjingBleProtocolClient(
         val data = transport.executeGet(url, UjingClient.APP_CODE_DRYER, h5 = false, requireAuth = true)
         val obj = data as? JsonObject ?: JsonObject(emptyMap())
         val mac = obj["macAddress"].asStringOrNull() ?: obj["mac"].asStringOrNull() ?: obj["bleMac"].asStringOrNull() ?: ""
-        val hubModuleType = obj["moduleType"].asIntOrNull()
-        val isPureBleHub = hubModuleType == null || UjingModuleType.fromCode(hubModuleType).supportsNativeBle
         val arr = UjingJsonParser.extractArray(data, "subDevice", "subDevices", "devices", "list")
         val rawSubs = arr.mapIndexedNotNull { idx, elem ->
           val item = elem as? JsonObject ?: return@mapIndexedNotNull null
@@ -129,37 +126,32 @@ internal class UjingBleProtocolClient(
         val liveSubs = coroutineScope {
           rawSubs.map { (sub, infoStatus, infoOrderId) ->
             async {
-              // Pure-BLE offline controlBoxes (moduleType 1/5) have no cloud uplink to report cycle end;
-              // before BLE dataReport handshake, /status persistently returns spurious status=3 with orderId=0
-              // even when idle. Trust /info (status="1", orderId="0") on pure-BLE hubs unless a real non-zero
-              // orderId or an explicit non-busy fault/offline status is returned. Cloud-connected hubs still trust /status.
+              // `/info` keeps status="1" and orderId="0" even while another student is actively using
+              // the port; `/status` is the authoritative real-time state (other users' orders mask orderId as 0).
               val live = fetchDryerSubDeviceLiveStatus(sub.subDeviceId).getOrNull()
               val resolvedOrderId = live?.orderId?.takeIf { it.hasActiveDryerOrderId() }
                 ?: infoOrderId.takeIf { it.hasActiveDryerOrderId() }
                 ?: ""
-              val infoConfirmedIdle = infoStatus == 1 && !infoOrderId.hasActiveDryerOrderId()
               when {
-                resolvedOrderId.hasActiveDryerOrderId() -> {
-                  val effectiveStatus = when {
-                    live != null && live.status != 1 -> live.status
-                    sub.status != 1 -> sub.status
-                    else -> 3
+                live != null -> {
+                  val effectiveStatus = if (live.status == 1 && resolvedOrderId.hasActiveDryerOrderId()) 3 else live.status
+                  val effectiveReason = when {
+                    effectiveStatus == 1 -> ""
+                    live.reason.isNotBlank() -> live.reason
+                    effectiveStatus == 3 -> "使用中"
+                    else -> "设备暂不可用"
                   }
                   sub.copy(
                     status = effectiveStatus,
-                    reason = live?.reason.orEmpty().ifBlank { "使用中" },
+                    reason = effectiveReason,
                     orderId = resolvedOrderId,
                   )
                 }
-                isPureBleHub && infoConfirmedIdle && (live == null || live.status == 1 || live.status == 3) -> {
-                  sub.copy(status = 1, reason = "", orderId = "")
-                }
-                live != null -> {
-                  val effectiveReason = if (live.status == 1) "" else live.reason
+                resolvedOrderId.hasActiveDryerOrderId() -> {
                   sub.copy(
-                    status = live.status,
-                    reason = effectiveReason,
-                    orderId = "",
+                    status = if (sub.status == 1) 3 else sub.status,
+                    reason = "使用中",
+                    orderId = resolvedOrderId,
                   )
                 }
                 infoStatus == null || infoStatus == 0 -> sub.copy(status = 1)
@@ -213,12 +205,25 @@ internal class UjingBleProtocolClient(
       var subDevices: List<UjingDryerSubDevice> = emptyList()
       val selectedSub: UjingDryerSubDevice?
       if (explicitSubId != null) {
+        val live = fetchDryerSubDeviceLiveStatus(explicitSubId).getOrNull()
+        val effectiveStatus = when {
+          !scanCreateEnabled -> 3
+          live != null -> if (live.status == 1 && live.orderId.hasActiveDryerOrderId()) 3 else live.status
+          else -> 1
+        }
+        val effectiveReason = when {
+          effectiveStatus == 1 -> ""
+          !live?.reason.isNullOrBlank() -> live!!.reason
+          scanReason.isNotBlank() -> scanReason
+          else -> "使用中"
+        }
         selectedSub = UjingDryerSubDevice(
           subDeviceId = explicitSubId,
           index = obj["deviceIndex"].asIntOrNull() ?: obj["portIndex"].asIntOrNull() ?: obj["index"].asIntOrNull() ?: 1,
           name = rawName.ifBlank { "吹风机" },
-          status = if (scanCreateEnabled) 1 else 3,
-          reason = scanReason,
+          status = effectiveStatus,
+          orderId = live?.orderId?.takeIf { it.hasActiveDryerOrderId() }.orEmpty(),
+          reason = effectiveReason,
         )
         subDevices = listOf(selectedSub)
       } else {

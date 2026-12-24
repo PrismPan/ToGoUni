@@ -8,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,27 +27,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.LocalLaundryService
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shower
-import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -101,9 +87,26 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
+internal const val UNPAID_WASHER_ORDER_AUTO_CANCEL_MS = 5 * 60 * 1000L
+
+@Immutable
+data class UjingUnpaidWasherOrder(
+  val orderId: String,
+  val deviceId: String,
+  val deviceLabel: String,
+  val workModelId: String,
+  val modeName: String,
+  val amountFen: Long,
+  val durationMinutes: Int,
+  val orderInfo: String = "",
+  val payUrl: String = "",
+  val channel: String = "alipay",
+  val createdAtEpochMs: Long = System.currentTimeMillis(),
+  val autoCancelAtEpochMs: Long = createdAtEpochMs + UNPAID_WASHER_ORDER_AUTO_CANCEL_MS,
+)
+
 @Immutable
 data class UjingHubState(
-  val isOpen: Boolean = false,
   val isAuthenticated: Boolean = false,
   val maskedPhone: String = "",
   val activeCategory: UjingServiceCategory = UjingServiceCategory.WASHER,
@@ -120,6 +123,7 @@ data class UjingHubState(
   val scannedWasher: UjingDevice? = null,
   val washModes: List<UjingWashMode> = emptyList(),
   val pendingOrderId: String? = null,
+  val unpaidWasherOrder: UjingUnpaidWasherOrder? = null,
   // Water
   val waterFixCode: UjingWaterFixCode? = null,
   val waterOrders: List<UjingWaterOrder> = emptyList(),
@@ -164,7 +168,6 @@ internal val UJING_HUB_TAB_ORDER: List<UjingHubTab> = listOf(
   UjingHubTab.STATS,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UjingHubSheetContent(
   uiState: UjingHubState,
@@ -173,7 +176,6 @@ fun UjingHubSheetContent(
   savedDevices: List<UjingDevice>,
   trackedMachines: List<TrackedUjingMachine> = emptyList(),
   billHistory: List<UjingBillHistoryItem> = emptyList(),
-  isSecondaryHost: Boolean = false,
   externalPagerState: PagerState? = null,
   bottomContentPadding: Dp = 0.dp,
   onSelectCategory: (UjingServiceCategory) -> Unit,
@@ -184,8 +186,6 @@ fun UjingHubSheetContent(
   onProbeWatchesNow: () -> Unit = {},
   onSendCaptcha: (mobile: String) -> Unit,
   onLogin: (mobile: String, captcha: String) -> Unit,
-  onLogout: () -> Unit,
-  onRefreshCurrentTab: () -> Unit,
   onRequestCameraScan: () -> Unit,
   onManualQrSubmit: (String) -> Unit,
   onReconnectSavedWasher: (UjingDevice) -> Unit,
@@ -249,64 +249,9 @@ fun UjingHubSheetContent(
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .padding(horizontal = 16.dp)
-      .padding(bottom = if (isSecondaryHost) 0.dp else 16.dp),
+      .padding(horizontal = 16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    if (!isSecondaryHost) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(
-          modifier = Modifier.weight(1f),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.LocalLaundryService,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-          )
-          Spacer(modifier = Modifier.width(10.dp))
-          Column {
-            Text("U 净校园生活", style = MaterialTheme.typography.titleLarge)
-            Text(
-              text = if (uiState.isAuthenticated) {
-                uiState.maskedPhone.ifBlank { "已登录 · 洗烘 · 饮水 · 洗浴 · 吹风" }
-              } else {
-                "洗衣房雷达 · 饮水 · 洗浴 · 吹风"
-              },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-        if (uiState.isAuthenticated) {
-          IconButton(onClick = onRefreshCurrentTab, enabled = !uiState.loading) {
-            if (uiState.loading) {
-              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(Icons.Rounded.Refresh, contentDescription = "刷新 U 净")
-            }
-          }
-          IconButton(
-            onClick = {
-              pendingConfirmAction = Triple(
-                "确认退出 U 净",
-                "退出后将清除本机 U 净登录状态，下次使用需重新验证手机号，确定退出吗？",
-              ) { onLogout() }
-            },
-            enabled = !uiState.loading,
-          ) {
-            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "退出 U 净")
-          }
-        }
-      }
-    }
-
     if (!uiState.errorMessage.isNullOrBlank()) {
       Surface(
         shape = RoundedCornerShape(14.dp),
@@ -535,29 +480,6 @@ fun UjingHubSheetContent(
         }
       }
 
-      if (!isSecondaryHost) {
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          val tabs = listOf(
-            UjingHubTab.WASHER to Icons.Rounded.LocalLaundryService,
-            UjingHubTab.WATER to Icons.Rounded.WaterDrop,
-            UjingHubTab.SHOWER to Icons.Rounded.Shower,
-            UjingHubTab.DRYER to Icons.Rounded.Air,
-            UjingHubTab.STATS to Icons.Rounded.BarChart,
-          )
-          tabs.forEachIndexed { idx, (tab, icon) ->
-            FilterChip(
-              selected = visualTabIndex == idx,
-              onClick = { navigateToTab(tab) },
-              label = { Text(tab.label) },
-              leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            )
-          }
-        }
-      }
-
       val visualTab = UJING_HUB_TAB_ORDER[visualTabIndex]
       AnimatedVisibility(
         visible = visualTab != UjingHubTab.SHOWER && visualTab != UjingHubTab.STATS,
@@ -743,17 +665,6 @@ fun UjingHubSheetContent(
           if (bottomContentPadding > 0.dp) {
             Spacer(modifier = Modifier.height(bottomContentPadding))
           }
-        }
-      }
-
-      if (!isSecondaryHost) {
-        OutlinedButton(
-          onClick = { onOpenOfficialUjing(uiState.scannedWasher?.qrCode) },
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("打开官方 U 净 App / 小程序")
         }
       }
     }

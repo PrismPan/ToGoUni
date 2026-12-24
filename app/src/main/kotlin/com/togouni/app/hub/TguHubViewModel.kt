@@ -233,6 +233,7 @@ class TguHubViewModel(
     hasBalanceProvider = { uiState.value.ujingBalance != null },
     persistedTabProvider = { uiState.value.ujingLastTab },
     isSecondaryActiveProvider = { shellModal.value.activeSecondaryService == CampusConnectorId.UJING },
+    onEnsureSecondaryHost = { activateUjingSecondaryHost() },
     onPersistTab = { tab -> setUjingLastTab(tab) },
     onStatsTabOpened = {
       ujingTrackingDelegate.syncAllBillArchive(silent = true)
@@ -562,6 +563,22 @@ class TguHubViewModel(
     viewModelScope.launch(ioDispatcher) { runCatching { persistVisualPerformanceTier(tier.name) } }
   }
 
+  private fun activateUjingSecondaryHost() {
+    shellModal.update {
+      it.copy(
+        activeSecondaryService = CampusConnectorId.UJING,
+        diagnosticsOpen = false,
+        widgetCustomizerOpen = false,
+        personalizationOpen = false,
+        notificationSettingsOpen = false,
+      )
+    }
+    activeHelpTab.value = null
+    jwxsDelegate.closeModal()
+    cardModal.update { it.copy(isOpen = false) }
+    chaoxingDelegate.closeModal()
+  }
+
   fun openSecondaryService(connectorId: CampusConnectorId) {
     // Dismiss any popup modal sheets so the immersive in-window secondary scaffold owns focus cleanly.
     shellModal.update {
@@ -576,11 +593,10 @@ class TguHubViewModel(
     activeHelpTab.value = null
     jwxsDelegate.closeModal()
     cardModal.update { it.copy(isOpen = false) }
-    ujingDelegate.closeModal()
     chaoxingDelegate.closeModal()
     when (connectorId) {
       CampusConnectorId.WXYKT -> openCampusCard(asSecondary = true)
-      CampusConnectorId.UJING -> openUjingHub(asSecondary = true)
+      CampusConnectorId.UJING -> ujingDelegate.openHub()
       CampusConnectorId.CHAOXING -> openChaoxingHub(asSecondary = true)
       CampusConnectorId.JWXS -> Unit
       CampusConnectorId.PARCEL -> Unit
@@ -602,7 +618,7 @@ class TguHubViewModel(
           )
         }
       }
-      CampusConnectorId.UJING -> ujingDelegate.clearTransientState(closeModal = true)
+      CampusConnectorId.UJING -> ujingDelegate.clearTransientState()
       CampusConnectorId.CHAOXING -> {
         chaoxingDelegate.closeModal()
         chaoxingExpansionDelegate.clearTransientState()
@@ -1141,7 +1157,6 @@ class TguHubViewModel(
     activeHelpTab.value = null
     jwxsDelegate.closeModal()
     cardModal.update { it.copy(isOpen = false) }
-    ujingDelegate.closeModal()
     chaoxingDelegate.closeModal()
     payCodeDelegate.open(initialMode)
   }
@@ -1154,11 +1169,11 @@ class TguHubViewModel(
 
   fun dismissPayCode() = payCodeDelegate.dismiss()
 
-  // --- Ujing V1.0 Actions (delegated) ---
-  fun openUjingHub(initialCategory: UjingServiceCategory? = null, asSecondary: Boolean = false) =
-    ujingDelegate.openHub(initialCategory, openAsModal = !asSecondary)
-
-  fun dismissUjingHub() = ujingDelegate.dismissHub()
+  // --- Ujing V1.0 Actions (delegated; unified on immersive Secondary Workbench) ---
+  fun openUjingHub(initialCategory: UjingServiceCategory? = null) {
+    activateUjingSecondaryHost()
+    ujingDelegate.openHub(initialCategory)
+  }
 
   fun selectUjingCategory(category: UjingServiceCategory) =
     ujingDelegate.selectCategory(category)

@@ -92,20 +92,41 @@ internal class UjingOrderPayClient(
     chooseSign: Int = 0,
   ): Result<UjingPaymentArgs> = withContext(Dispatchers.IO) {
     runSuspendCatching {
-      val params = buildList {
-        add("channel" to channel)
-        add("orderId" to orderId)
-        add("couponId" to "")
-        add("isUseRedPacket" to "false")
-        add("redPacketId" to "0")
-        add("alipayF2FNoAds" to "false")
-        add("branchType" to branchType.toString())
-        add("jumpToAliMini" to "false")
-        add("payVersion" to "1")
-        if (chooseSign > 0) add("chooseSign" to chooseSign.toString())
+      suspend fun requestWithPayVersion(payVersion: String) =
+        transport.executeGet(
+          url = transport.buildUrl(
+            path = "payment/arguments",
+            appCode = appCode,
+            h5 = false,
+            queryParams = buildList {
+              add("channel" to channel)
+              add("orderId" to orderId)
+              add("couponId" to "")
+              add("isUseRedPacket" to "false")
+              add("redPacketId" to "0")
+              add("alipayF2FNoAds" to "false")
+              add("branchType" to branchType.toString())
+              add("jumpToAliMini" to "false")
+              add("payVersion" to payVersion)
+              if (chooseSign > 0) add("chooseSign" to chooseSign.toString())
+            },
+          ),
+          appCode = appCode,
+          h5 = false,
+          requireAuth = true,
+        )
+
+      val data = try {
+        requestWithPayVersion("1")
+      } catch (err: UjingApiException) {
+        if (isLowVersionError(err)) {
+          requestWithPayVersion("2")
+        } else {
+          throw err
+        }
       }
-      val url = transport.buildUrl("payment/arguments", appCode, h5 = false, queryParams = params)
-      when (val data = transport.executeGet(url = url, appCode = appCode, h5 = false, requireAuth = true)) {
+
+      when (data) {
         is JsonPrimitive -> {
           val raw = data.contentOrNull.orEmpty().trim()
           if (UjingJsonParser.isPayUrlScheme(raw)) UjingPaymentArgs("", raw, channel = channel)
@@ -444,6 +465,13 @@ internal class UjingOrderPayClient(
       val url = transport.buildUrl("water/fixCodeStatus", UjingClient.APP_CODE_WATER, h5 = true)
       transport.executePost(url = url, appCode = UjingClient.APP_CODE_WATER, body = payload, h5 = true, requireAuth = true)
       Unit
+    }
+  }
+
+  companion object {
+    internal fun isLowVersionError(err: UjingApiException): Boolean {
+      val msg = err.message.orEmpty()
+      return msg.contains("版本过低") || msg.contains("更新版本") || msg.contains("升级版本")
     }
   }
 }

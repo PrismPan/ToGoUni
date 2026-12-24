@@ -49,6 +49,7 @@ import com.togouni.app.system.TodayScheduleWidget
 import com.togouni.connector.chaoxing.ChaoxingAppLauncher
 import com.togouni.connector.ujing.UjingOfficialLauncher
 import com.togouni.core.designsystem.theme.TguTheme
+import com.togouni.core.model.CampusConnectorId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -587,20 +588,19 @@ class MainActivity : ComponentActivity() {
       }
       val ujingActions = remember(viewModel) {
         TguUjingActions(
-          onOpenUjing = { viewModel.openUjingHub() },
+          onOpenUjing = { viewModel.openSecondaryService(CampusConnectorId.UJING) },
           onQuickScanUjing = {
             if (viewModel.uiState.value.ujingHub.isAuthenticated) {
               runWithPermissionRationale(
                 request = TguPermissionRequest.CAMERA_SCAN,
                 onGranted = { launchQrScanner() },
-                onDenied = { viewModel.showBanner("未授予相机权限，您可在 U 净面板手动输入设备码") },
+                onDenied = { viewModel.showBanner("未授予相机权限，您可在 U 净页面手动输入设备码") },
               )
             } else {
               viewModel.showBanner("请先登录 U 净账号后再扫码")
-              viewModel.openUjingHub()
+              viewModel.openSecondaryService(CampusConnectorId.UJING)
             }
           },
-          onDismissUjing = viewModel::dismissUjingHub,
           onSelectUjingCategory = viewModel::selectUjingCategory,
           onSelectUjingTab = viewModel::selectUjingTab,
           onToggleUjingIdleWatch = { dev ->

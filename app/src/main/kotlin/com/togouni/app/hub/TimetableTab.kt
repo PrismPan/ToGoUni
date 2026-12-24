@@ -91,7 +91,7 @@ import com.togouni.app.timetable.TimetableCourseOverrideDialog
 import com.togouni.app.timetable.TimetableCustomCourseDialog
 import com.togouni.core.model.CourseSession
 import com.togouni.core.model.JwxsCourseOverride
-import com.togouni.core.model.normalizeCourseMatchKey
+import com.togouni.core.model.TimetableCourseLinkIndex
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -146,16 +146,20 @@ fun TimetableTab(
     state.courses.filter { it.isActiveInWeek(state.selectedWeek) }
   }
   val bellByPeriod = remember(state.bellSlots) { state.bellSlots.associateBy { it.period } }
-  val pendingTodosByKey = remember(state.chaoxingTodos) {
-    state.chaoxingTodos
-      .filter { it.isPending }
-      .groupBy { normalizeCourseMatchKey(it.courseName) }
-      .filterKeys { it.isNotBlank() }
-  }
-  val examsByKey = remember(state.savedJwxsExams) {
-    state.savedJwxsExams
-      .groupBy { normalizeCourseMatchKey(it.courseName) }
-      .filterKeys { it.isNotBlank() }
+  val courseLinkIndex = remember(
+    state.courses,
+    state.chaoxingCourses,
+    state.chaoxingTodos,
+    state.chaoxingNotices,
+    state.savedJwxsExams,
+  ) {
+    TimetableCourseLinkIndex.build(
+      courses = state.courses,
+      chaoxingCourses = state.chaoxingCourses,
+      chaoxingTodos = state.chaoxingTodos,
+      chaoxingNotices = state.chaoxingNotices,
+      jwxsExams = state.savedJwxsExams,
+    )
   }
   val overriddenCourseIds = remember(state.jwxsAcademic.courseOverrides) {
     state.jwxsAcademic.courseOverrides
@@ -508,10 +512,10 @@ fun TimetableTab(
                       val tileHeight = cellHeight * span
                       val (bg, fg) = coursePalette[kotlin.math.abs(session.courseCode.hashCode()) % coursePalette.size]
                       val pendingCount = cluster.sessions.sumOf { s ->
-                        pendingTodosByKey[normalizeCourseMatchKey(s.courseName)]?.size ?: 0
+                        courseLinkIndex.linksFor(s).pendingHomeworkCount
                       }
                       val hasExam = cluster.sessions.any { s ->
-                        examsByKey[normalizeCourseMatchKey(s.courseName)]?.isNotEmpty() == true
+                        courseLinkIndex.linksFor(s).hasAnyExam
                       }
                       Box(
                         modifier = Modifier
@@ -760,8 +764,9 @@ fun TimetableTab(
                     val startBell = bellByPeriod[session.startPeriod]
                     val endBell = bellByPeriod[session.endPeriod]
                     val (bg, fg) = coursePalette[kotlin.math.abs(session.courseCode.hashCode()) % coursePalette.size]
-                    val pendingCount = pendingTodosByKey[normalizeCourseMatchKey(session.courseName)]?.size ?: 0
-                    val hasExam = examsByKey[normalizeCourseMatchKey(session.courseName)]?.isNotEmpty() == true
+                    val courseLinks = courseLinkIndex.linksFor(session)
+                    val pendingCount = courseLinks.pendingHomeworkCount
+                    val hasExam = courseLinks.hasAnyExam
 
                     TguBentoCard(
                       contentPadding = if (layoutMode == TguLayoutMode.COMPACT_GRID) 14.dp else 16.dp,
@@ -838,31 +843,42 @@ fun TimetableTab(
                               overflow = TextOverflow.Ellipsis,
                               modifier = Modifier.weight(1f),
                             )
-                            if (hasExam) {
+                            if (hasExam || pendingCount > 0) {
                               Spacer(modifier = Modifier.width(6.dp))
-                              Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                              Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                               ) {
-                                Text(
-                                  text = "有考试",
-                                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
-                              }
-                            } else if (pendingCount > 0) {
-                              Spacer(modifier = Modifier.width(6.dp))
-                              Surface(
-                                shape = CircleShape,
-                                color = semantic.warningContainer,
-                                contentColor = semantic.onWarningContainer,
-                              ) {
-                                Text(
-                                  text = "$pendingCount 待交",
-                                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                )
+                                if (hasExam) {
+                                  Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                  ) {
+                                    Text(
+                                      text = "有考试",
+                                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                      maxLines = 1,
+                                      softWrap = false,
+                                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                  }
+                                }
+                                if (pendingCount > 0) {
+                                  Surface(
+                                    shape = CircleShape,
+                                    color = semantic.warningContainer,
+                                    contentColor = semantic.onWarningContainer,
+                                  ) {
+                                    Text(
+                                      text = "$pendingCount 待交",
+                                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                      maxLines = 1,
+                                      softWrap = false,
+                                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                  }
+                                }
                               }
                             }
                           }
@@ -1099,8 +1115,10 @@ fun TimetableTab(
         }
 
         inspectedCourses.forEach { c ->
-          val matchedTodos = pendingTodosByKey[normalizeCourseMatchKey(c.courseName)].orEmpty()
-          val matchedExams = examsByKey[normalizeCourseMatchKey(c.courseName)].orEmpty()
+          val courseLinks = courseLinkIndex.linksFor(c)
+          val matchedTodos = courseLinks.pendingHomeworks
+          val matchedJwxsExams = courseLinks.jwxsExams
+          val matchedChaoxingExams = courseLinks.chaoxingExams
           val (_, fg) = coursePalette[kotlin.math.abs(c.courseCode.hashCode()) % coursePalette.size]
           val startBell = bellByPeriod[c.startPeriod]
           val endBell = bellByPeriod[c.endPeriod]
@@ -1155,7 +1173,7 @@ fun TimetableTab(
                 ).joinToString(" · "),
               )
 
-              if (matchedExams.isNotEmpty()) {
+              if (matchedJwxsExams.isNotEmpty() || matchedChaoxingExams.isNotEmpty()) {
                 Surface(
                   shape = RoundedCornerShape(14.dp),
                   color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
@@ -1170,13 +1188,23 @@ fun TimetableTab(
                       text = "考试安排",
                       style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     )
-                    matchedExams.take(2).forEach { ex ->
+                    matchedJwxsExams.take(2).forEach { ex ->
                       val place = listOfNotNull(
                         ex.place.takeIf(String::isNotBlank),
                         ex.seat.takeIf(String::isNotBlank)?.let { "座 $it" },
                       ).joinToString(" · ")
                       Text(
                         text = "• ${ex.timeText.ifBlank { "时间待定" }}${if (place.isNotBlank()) " · $place" else ""}",
+                        style = MaterialTheme.typography.bodySmall,
+                      )
+                    }
+                    matchedChaoxingExams.take(3).forEach { cxEx ->
+                      val meta = listOfNotNull(
+                        cxEx.timeText.takeIf(String::isNotBlank),
+                        cxEx.placeText.takeIf(String::isNotBlank),
+                      ).joinToString(" · ")
+                      Text(
+                        text = "• [${cxEx.sourceLabel}] ${cxEx.title}${if (meta.isNotBlank()) "（$meta）" else ""}",
                         style = MaterialTheme.typography.bodySmall,
                       )
                     }

@@ -804,18 +804,33 @@ class UjingSyncCoordinator(
   suspend fun selectDryerSubDevice(
     current: UjingDryerScanInfo,
     subDevice: UjingDryerSubDevice,
-  ): Result<UjingDryerScanInfo> =
-    client.fetchDryerModels(subDevice.subDeviceId)
+  ): Result<UjingDryerScanInfo> {
+    val livePair = client.fetchDryerSubDeviceStatus(subDevice.subDeviceId).getOrNull()
+    val refreshedSub = if (livePair != null) {
+      val (liveStatus, liveReason) = livePair
+      subDevice.copy(
+        status = liveStatus,
+        reason = if (liveStatus == 1) "" else liveReason.ifBlank { subDevice.reason },
+      )
+    } else {
+      subDevice
+    }
+    val updatedSubs = current.subDevices.map { s ->
+      if (s.subDeviceId == refreshedSub.subDeviceId) refreshedSub else s
+    }
+    return client.fetchDryerModels(refreshedSub.subDeviceId)
       .map { models ->
         current.copy(
-          subDeviceId = subDevice.subDeviceId,
-          deviceIndex = subDevice.index,
-          createOrderEnabled = subDevice.isIdle,
-          reason = if (subDevice.isIdle) "" else subDevice.reason.ifBlank { "${subDevice.displayName}使用中" },
+          subDeviceId = refreshedSub.subDeviceId,
+          deviceIndex = refreshedSub.index,
+          createOrderEnabled = refreshedSub.isIdle,
+          reason = if (refreshedSub.isIdle) "" else refreshedSub.reason.ifBlank { "${refreshedSub.displayName}使用中" },
           models = models,
+          subDevices = updatedSubs,
         )
       }
       .onFailure { handleSessionFailure(it) }
+  }
 
   suspend fun diagnoseDryerCabinet(qrCode: String): Result<String> =
     client.diagnoseDryerCabinet(qrCode).onFailure { handleSessionFailure(it) }

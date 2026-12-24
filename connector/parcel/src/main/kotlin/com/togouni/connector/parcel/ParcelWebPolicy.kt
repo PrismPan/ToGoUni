@@ -79,6 +79,11 @@ object ParcelWebPolicy {
     if (host.contains("login") || host.contains("passport") || host.contains("baxia") || host.contains("sec.")) {
       return false
     }
+    // Never intercept JS scripts even on telemetry/analytics hosts (e.g. aplus_wap.js / bl.js),
+    // as returning 204 for SDK scripts triggers downstream "Script error." in UniApp/Rax pages.
+    if (noQuery.endsWith(".js") || noQuery.endsWith(".mjs")) {
+      return false
+    }
     if (SILENT_SYNC_SKIP_HOSTS.any { h -> host == h || host.endsWith(".$h") }) {
       return true
     }
@@ -378,7 +383,7 @@ object ParcelWebPolicy {
         'logisticsStatus', 'packageStatus'
       ];
       var STATION_KEYS = [
-        'stationName', 'siteName', 'postName', 'stationTitle', 'serviceName',
+        'stationName', 'staName', 'siteName', 'siteTitle', 'postName', 'stationTitle', 'serviceName',
         'addressName', 'groupName', 'deptName', 'storeName', 'campusStationName',
         'cpStationName', 'stationDesc'
       ];
@@ -543,10 +548,10 @@ object ParcelWebPolicy {
         }
         var added = 0;
         if (obj.data && typeof obj.data === 'object') {
-          added = scanObject(obj.data, 600);
+          added = scanObject(obj.data, 2500);
         }
         if (/^SUCCESS\b/i.test(retStr) &&
-            /(package|parcel|pick|school|home|station|mail|tab|list)/i.test(apiName) &&
+            /(package|parcel|pick|school|home|station|mail|tab|list|multisite|pkg)/i.test(apiName) &&
             !/(gettimestamp|precheck)/i.test(apiName)) {
           state.listApiSucceeded = true;
         }
@@ -554,6 +559,54 @@ object ParcelWebPolicy {
           state.calls.push((apiName || 'api') + ':' + retCode + '(' + added + ')');
         }
       }
+
+      // Guard against Taobao UniApp loading two lib-mtop copies (defer 2.6.1 + dynamic 2.7.3)
+      // whose private JSONP counters both start at 0 (mtopjsonp1), causing callback overwrite and
+      // "Uncaught ReferenceError: mtopjsonp1 is not defined" on queryMultiStaPackages4Xy.
+      var mtopInstanceSeq = 0;
+      function patchMtopObject(mtopFn) {
+        if (!mtopFn || mtopFn.__tguMtopPatched) return mtopFn;
+        mtopFn.__tguMtopPatched = true;
+        var instPrefix = 'g' + (++mtopInstanceSeq) + '_';
+        function wrapMethodProp(prop) {
+          var currentFn = mtopFn[prop];
+          function makeWrapped(fn) {
+            if (typeof fn !== 'function' || fn.__tguMtopReqWrapped) return fn;
+            var wrapped = function(params) {
+              try {
+                if (params && typeof params === 'object' && !params.jsonpIncPrefix) {
+                  params.jsonpIncPrefix = instPrefix;
+                }
+              } catch (_) {}
+              return fn.apply(this, arguments);
+            };
+            wrapped.__tguMtopReqWrapped = true;
+            return wrapped;
+          }
+          currentFn = makeWrapped(currentFn);
+          try {
+            Object.defineProperty(mtopFn, prop, {
+              configurable: true,
+              enumerable: true,
+              get: function() { return currentFn; },
+              set: function(v) { currentFn = makeWrapped(v); }
+            });
+          } catch (_) {}
+        }
+        wrapMethodProp('request');
+        wrapMethodProp('H5Request');
+        return mtopFn;
+      }
+      try {
+        window.lib = window.lib || {};
+        var curMtopRef = window.lib.mtop ? patchMtopObject(window.lib.mtop) : window.lib.mtop;
+        Object.defineProperty(window.lib, 'mtop', {
+          configurable: true,
+          enumerable: true,
+          get: function() { return curMtopRef; },
+          set: function(v) { curMtopRef = patchMtopObject(v); }
+        });
+      } catch (_) {}
 
       function wrapJsonpFromUrl(url) {
         if (typeof url !== 'string') return;
@@ -610,6 +663,23 @@ object ParcelWebPolicy {
         };
       }
 
+      if (typeof HTMLScriptElement !== 'undefined' && HTMLScriptElement.prototype) {
+        try {
+          var srcDesc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
+          if (srcDesc && typeof srcDesc.set === 'function') {
+            Object.defineProperty(HTMLScriptElement.prototype, 'src', {
+              configurable: true,
+              enumerable: srcDesc.enumerable,
+              get: srcDesc.get,
+              set: function(v) {
+                try { if (typeof v === 'string' && v) wrapJsonpFromUrl(v); } catch (_) {}
+                return srcDesc.set.call(this, v);
+              }
+            });
+          }
+        } catch (_) {}
+      }
+
       if (typeof window.fetch === 'function') {
         var origFetch = window.fetch;
         window.fetch = function(input) {
@@ -635,7 +705,7 @@ object ParcelWebPolicy {
         var origOpen = XMLHttpRequest.prototype.open;
         var origSend = XMLHttpRequest.prototype.send;
         XMLHttpRequest.prototype.open = function(method, url) {
-          try { this.__tguUrl = typeof url === 'string' ? url : ''; } catch (_) {}
+          try { this.__tguUrl = url ? String(url) : ''; } catch (_) {}
           return origOpen.apply(this, arguments);
         };
         XMLHttpRequest.prototype.send = function() {
@@ -643,9 +713,17 @@ object ParcelWebPolicy {
             this.addEventListener('load', function() {
               try {
                 var u = this.__tguUrl || '';
-                if (typeof this.responseText === 'string' && /(mtop|taobao|cainiao)/i.test(u)) {
+                if (!/(mtop|taobao|cainiao)/i.test(u)) return;
+                var rt = this.responseType || '';
+                var payload = null;
+                if (rt === '' || rt === 'text') {
+                  payload = typeof this.responseText === 'string' ? this.responseText : null;
+                } else if (rt === 'json') {
+                  payload = this.response;
+                }
+                if (payload) {
                   var am = u.match(/[?&]api=([^&]+)/) || u.match(/\/h5\/([^/?]+)\//);
-                  ingestMtopPayload(am ? decodeURIComponent(am[1]) : 'xhr', this.responseText);
+                  ingestMtopPayload(am ? decodeURIComponent(am[1]) : 'xhr', payload);
                 }
               } catch (_) {}
             });
@@ -867,6 +945,19 @@ object ParcelWebPolicy {
         };
       }
 
+      window.__tguTaobaoPokeScroll = function() {
+        try {
+          window.scrollTo(0, 260);
+          window.dispatchEvent(new Event('scroll'));
+          setTimeout(function() {
+            try {
+              window.scrollTo(0, 0);
+              window.dispatchEvent(new Event('scroll'));
+            } catch (_) {}
+          }, 120);
+        } catch (_) {}
+      };
+
       window.__tguExtractPendingText = function() {
         var mtopState = window.__tguTaobaoMtopState || null;
         var mtopText = buildMtopText(mtopState);
@@ -898,7 +989,7 @@ object ParcelWebPolicy {
           return JSON.stringify({ ready: true, foundContainer: !!box, needsLogin: false, captcha: true, text: '', diag: diag });
         }
         selectPendingTabIfNeeded();
-        var mtopEmptySettled = !!(mtopState && mtopState.listApiSucceeded && box && (Date.now() - helperInstalledAt >= 1800));
+        var mtopEmptySettled = !!(mtopState && mtopState.listApiSucceeded && (box ? (Date.now() - helperInstalledAt >= 1800) : (Date.now() - helperInstalledAt >= 4000)));
         var ready = (mtopText.length > 0) || hasCode || mtopEmptySettled;
         return JSON.stringify({
           ready: ready,

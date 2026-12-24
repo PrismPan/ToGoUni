@@ -189,8 +189,8 @@ internal class UjingTransport(
   }
 
   companion object {
-    const val APP_VERSION = "2.4.14"
-    const val WEEX_VERSION = "1.1.68"
+    const val APP_VERSION = "2.4.21"
+    const val WEEX_VERSION = "1.1.90"
     const val MOBILE_BRAND = "HUAWEI"
     const val MOBILE_MODEL = "HBN-AL00"
     const val USER_AGENT = "okhttp/4.3.1"
@@ -480,16 +480,24 @@ internal class UjingAuthClient(
     runSuspendCatching {
       require(totalFeeFen > 0L) { "充值金额无效" }
       val effectiveSubjectId = subjectId.takeIf { it > 0 } ?: UjingClient.DEFAULT_SUBJECT_ID
-      val payload = buildJsonObject {
+      fun buildPayload(payVer: Int) = buildJsonObject {
         put("serviceSubjectId", effectiveSubjectId)
         put("totalFee", totalFeeFen)
         put("channel", channel)
         put("redPacketId", 0)
         put("branchType", branchType)
-        put("payVersion", 1)
+        put("payVersion", payVer)
       }
       val url = transport.buildUrl("bill/recharge/create", UjingClient.APP_CODE_WASHER, h5 = false)
-      val data = transport.executePost(url = url, appCode = UjingClient.APP_CODE_WASHER, body = payload, h5 = false, requireAuth = true)
+      val data = try {
+        transport.executePost(url = url, appCode = UjingClient.APP_CODE_WASHER, body = buildPayload(1), h5 = false, requireAuth = true)
+      } catch (err: UjingApiException) {
+        if (UjingOrderPayClient.isLowVersionError(err)) {
+          transport.executePost(url = url, appCode = UjingClient.APP_CODE_WASHER, body = buildPayload(2), h5 = false, requireAuth = true)
+        } else {
+          throw err
+        }
+      }
       val obj = data as? JsonObject ?: JsonObject(emptyMap())
       val (orderInfo, payUrl) = UjingJsonParser.extractOrderInfoAndPayUrl(transport.json, obj)
       val orderNo = obj["orderNo"].asStringOrNull() ?: obj["orderId"].asStringOrNull() ?: ""

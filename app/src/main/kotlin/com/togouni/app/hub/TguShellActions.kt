@@ -139,7 +139,6 @@ data class TguCardAndPayActions(
 data class TguUjingActions(
   val onOpenUjing: () -> Unit,
   val onQuickScanUjing: () -> Unit,
-  val onDismissUjing: () -> Unit,
   val onSelectUjingCategory: (UjingServiceCategory) -> Unit,
   val onSelectUjingTab: (UjingHubTab) -> Unit = {},
   val onToggleUjingIdleWatch: (UjingDevice) -> Unit = {},

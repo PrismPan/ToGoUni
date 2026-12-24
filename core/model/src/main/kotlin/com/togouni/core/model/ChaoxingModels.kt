@@ -409,6 +409,6 @@ fun resolveFullCourseName(candidate: String, knownFullNames: Collection<String>)
 /** Normalizes course titles for fuzzy matching between JWXS timetable and Chaoxing courses. */
 fun normalizeCourseMatchKey(raw: String): String =
   raw.trim()
-    .replace(Regex("""[\s（(【\[].*?[\)）\]】]"""), "")
+    .replace(Regex("""[（(【\[][^\)）\]】]*[\)）\]】]"""), "")
     .replace(Regex("""[^\p{L}\p{N}]"""), "")
     .lowercase()

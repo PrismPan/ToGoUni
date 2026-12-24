@@ -90,8 +90,8 @@ class UjingClientTest {
       assertEquals("AFS_SWITCH_OFF", smsReq.requestUrl!!.queryParameter("token"))
       assertEquals("AFS_SWITCH_OFF", smsReq.requestUrl!!.queryParameter("sig"))
       assertEquals("ZA", smsReq.getHeader("x-app-code"))
-      assertEquals("2.4.14", smsReq.getHeader("x-app-version"))
-      assertEquals("1.1.68", smsReq.getHeader("weex-version"))
+      assertEquals("2.4.21", smsReq.getHeader("x-app-version"))
+      assertEquals("1.1.90", smsReq.getHeader("weex-version"))
       assertEquals("HUAWEI", smsReq.getHeader("x-mobile-brand"))
       assertEquals("HBN-AL00", smsReq.getHeader("x-mobile-model"))
       assertEquals("", smsReq.getHeader("x-mobile-id"))
@@ -467,6 +467,12 @@ class UjingClientTest {
         """{"code":0,"data":{"subDeviceId":"sub-9","hubDeviceId":"hub-1","deviceName":"3楼吹风机","macAddress":"E2:AA:BB:CC:DD:EE","deviceIndex":2,"createOrderEnabled":true}}""",
       ),
     )
+    // 1b. scanDryer -> explicit subDevice live status
+    server.enqueue(
+      MockResponse().setResponseCode(200).setBody(
+        """{"code":0,"data":{"status":1,"reason":"","orderId":0}}""",
+      ),
+    )
     // 2. scanDryer -> models
     server.enqueue(
       MockResponse().setResponseCode(200).setBody(
@@ -562,6 +568,9 @@ class UjingClientTest {
       val scanReq = server.takeRequest()
       assertEquals("/api/v1/controlBox/devices/scan", scanReq.requestUrl!!.encodedPath)
       assertEquals("FA", scanReq.getHeader("x-app-code"))
+
+      val subStatusReq = server.takeRequest()
+      assertEquals("/api/v1/controlBox/devices/sub-9/status", subStatusReq.requestUrl!!.encodedPath)
 
       val modelReq = server.takeRequest()
       assertEquals("/api/v1/controlBox/devices/sub-9/model", modelReq.requestUrl!!.encodedPath)
@@ -1157,7 +1166,7 @@ class UjingClientTest {
   }
 
   @Test
-  fun realTiangongDryerCabinetParsesYuanPricesWorkModelAndIgnoresPureBleZeroOrderFalseBusy() = runTest {
+  fun realTiangongDryerCabinetParsesYuanPricesWorkModelAndTrustsLiveStatus() = runTest {
     val server = MockWebServer()
     server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
       override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
@@ -1170,9 +1179,9 @@ class UjingClientTest {
           path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.1/status") ->
             """{"code":0,"message":"success","data":{"status":3,"reason":"设备正在运行中，请使用其他设备","orderId":0}}"""
           path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.2/status") ->
-            """{"code":0,"message":"success","data":{"status":3,"reason":"设备正在运行中，请使用其他设备","orderId":998877}}"""
-          path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.1/model") ->
-            """{"code":0,"message":"success","data":{"device":{"no":"02","hubDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc","hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","index":1},"store":{"storeId":"60bed45d3cb52e5427000022","storeName":"东1吹风机-1","serviceSubjectName":"天津工业大学","serviceSubjectId":38057},"workModelId":175947,"workModels":[{"id":175945,"workModel":"快速","washPrice":0.2,"time":3,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175946,"workModel":"普通","washPrice":0.4,"time":5,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175947,"workModel":"超长","washPrice":0.7,"time":10,"promotionPrice":0.55,"isPromotion":1,"deadline":""}]}}"""
+            """{"code":0,"message":"success","data":{"status":1,"reason":"","orderId":0}}"""
+          path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.2/model") ->
+            """{"code":0,"message":"success","data":{"device":{"no":"02","hubDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc","hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","index":2},"store":{"storeId":"60bed45d3cb52e5427000022","storeName":"东1吹风机-1","serviceSubjectName":"天津工业大学","serviceSubjectId":38057},"workModelId":175947,"workModels":[{"id":175945,"workModel":"快速","washPrice":0.2,"time":3,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175946,"workModel":"普通","washPrice":0.4,"time":5,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175947,"workModel":"超长","washPrice":0.7,"time":10,"promotionPrice":0.55,"isPromotion":1,"deadline":""}]}}"""
           else -> return MockResponse().setResponseCode(404)
         }
         return MockResponse().setResponseCode(200).setBody(body)
@@ -1188,15 +1197,13 @@ class UjingClientTest {
       assertEquals("ECC57F0F0F6D", scan.macAddress)
       assertTrue(scan.createOrderEnabled)
       assertEquals("", scan.reason)
-      assertEquals("e39c00b0aacf0fde2b8a597a1342b4bc.1", scan.subDeviceId)
+      // Auto-selects idle right port (.2) because left port (.1) is actively in use (status=3, orderId=0)
+      assertEquals("e39c00b0aacf0fde2b8a597a1342b4bc.2", scan.subDeviceId)
       assertEquals(2, scan.subDevices.size)
-      // Left (.1): pure-BLE moduleType=1 with /info status="1", orderId="0" and /status status=3, orderId=0 -> idle
-      assertTrue(scan.subDevices[0].isIdle)
-      assertEquals("", scan.subDevices[0].reason)
-      // Right (.2): real non-zero orderId=998877 -> busy
-      assertFalse(scan.subDevices[1].isIdle)
-      assertEquals("设备正在运行中，请使用其他设备", scan.subDevices[1].reason)
-      assertEquals("998877", scan.subDevices[1].orderId)
+      assertFalse(scan.subDevices[0].isIdle)
+      assertEquals("设备正在运行中，请使用其他设备", scan.subDevices[0].reason)
+      assertTrue(scan.subDevices[1].isIdle)
+      assertEquals("", scan.subDevices[1].reason)
       // Models: workModel names + Yuan washPrice & promotionPrice -> Fen
       assertEquals(3, scan.models.size)
       assertEquals("快速", scan.models[0].name)
@@ -1214,7 +1221,7 @@ class UjingClientTest {
   }
 
   @Test
-  fun realTiangongPureBleDryerCabinetStaysIdleWhenBothSubStatusesReturnSpurious3WithZeroOrderId() = runTest {
+  fun realTiangongDryerCabinetReportsBusyWhenAllSubStatusesReturnStatus3EvenWithZeroOrderId() = runTest {
     val server = MockWebServer()
     server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
       override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
@@ -1237,24 +1244,52 @@ class UjingClientTest {
     }
     server.start()
     try {
-      val vault = InMemoryVault(mapOf(VaultKeys.UJING_ACCESS_TOKEN to "tok_dryer_idle_real"))
+      val vault = InMemoryVault(mapOf(VaultKeys.UJING_ACCESS_TOKEN to "tok_dryer_busy_real"))
       val client = UjingClient(OkHttpClient(), vault, server.url("/api/v1/").toString())
 
       val scan = client.scanDryer("https://q.ujing.com.cn/6d/index.html?cd=real01").getOrThrow()
       assertEquals("东1吹风机-1 · 01号电吹风", scan.deviceName)
       assertEquals("ECC57F0F0F0F", scan.macAddress)
-      assertTrue(scan.createOrderEnabled)
-      assertEquals("", scan.reason)
-      assertEquals("b2101d329eb43a1337f8d4d6e9679e27.1", scan.subDeviceId)
+      assertFalse(scan.createOrderEnabled)
+      assertEquals("设备正在运行中，请使用其他设备", scan.reason)
       assertEquals(2, scan.subDevices.size)
-      assertTrue(scan.subDevices[0].isIdle)
-      assertEquals("", scan.subDevices[0].reason)
-      assertTrue(scan.subDevices[1].isIdle)
-      assertEquals("", scan.subDevices[1].reason)
+      assertFalse(scan.subDevices[0].isIdle)
+      assertFalse(scan.subDevices[1].isIdle)
       assertEquals(3, scan.models.size)
-      assertEquals(20L, scan.models[0].priceFen)
-      assertEquals(40L, scan.models[1].priceFen)
-      assertEquals(70L, scan.models[2].priceFen)
+    } finally {
+      server.shutdown()
+    }
+  }
+
+  @Test
+  fun paymentArgumentsRetriesWithPayVersion2OnLowVersionError() = runTest {
+    val server = MockWebServer()
+    server.enqueue(
+      MockResponse().setResponseCode(200).setBody(
+        """{"code":1001,"message":"版本过低，请更新版本后重试","data":null}""",
+      ),
+    )
+    server.enqueue(
+      MockResponse().setResponseCode(200).setBody(
+        """{"code":0,"message":"success","data":{"skipPay":true,"jumpToQuery":true}}""",
+      ),
+    )
+    server.start()
+    try {
+      val vault = InMemoryVault(mapOf(VaultKeys.UJING_ACCESS_TOKEN to "tok_pay_ver"))
+      val client = UjingClient(OkHttpClient(), vault, server.url("/api/v1/").toString())
+
+      val args = client.fetchPaymentArguments(orderId = "ord-ver-1", channel = "ticketPay").getOrThrow()
+      assertTrue(args.skipPay)
+      assertTrue(args.jumpToQuery)
+
+      val req1 = server.takeRequest()
+      assertEquals("1", req1.requestUrl!!.queryParameter("payVersion"))
+      assertEquals("2.4.21", req1.getHeader("x-app-version"))
+
+      val req2 = server.takeRequest()
+      assertEquals("2", req2.requestUrl!!.queryParameter("payVersion"))
+      assertEquals("ord-ver-1", req2.requestUrl!!.queryParameter("orderId"))
     } finally {
       server.shutdown()
     }

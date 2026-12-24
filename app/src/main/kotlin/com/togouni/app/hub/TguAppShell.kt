@@ -85,7 +85,6 @@ import com.togouni.app.card.CampusCardSheetContent
 import com.togouni.app.card.PayCodeOverlay
 import com.togouni.app.chaoxing.ChaoxingHubSheetContent
 import com.togouni.app.timetable.JwxsLoginSheetContent
-import com.togouni.app.ujing.UjingHubSheetContent
 import com.togouni.connector.wxykt.PayCodeSocketClient
 import com.togouni.core.designsystem.components.DynamicHealthShieldIcon
 import com.togouni.core.designsystem.components.FloatingGlassNavBar
@@ -293,7 +292,6 @@ fun TguAppShell(
     state.isWidgetCustomizerOpen ||
     state.isJwxsLoginOpen ||
     state.isCampusCardOpen ||
-    state.ujingHub.isOpen ||
     state.isChaoxingOpen ||
     isWeekPickerOpen
 
@@ -579,7 +577,7 @@ fun TguAppShell(
             }
             CampusConnectorId.UJING -> {
               navActions.onToggleDiagnostics(false)
-              ujingActions.onOpenUjing()
+              navActions.onOpenSecondaryService(CampusConnectorId.UJING)
             }
             CampusConnectorId.CHAOXING -> {
               navActions.onToggleDiagnostics(false)
@@ -699,66 +697,6 @@ fun TguAppShell(
         onDismissElectricityDiagReport = cardActions.onDismissElectricityDiagReport,
         onOpenWeChatElectricity = cardActions.onOpenWeChatElectricity,
         onOpenWebPortal = cardActions.onOpenWebPortal,
-      )
-    }
-  }
-
-  // Ujing V1.3 4-Appliance Campus Life Sheet (unified 84% height prevents Shower full-screen snap)
-  if (state.ujingHub.isOpen) {
-    TguModalBottomSheet(
-      onDismissRequest = ujingActions.onDismissUjing,
-      heightMode = TguSheetHeightMode.STANDARD_HUB,
-    ) {
-      UjingHubSheetContent(
-        uiState = state.ujingHub,
-        balance = state.ujingBalance,
-        activeSession = state.activeUjingSession,
-        savedDevices = state.ujingDevices,
-        trackedMachines = state.ujingTrackedMachines,
-        billHistory = state.ujingBillHistory,
-        onSelectCategory = ujingActions.onSelectUjingCategory,
-        onSelectTab = ujingActions.onSelectUjingTab,
-        onToggleIdleWatch = ujingActions.onToggleUjingIdleWatch,
-        onStopTracking = ujingActions.onStopUjingTracking,
-        onSyncBillArchive = ujingActions.onSyncUjingBillArchive,
-        onProbeWatchesNow = ujingActions.onProbeUjingWatchesNow,
-        onSendCaptcha = ujingActions.onSendUjingCaptcha,
-        onLogin = ujingActions.onLoginUjing,
-        onLogout = ujingActions.onLogoutUjing,
-        onRefreshCurrentTab = ujingActions.onRefreshUjing,
-        onRequestCameraScan = ujingActions.onRequestUjingCameraScan,
-        onManualQrSubmit = ujingActions.onManualUjingQrSubmit,
-        onReconnectSavedWasher = ujingActions.onReconnectSavedWasher,
-        onRefreshCategoryOrders = ujingActions.onRefreshUjingCategoryOrders,
-        onSearchStores = ujingActions.onSearchUjingStores,
-        onOpenStorePicker = ujingActions.onOpenUjingStorePicker,
-        onSelectWasherStore = ujingActions.onSelectUjingStore,
-        onStartWasherPay = ujingActions.onStartUjingWasherPay,
-        onStartWasherBle = ujingActions.onStartUjingWasherBle,
-        onStartWasherCloud = ujingActions.onStartUjingWasherCloud,
-        onScheduleLaundryAlert = ujingActions.onScheduleLaundryAlert,
-        onClearActiveSession = ujingActions.onClearActiveUjingSession,
-        onCreateWaterOrder = ujingActions.onCreateWaterOrder,
-        onSaveWaterFixCode = ujingActions.onSaveWaterFixCode,
-        onToggleWaterFixCode = ujingActions.onToggleWaterFixCode,
-        onSelectShowerStore = ujingActions.onSelectShowerStore,
-        onSaveShowerCode = ujingActions.onSaveShowerCode,
-        onActivateShower = ujingActions.onActivateShower,
-        onCancelShower = ujingActions.onCancelShower,
-        onSelectDryerSubDevice = ujingActions.onSelectDryerSubDevice,
-        developerModeEnabled = state.developerModeEnabled,
-        onDiagnoseDryerCabinet = ujingActions.onDiagnoseDryerCabinet,
-        onDismissDryerDiagReport = ujingActions.onDismissDryerDiagReport,
-        onStartDryerPay = ujingActions.onStartUjingDryerPay,
-        onStartDryerBle = ujingActions.onStartUjingDryerBle,
-        onClearPendingOrder = ujingActions.onClearPendingUjingOrder,
-        onTogglePinDevice = ujingActions.onTogglePinUjingDevice,
-        onRenameDevice = ujingActions.onRenameUjingDevice,
-        onDeleteDevice = ujingActions.onDeleteUjingDevice,
-        onOpenRecharge = ujingActions.onOpenUjingRecharge,
-        onDismissRecharge = ujingActions.onDismissUjingRecharge,
-        onSubmitRecharge = ujingActions.onSubmitUjingRecharge,
-        onOpenOfficialUjing = ujingActions.onOpenOfficialUjing,
       )
     }
   }

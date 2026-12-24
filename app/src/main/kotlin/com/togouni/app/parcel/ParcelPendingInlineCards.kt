@@ -11,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -134,6 +135,7 @@ internal object ParcelSilentSyncDiagnostics {
     docStartOk: Boolean,
     lastHttpError: String,
     lastPageError: String,
+    lastConsoleError: String = "",
     parsedCount: Int,
     diagJson: JSONObject?,
   ) {
@@ -193,6 +195,7 @@ internal object ParcelSilentSyncDiagnostics {
           add("结构文案：${labels.joinToString(" / ")}")
         }
       }
+      if (lastConsoleError.isNotBlank()) add("控制台异常：$lastConsoleError")
       if (lastHttpError.isNotBlank()) add("HTTP 异常：$lastHttpError")
       if (lastPageError.isNotBlank()) add("页面异常：$lastPageError")
     }
@@ -283,6 +286,7 @@ internal class ParcelSilentSyncController {
   var activeDocStartOk by mutableStateOf(false)
   var activeLastHttpError by mutableStateOf("")
   var activeLastPageError by mutableStateOf("")
+  var activeLastConsoleError by mutableStateOf("")
 }
 
 @Composable
@@ -333,16 +337,20 @@ internal fun ParcelSilentSyncWebHost(
             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             settings.apply {
+              val isTaobao = current == SilentSyncTarget.TAOBAO
               javaScriptEnabled = true
               domStorageEnabled = true
-              // Skip heavy promo/banner images during silent sync to speed up MTOP + DOM settlement
-              loadsImagesAutomatically = false
-              blockNetworkImage = true
+              databaseEnabled = isTaobao
+              // Taobao UniApp/Rax relies on full image/script lifecycle parity with ParcelWebIdentityActivity;
+              // keep image skipping only for PDD/JD where static banners are safely skippable.
+              loadsImagesAutomatically = isTaobao
+              blockNetworkImage = !isTaobao
               useWideViewPort = true
               loadWithOverviewMode = true
               textZoom = 100
               mediaPlaybackRequiresUserGesture = false
               setSupportMultipleWindows(false)
+              javaScriptCanOpenWindowsAutomatically = isTaobao
               allowFileAccess = false
               allowContentAccess = true
               cacheMode = WebSettings.LOAD_DEFAULT
@@ -380,12 +388,39 @@ internal fun ParcelSilentSyncWebHost(
               }
             }
             controller.activeDocStartOk = docStartOk
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+              override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                  val rawMsg = consoleMessage.message().orEmpty()
+                  val safeMsg = rawMsg
+                    .replace(Regex("""https?://\S+"""), "[u]")
+                    .replace(Regex("""\d{4,}"""), "***")
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
+                    .take(88)
+                  val srcBase = consoleMessage.sourceId().orEmpty()
+                    .substringBefore('?')
+                    .substringAfterLast('/')
+                    .take(28)
+                  val line = consoleMessage.lineNumber()
+                  if (safeMsg.isNotBlank()) {
+                    controller.activeLastConsoleError = buildString {
+                      append(safeMsg)
+                      if (srcBase.isNotBlank()) append(" ($srcBase:$line)")
+                    }.take(120)
+                  }
+                }
+                return super.onConsoleMessage(consoleMessage)
+              }
+            }
             webViewClient = object : WebViewClient() {
               override fun shouldInterceptRequest(
                 view: WebView?,
                 request: WebResourceRequest?,
               ): WebResourceResponse? {
+                if (current == SilentSyncTarget.TAOBAO) {
+                  return super.shouldInterceptRequest(view, request)
+                }
                 val reqUrl = request?.url?.toString().orEmpty()
                 val isMain = request?.isForMainFrame == true
                 if (ParcelWebPolicy.shouldSkipSilentSyncResource(reqUrl, isForMainFrame = isMain)) {
@@ -547,6 +582,7 @@ internal fun ParcelSilentSyncBar(
     controller.activeDocStartOk = false
     controller.activeLastHttpError = ""
     controller.activeLastPageError = ""
+    controller.activeLastConsoleError = ""
     controller.activeTarget = targets.first()
     syncQueue = targets.drop(1)
     controller.syncNonce++
@@ -583,6 +619,7 @@ internal fun ParcelSilentSyncBar(
     controller.activeDocStartOk = false
     controller.activeLastHttpError = ""
     controller.activeLastPageError = ""
+    controller.activeLastConsoleError = ""
     val remaining = syncQueue
     if (remaining.isEmpty()) {
       val finishedCount = syncedCount
@@ -658,6 +695,7 @@ internal fun ParcelSilentSyncBar(
     val maxAttempts = if (target == SilentSyncTarget.TAOBAO) 45 else 24
     val pollDelayMs = 400L
     var lastDiagJson: JSONObject? = null
+    var taobaoScrollPokedOnce = false
     var taobaoReloadedOnce = false
     var done = false
 
@@ -675,6 +713,7 @@ internal fun ParcelSilentSyncBar(
         docStartOk = controller.activeDocStartOk,
         lastHttpError = controller.activeLastHttpError,
         lastPageError = controller.activeLastPageError,
+        lastConsoleError = controller.activeLastConsoleError,
         parsedCount = parsedCount,
         diagJson = diag,
       )
@@ -773,8 +812,19 @@ internal fun ParcelSilentSyncBar(
                   recordDiag("OK_ADDED", parsed.size, diag)
                   advanceQueue(extractedAny = true, completedCleanly = true)
                 } else if (
+                  !taobaoScrollPokedOnce &&
+                  attempt in 6..10 &&
+                  diag != null &&
+                  diag.optString("readyState") == "complete" &&
+                  !diag.optBoolean("foundContainer", false) &&
+                  diag.optInt("mtopItems", 0) == 0
+                ) {
+                  // Gently poke scroll once to trigger lazy-mounted below-the-fold UniApp blocks.
+                  taobaoScrollPokedOnce = true
+                  wv.evaluateJavascript("window.__tguTaobaoPokeScroll && window.__tguTaobaoPokeScroll()", null)
+                } else if (
                   !taobaoReloadedOnce &&
-                  attempt in 12..18 &&
+                  attempt in 14..20 &&
                   diag != null &&
                   diag.optString("readyState") == "complete" &&
                   !diag.optBoolean("foundContainer", false) &&

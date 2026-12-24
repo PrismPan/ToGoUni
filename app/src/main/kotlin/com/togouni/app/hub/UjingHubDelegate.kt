@@ -44,6 +44,7 @@ internal class UjingHubDelegate(
   private val hasBalanceProvider: () -> Boolean,
   private val persistedTabProvider: () -> UjingHubTab = { UjingHubTab.WASHER },
   private val isSecondaryActiveProvider: () -> Boolean = { false },
+  private val onEnsureSecondaryHost: () -> Unit = {},
   private val onPersistTab: (UjingHubTab) -> Unit = {},
   private val onStatsTabOpened: () -> Unit = {},
   private val onShowBanner: (String) -> Unit,
@@ -55,10 +56,6 @@ internal class UjingHubDelegate(
   val modal = MutableStateFlow(UjingHubState())
   private var storesJob: Job? = null
   private var categoryJob: Job? = null
-
-  fun closeModal() {
-    modal.update { it.copy(isOpen = false) }
-  }
 
   suspend fun restoreAuthOnColdStart() {
     val coord = coordinator ?: return
@@ -99,8 +96,49 @@ internal class UjingHubDelegate(
   fun clearPendingOrder(category: UjingServiceCategory) {
     when (category) {
       UjingServiceCategory.WASHER -> {
-        modal.update { it.copy(pendingOrderId = null, bleProgressMessage = null, errorMessage = null) }
-        onShowBanner("已放弃待启动洗衣订单，可重新选择模式下单")
+        val unpaid = modal.value.unpaidWasherOrder
+        val coord = coordinator
+        if (unpaid != null && coord != null) {
+          scope.launch {
+            modal.update { it.copy(loading = true, errorMessage = null) }
+            coord.cancelWasherOrder(unpaid.orderId).fold(
+              onSuccess = {
+                modal.update {
+                  it.copy(
+                    loading = false,
+                    pendingOrderId = null,
+                    unpaidWasherOrder = null,
+                    bleProgressMessage = null,
+                    errorMessage = null,
+                  )
+                }
+                onShowBanner("已取消未支付洗衣订单，机器已释放")
+              },
+              onFailure = { err ->
+                modal.update {
+                  it.copy(
+                    loading = false,
+                    pendingOrderId = null,
+                    unpaidWasherOrder = null,
+                    bleProgressMessage = null,
+                    errorMessage = null,
+                  )
+                }
+                onShowBanner("已清除未支付订单（${err.message ?: "若已超时，U 净会自动取消"}）")
+              },
+            )
+          }
+        } else {
+          modal.update {
+            it.copy(
+              pendingOrderId = null,
+              unpaidWasherOrder = null,
+              bleProgressMessage = null,
+              errorMessage = null,
+            )
+          }
+          onShowBanner("已放弃待启动洗衣订单，可重新选择模式下单")
+        }
       }
       UjingServiceCategory.DRYER -> {
         modal.update { it.copy(pendingDryerOrderId = null, bleProgressMessage = null, errorMessage = null) }
@@ -110,13 +148,12 @@ internal class UjingHubDelegate(
     }
   }
 
-  fun openHub(initialCategory: UjingServiceCategory? = null, openAsModal: Boolean = true) {
+  fun openHub(initialCategory: UjingServiceCategory? = null) {
     val tab = initialCategory?.takeIf { it != UjingServiceCategory.UNKNOWN }?.let(UjingHubTab::fromServiceCategory)
       ?: persistedTabProvider()
     val cat = tab.serviceCategory ?: UjingServiceCategory.WASHER
     modal.update {
       it.copy(
-        isOpen = openAsModal,
         activeCategory = cat,
         activeTab = tab,
         errorMessage = null,
@@ -137,14 +174,9 @@ internal class UjingHubDelegate(
     }
   }
 
-  fun dismissHub() {
-    clearTransientState(closeModal = true)
-  }
-
-  fun clearTransientState(closeModal: Boolean = false) {
+  fun clearTransientState() {
     modal.update {
       it.copy(
-        isOpen = if (closeModal) false else it.isOpen,
         bleProgressMessage = null,
         manualQrRequestedNonce = 0,
       )
@@ -447,6 +479,7 @@ internal class UjingHubDelegate(
               scannedWasher = refreshed,
               washModes = modes,
               pendingOrderId = null,
+              unpaidWasherOrder = it.unpaidWasherOrder?.takeIf { u -> u.deviceId == refreshed.deviceId },
               errorMessage = if (!refreshed.createOrderEnabled) {
                 refreshed.statusText.ifBlank { "该洗衣机当前正在被使用或离线，请现场确认" }
               } else {
@@ -524,7 +557,6 @@ internal class UjingHubDelegate(
     scope.launch {
       coord.logout()
       modal.value = UjingHubState(
-        isOpen = !isSecondaryActiveProvider(),
         isAuthenticated = false,
       )
       onShowBanner("已退出 U 净账号")
@@ -586,7 +618,7 @@ internal class UjingHubDelegate(
     val coord = coordinator ?: return
     val trimmed = rawQr.trim()
     if (trimmed.isBlank()) return
-    val isHostActive = modal.value.isOpen || isSecondaryActiveProvider()
+    val isHostActive = isSecondaryActiveProvider()
     val preferredCategory = if (isHostActive) {
       modal.value.activeCategory.takeIf { it != UjingServiceCategory.UNKNOWN }
     } else {
@@ -599,16 +631,15 @@ internal class UjingHubDelegate(
       else -> modal.value.activeCategory
     }
     scope.launch {
-      val shouldOpenModal = !isSecondaryActiveProvider()
       val loggedIn = runSuspendCatching { coord.isLoggedIn() }.getOrDefault(false)
       if (!loggedIn) {
         modal.update {
           it.copy(
-            isOpen = shouldOpenModal,
             isAuthenticated = false,
             errorMessage = "请先登录 U 净账号后再扫码启动设备",
           )
         }
+        onEnsureSecondaryHost()
         return@launch
       }
       val masked = modal.value.maskedPhone.ifBlank {
@@ -616,7 +647,6 @@ internal class UjingHubDelegate(
       }
       modal.update {
         it.copy(
-          isOpen = shouldOpenModal,
           isAuthenticated = true,
           maskedPhone = masked,
           activeCategory = initialTab,
@@ -625,11 +655,13 @@ internal class UjingHubDelegate(
           errorMessage = null,
         )
       }
+      onEnsureSecondaryHost()
       if (!hasBalanceProvider()) {
         launch { runSuspendCatching { coord.refreshBalance() } }
       }
       when (val resolved = coord.resolveScannedQr(trimmed, preferredCategory)) {
         is UjingQrResolutionResult.Water -> {
+          onPersistTab(UjingHubTab.WATER)
           modal.update {
             it.copy(
               loading = false,
@@ -645,6 +677,7 @@ internal class UjingHubDelegate(
           refreshCategoryOrders(UjingServiceCategory.WATER)
         }
         is UjingQrResolutionResult.Dryer -> {
+          onPersistTab(UjingHubTab.DRYER)
           modal.update {
             it.copy(
               loading = false,
@@ -659,6 +692,7 @@ internal class UjingHubDelegate(
           refreshCategoryOrders(UjingServiceCategory.DRYER)
         }
         is UjingQrResolutionResult.Washer -> {
+          onPersistTab(UjingHubTab.WASHER)
           modal.update {
             it.copy(
               loading = false,
@@ -667,6 +701,7 @@ internal class UjingHubDelegate(
               scannedWasher = resolved.device,
               washModes = resolved.modes,
               pendingOrderId = null,
+              unpaidWasherOrder = it.unpaidWasherOrder?.takeIf { u -> u.deviceId == resolved.device.deviceId },
               errorMessage = if (!resolved.device.createOrderEnabled) {
                 resolved.device.statusText.ifBlank { "该洗衣机当前正在运行或暂不可下单" }
               } else {
@@ -678,6 +713,7 @@ internal class UjingHubDelegate(
           refreshCategoryOrders(UjingServiceCategory.WASHER)
         }
         is UjingQrResolutionResult.Shower -> {
+          onPersistTab(UjingHubTab.SHOWER)
           modal.update {
             it.copy(
               loading = false,
@@ -692,10 +728,12 @@ internal class UjingHubDelegate(
         is UjingQrResolutionResult.Failed -> {
           val hint = resolved.categoryHint
           if (hint != null && hint != UjingServiceCategory.UNKNOWN) {
+            val targetTab = UjingHubTab.fromServiceCategory(hint)
+            onPersistTab(targetTab)
             modal.update {
               it.copy(
                 activeCategory = hint,
-                activeTab = UjingHubTab.fromServiceCategory(hint),
+                activeTab = targetTab,
               )
             }
           }
@@ -714,17 +752,65 @@ internal class UjingHubDelegate(
   ) {
     val coord = coordinator ?: return
     scope.launch {
+      val nowMs = System.currentTimeMillis()
+      val existingUnpaid = modal.value.unpaidWasherOrder
+      val canResumeExisting = existingUnpaid != null &&
+        channel != "ticketPay" &&
+        existingUnpaid.deviceId == device.deviceId &&
+        existingUnpaid.workModelId == mode.workModelId &&
+        existingUnpaid.orderInfo.isNotBlank() &&
+        existingUnpaid.autoCancelAtEpochMs > nowMs
+
       modal.update { it.copy(loading = true, errorMessage = null) }
-      coord.createWasherOrder(device, mode, channel).fold(
+      val preparedRes = if (canResumeExisting) {
+        Result.success(
+          com.togouni.connector.ujing.UjingPreparedOrder(
+            orderId = existingUnpaid.orderId,
+            paymentArgs = com.togouni.connector.ujing.UjingPaymentArgs(
+              orderInfo = existingUnpaid.orderInfo,
+              payUrl = existingUnpaid.payUrl,
+              channel = existingUnpaid.channel,
+            ),
+            modeName = existingUnpaid.modeName,
+            durationMinutes = existingUnpaid.durationMinutes,
+            amountFen = existingUnpaid.amountFen,
+          ),
+        )
+      } else {
+        coord.createWasherOrder(device, mode, channel)
+      }
+
+      preparedRes.fold(
         onSuccess = { prepared ->
           val orderId = prepared.orderId
           val effectiveChannel = prepared.paymentArgs.channel.ifBlank { channel }
+          val createdAt = if (canResumeExisting) existingUnpaid.createdAtEpochMs else System.currentTimeMillis()
+          val unpaidSnapshot = com.togouni.app.ujing.UjingUnpaidWasherOrder(
+            orderId = orderId,
+            deviceId = device.deviceId,
+            deviceLabel = device.label,
+            workModelId = mode.workModelId,
+            modeName = mode.name,
+            amountFen = mode.effectivePriceFen,
+            durationMinutes = mode.durationMinutes,
+            orderInfo = prepared.paymentArgs.orderInfo,
+            payUrl = prepared.paymentArgs.payUrl,
+            channel = effectiveChannel,
+            createdAtEpochMs = createdAt,
+          )
           val paid = when {
             prepared.paymentArgs.skipPay || prepared.paymentArgs.jumpToQuery -> true
             prepared.paymentArgs.orderInfo.isNotBlank() -> {
               val res = UjingAlipayBridge.pay(activity, prepared.paymentArgs.orderInfo)
               if (!res.shouldQueryServer) {
-                modal.update { it.copy(loading = false, errorMessage = res.memo) }
+                modal.update {
+                  it.copy(
+                    loading = false,
+                    unpaidWasherOrder = unpaidSnapshot,
+                    errorMessage = null,
+                  )
+                }
+                onShowBanner("${res.memo} · 可点击「取消订单」立即释放机器（约 5 分钟后自动取消）")
                 return@launch
               }
               true
@@ -737,17 +823,19 @@ internal class UjingHubDelegate(
                 it.copy(
                   loading = false,
                   pendingOrderId = if (launched) orderId else null,
+                  unpaidWasherOrder = if (launched) unpaidSnapshot else null,
                   errorMessage = if (launched) null else "未能拉起支付链接，请改用小票余额或官方 U 净 App",
                 )
               }
-              if (launched) onShowBanner("已跳转外部支付，完成后回到本页点击启动")
+              if (launched) onShowBanner("已跳转外部支付，完成后回到本页点击启动；若未支付可点击取消订单")
               return@launch
             }
             else -> {
               modal.update {
                 it.copy(
                   loading = false,
-                  errorMessage = "未获取到有效支付参数（渠道 $effectiveChannel），请改用小票余额支付或官方 U 净 App",
+                  unpaidWasherOrder = unpaidSnapshot,
+                  errorMessage = "未获取到有效支付参数（渠道 $effectiveChannel），可先取消订单后改用小票余额支付",
                 )
               }
               return@launch
@@ -761,7 +849,13 @@ internal class UjingHubDelegate(
               durationMinutes = mode.durationMinutes,
               channel = effectiveChannel,
             ).getOrNull()
-            modal.update { it.copy(loading = false, pendingOrderId = orderId) }
+            modal.update {
+              it.copy(
+                loading = false,
+                pendingOrderId = orderId,
+                unpaidWasherOrder = null,
+              )
+            }
             if (confirm?.paid == true || prepared.paymentArgs.skipPay) {
               onShowBanner(
                 if (effectiveChannel == "ticketPay") "小票支付成功，已记录洗涤倒计时" else "支付成功，已记录洗涤倒计时",
@@ -1154,10 +1248,10 @@ internal class UjingHubDelegate(
   fun openManualQrInput() {
     modal.update {
       it.copy(
-        isOpen = !isSecondaryActiveProvider(),
         manualQrRequestedNonce = it.manualQrRequestedNonce + 1,
       )
     }
+    onEnsureSecondaryHost()
   }
 
   private fun handleFailure(err: Throwable) {
