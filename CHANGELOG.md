@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Aries 1.02] - 2026-12-25
+
+校园协议修复、学业数据去重与离线体验改善更新（`versionName = "Aries 1.02"`, `versionCode = 3`）。
+
+### Fixed
+- **U 净全校洗衣房雷达与关键词搜索**：恢复东苑坐标无关键词多页扫描与东苑锚点多页查询，联网搜索启用西/东苑双锚点并在细粒度连字符词返回空时自动放宽前缀合并去重，修复东苑部分洗衣房（如“工大-工大”运营主体下楼栋）无法检索的问题；本地筛选归一化空白与全半角连字符。
+- **超星学习通课堂签到（原生 + 内置官方页）**：补全原生签到 `preSign → /pptSign/analysis → /pptSign/analysis2 → stuSignajax` 握手链路并识别「签到环境异常」一键引导至内置官方页；内置官方签到 WebView 改用 Document-Start 注入并桥接真实系统定位，修复官方签到页地图空白及点击签到无响应的问题。
+- **教务成绩与培养方案重复记录/重复计分**：统一以 `executiveEducationPlanNumber` 规范化学期并优先 `kch_zj` 对齐分级子课号，补齐 `coursePropertyName` 与 `examtime`，隔离尚未录入成绩课程的默认 `0.0` 绩点（保留课程展示但不计入 GPA 分母、不标红），在解析层/连接器/ViewModel 合流层全链路去重并支持离线旧缓存自愈；修复培养方案 `zNodes` 的 `yxxf = 0.0` 截断真实最低修读学分（`zsxf` / `最低修读学分`）问题，显式过滤课程叶节点，移除误判 `pId = "0"` 子模块为根节点的逻辑，并统一方案页、首页小组件与学业速览抽屉的根模块学分汇总。
+
+### Added
+- **教务空教室自动离线缓存**：空教室实时查询及核心区预热成功后按 `(区域, 星期)` 自动持久化全天各节次快照（独立 DataStore 键，不拖慢冷启动），在教务登录态过期或实时拉取失败时自动按「当日同区 → 近 14 天同星期同区」回退并展示缓存时间提示卡与重新登录刷新入口。
+- **U 净洗衣房速览冷启动优化**：持久化常用洗衣房设备槽位并在首帧合流阶段立即水合、抽屉常驻稳定卡片骨架，消除杀后台重启后速览抽屉控件延迟闪现的问题。
+
+### Changed
+- **U 净吹风机操作流程简化**：移除不可靠的吹风机 `/status` 占用状态探测与下单禁用门控，改为用户现场确认空闲后直接扫码选档下单。
+
 ## [Aries 1.01] - 2026-12-24
 
 日常体验修复与协议适配更新（`versionName = "Aries 1.01"`, `versionCode = 2`）。
@@ -36,5 +52,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **快递聚合（`:connector:parcel`）**：淘宝校园 / 拼多多 / 京东校园三平台内嵌活码舞台与纯原生待取看板、可选端侧通知取件码识别、多承运商运单原生时间轴追踪。
 - **隐私、换机与开源工程基础设施**：本机加密换机备份（`.tgu.enc`）、国产 ROM 权限与后台自检引导、按平台解耦的通知渠道、全量零 Mock 单元测试套件、Apache-2.0 许可与 GitHub Actions CI/Release 流水线。
 
+[Aries 1.02]: https://github.com/PrismPan/ToGoUni/compare/aries-1.01...aries-1.02
 [Aries 1.01]: https://github.com/PrismPan/ToGoUni/compare/aries-1...aries-1.01
 [Aries 1]: https://github.com/PrismPan/ToGoUni/releases/tag/aries-1
