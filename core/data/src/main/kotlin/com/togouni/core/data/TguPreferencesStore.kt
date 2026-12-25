@@ -15,6 +15,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.togouni.core.model.CampusCardWidgetMode
 import com.togouni.core.model.GpaSummary
 import com.togouni.core.model.JwxsExamItem
+import com.togouni.core.model.JwxsFreeClassroomCacheSnapshot
 import com.togouni.core.model.PendingAlipayElectricityBridge
 import com.togouni.core.model.SavedElectricityState
 import com.togouni.core.model.TodayWidgetConfig
@@ -22,6 +23,7 @@ import com.togouni.core.model.TodayWidgetDefaults
 import com.togouni.core.model.TurnoverStats
 import com.togouni.core.model.UjingActiveSession
 import com.togouni.core.model.UjingBalance
+import com.togouni.core.model.UjingStoreDeviceSlot
 import com.togouni.core.model.UjingStoreSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -84,6 +86,8 @@ data class TguAppPreferences(
   val ujingShowerSubjectId: Int = 0,
   val ujingPreferredStoreId: String? = null,
   val ujingPreferredStoreName: String? = null,
+  val ujingPreferredStoreDevicesStoreId: String? = null,
+  val ujingPreferredStoreDevices: List<UjingStoreDeviceSlot> = emptyList(),
   val ujingCachedStores: List<UjingStoreSummary> = emptyList(),
   val ujingCachedStoresAtMs: Long = 0L,
   val ujingPreferredShowerStoreId: String? = null,
@@ -172,6 +176,9 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     val ujingCachedStoresCache = CachedJsonField<List<UjingStoreSummary>> { raw ->
       raw?.let { runCatching { json.decodeFromString<List<UjingStoreSummary>>(it) }.getOrNull() }.orEmpty()
     }
+    val ujingPreferredStoreDevicesCache = CachedJsonField<List<UjingStoreDeviceSlot>> { raw ->
+      raw?.let { runCatching { json.decodeFromString<List<UjingStoreDeviceSlot>>(it) }.getOrNull() }.orEmpty()
+    }
 
     appContext.tguPrefsDataStore.data.collect { p ->
       val cardMode = p[KEY_CAMPUS_CARD_WIDGET_MODE]?.let { raw ->
@@ -222,6 +229,8 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
           ujingShowerSubjectId = p[KEY_UJING_SHOWER_SUBJECT_ID] ?: 0,
           ujingPreferredStoreId = p[KEY_UJING_STORE_ID],
           ujingPreferredStoreName = p[KEY_UJING_STORE_NAME],
+          ujingPreferredStoreDevicesStoreId = p[KEY_UJING_STORE_DEVICES_STORE_ID],
+          ujingPreferredStoreDevices = ujingPreferredStoreDevicesCache.resolve(p[KEY_UJING_STORE_DEVICES_JSON]),
           ujingCachedStores = ujingCachedStoresCache.resolve(p[KEY_UJING_CACHED_STORES_JSON]),
           ujingCachedStoresAtMs = p[KEY_UJING_CACHED_STORES_AT_MS] ?: 0L,
           ujingPreferredShowerStoreId = p[KEY_UJING_SHOWER_STORE_ID],
@@ -513,9 +522,27 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
       if (storeId.isNullOrBlank()) {
         p.remove(KEY_UJING_STORE_ID)
         p.remove(KEY_UJING_STORE_NAME)
+        p.remove(KEY_UJING_STORE_DEVICES_STORE_ID)
+        p.remove(KEY_UJING_STORE_DEVICES_JSON)
       } else {
+        if (p[KEY_UJING_STORE_DEVICES_STORE_ID] != storeId) {
+          p.remove(KEY_UJING_STORE_DEVICES_STORE_ID)
+          p.remove(KEY_UJING_STORE_DEVICES_JSON)
+        }
         p[KEY_UJING_STORE_ID] = storeId
         p[KEY_UJING_STORE_NAME] = storeName.orEmpty()
+      }
+    }
+  }
+
+  override suspend fun saveUjingPreferredStoreDevices(storeId: String, devices: List<UjingStoreDeviceSlot>) {
+    appContext.tguPrefsDataStore.edit { p ->
+      if (storeId.isBlank() || devices.isEmpty()) {
+        p.remove(KEY_UJING_STORE_DEVICES_STORE_ID)
+        p.remove(KEY_UJING_STORE_DEVICES_JSON)
+      } else {
+        p[KEY_UJING_STORE_DEVICES_STORE_ID] = storeId
+        p[KEY_UJING_STORE_DEVICES_JSON] = json.encodeToString(devices)
       }
     }
   }
@@ -555,6 +582,32 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
   override suspend fun setChaoxingAccountHint(accountHint: String?) {
     appContext.tguPrefsDataStore.edit { p ->
       if (accountHint.isNullOrBlank()) p.remove(KEY_CHAOXING_ACCOUNT_HINT) else p[KEY_CHAOXING_ACCOUNT_HINT] = accountHint
+    }
+  }
+
+  override suspend fun readJwxsFreeClassroomCache(): List<JwxsFreeClassroomCacheSnapshot> {
+    val raw = appContext.tguPrefsDataStore.data.first()[KEY_JWXS_FREE_CLASSROOM_CACHE_JSON]
+      ?: return emptyList()
+    return kotlinx.coroutines.withContext(Dispatchers.Default) {
+      runCatching { json.decodeFromString<List<JwxsFreeClassroomCacheSnapshot>>(raw) }
+        .getOrDefault(emptyList())
+    }
+  }
+
+  override suspend fun saveJwxsFreeClassroomCache(snapshots: List<JwxsFreeClassroomCacheSnapshot>) {
+    val encoded = if (snapshots.isEmpty()) {
+      null
+    } else {
+      kotlinx.coroutines.withContext(Dispatchers.Default) {
+        json.encodeToString(snapshots)
+      }
+    }
+    appContext.tguPrefsDataStore.edit { p ->
+      if (encoded.isNullOrBlank()) {
+        p.remove(KEY_JWXS_FREE_CLASSROOM_CACHE_JSON)
+      } else {
+        p[KEY_JWXS_FREE_CLASSROOM_CACHE_JSON] = encoded
+      }
     }
   }
 
@@ -620,6 +673,8 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     private val KEY_UJING_SHOWER_SUBJECT_ID = intPreferencesKey("ujing_shower_subject_id")
     private val KEY_UJING_STORE_ID = stringPreferencesKey("ujing_preferred_store_id")
     private val KEY_UJING_STORE_NAME = stringPreferencesKey("ujing_preferred_store_name")
+    private val KEY_UJING_STORE_DEVICES_STORE_ID = stringPreferencesKey("ujing_preferred_store_devices_store_id")
+    private val KEY_UJING_STORE_DEVICES_JSON = stringPreferencesKey("ujing_preferred_store_devices_json")
     private val KEY_UJING_CACHED_STORES_JSON = stringPreferencesKey("ujing_cached_stores_json")
     private val KEY_UJING_CACHED_STORES_AT_MS = longPreferencesKey("ujing_cached_stores_at_ms")
     private val KEY_UJING_SHOWER_STORE_ID = stringPreferencesKey("ujing_preferred_shower_store_id")
@@ -631,6 +686,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     private val KEY_JWXS_LAST_SECTION = intPreferencesKey("jwxs_last_section")
     private val KEY_JWXS_REMEMBER_CREDENTIALS = booleanPreferencesKey("jwxs_remember_credentials")
     private val KEY_JWXS_DEFAULT_FREE_ZONE = stringPreferencesKey("jwxs_default_free_zone")
+    private val KEY_JWXS_FREE_CLASSROOM_CACHE_JSON = stringPreferencesKey("jwxs_free_classroom_cache_json")
 
     private val TERM_CODE_REGEX = Regex("""^(\d{4})-(\d{4})-([12])(?:-.*)?$""")
 

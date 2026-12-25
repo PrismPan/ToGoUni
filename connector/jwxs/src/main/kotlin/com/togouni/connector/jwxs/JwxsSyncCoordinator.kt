@@ -9,7 +9,11 @@ import com.togouni.core.model.CampusConnectorId
 import com.togouni.core.model.ConnectorHealth
 import com.togouni.core.model.ConnectorStatus
 import com.togouni.core.model.JwxsExamItem
+import com.togouni.core.model.JwxsFreeClassroomCacheResolver
+import com.togouni.core.model.JwxsFreeClassroomCacheSnapshot
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Orchestrates JWXS login/sync into Room SSOT, DataStore term metadata, and ConnectorHealth.
@@ -28,6 +32,8 @@ class JwxsSyncCoordinator(
     requiresCleartextHttp = false,
     phaseTag = "V0.5",
   )
+
+  private val freeClassroomCacheMutex = Mutex()
 
   override suspend fun probeHealth(): ConnectorHealth {
     val now = System.currentTimeMillis()
@@ -236,6 +242,25 @@ class JwxsSyncCoordinator(
   fun getCachedFreeClassroomCatalog() = client.getCachedFreeClassroomCatalog()
 
   fun getLastFreeClassroomNotice() = client.getLastFreeClassroomNotice()
+
+  fun getLatestTodayFreeClassroomRooms(
+    campusKeyword: String,
+    buildingKeyword: String,
+  ) = client.getLatestTodayFreeClassroomRooms(campusKeyword, buildingKeyword)
+
+  suspend fun readFreeClassroomCache(): List<JwxsFreeClassroomCacheSnapshot> =
+    runSuspendCatching { preferencesStore.readJwxsFreeClassroomCache() }.getOrDefault(emptyList())
+
+  suspend fun upsertFreeClassroomCache(snapshot: JwxsFreeClassroomCacheSnapshot) {
+    if (snapshot.zoneKey.isBlank() || snapshot.rooms.isEmpty()) return
+    freeClassroomCacheMutex.withLock {
+      runSuspendCatching {
+        val current = preferencesStore.readJwxsFreeClassroomCache()
+        val updated = JwxsFreeClassroomCacheResolver.upsertBounded(current, snapshot)
+        preferencesStore.saveJwxsFreeClassroomCache(updated)
+      }
+    }
+  }
 
   suspend fun fetchSelectionAndEvaluationReadOnly() = client.fetchSelectionAndEvaluationReadOnly()
 

@@ -575,7 +575,35 @@ internal class UjingHubDelegate(
       modal.update { it.copy(storesLoading = true, errorMessage = null) }
       coord.fetchNearStores(keyword = trimmed).fold(
         onSuccess = { stores ->
-          modal.update { it.copy(storesLoading = false, nearStores = stores) }
+          var mergedStores: List<UjingStoreSummary> = emptyList()
+          var grew = false
+          modal.update { cur ->
+            val byId = LinkedHashMap<String, UjingStoreSummary>()
+            cur.nearStores.forEach { byId[it.storeId] = it }
+            val beforeSize = byId.size
+            stores.forEach { incoming ->
+              val existing = byId[incoming.storeId]
+              byId[incoming.storeId] = if (existing == null) {
+                incoming
+              } else {
+                incoming.copy(
+                  storeName = incoming.storeName.ifBlank { existing.storeName },
+                  distanceMeters = if (incoming.distanceMeters > 0) incoming.distanceMeters else existing.distanceMeters,
+                  subjectId = if (incoming.subjectId > 0) incoming.subjectId else existing.subjectId,
+                  subjectName = incoming.subjectName.ifBlank { existing.subjectName },
+                  deviceTags = incoming.deviceTags.ifEmpty { existing.deviceTags },
+                )
+              }
+            }
+            mergedStores = byId.values.sortedWith(
+              compareBy<UjingStoreSummary>({ if (it.distanceMeters > 0) it.distanceMeters else Int.MAX_VALUE }, { it.storeName }),
+            )
+            grew = mergedStores.size > beforeSize
+            cur.copy(storesLoading = false, nearStores = mergedStores)
+          }
+          if (grew && mergedStores.isNotEmpty()) {
+            coord.cacheMergedNearStores(mergedStores)
+          }
         },
         onFailure = { err ->
           modal.update { it.copy(storesLoading = false) }

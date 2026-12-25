@@ -222,6 +222,14 @@ class UjingClient(
     lont: Double = DEFAULT_LONT,
   ): Result<List<UjingStoreSummary>> = storeRadar.fetchCampusRadarStores(lat, lont)
 
+  suspend fun searchCampusStores(
+    keyword: String,
+    lat: Double = DEFAULT_LAT,
+    lont: Double = DEFAULT_LONT,
+    maxPages: Int = 3,
+    pageSize: Int = 50,
+  ): Result<List<UjingStoreSummary>> = storeRadar.searchCampusStores(keyword, lat, lont, maxPages, pageSize)
+
   suspend fun resolveQrRedirectUrl(
     qrCode: String,
     allowedRedirectHosts: Set<String> = ALLOWED_QR_REDIRECT_DOMAINS,
@@ -309,9 +317,6 @@ class UjingClient(
 
   suspend fun fetchDryerHubInfo(hubDeviceId: String): Result<Pair<String, List<UjingDryerSubDevice>>> =
     bleProtocol.fetchDryerHubInfo(hubDeviceId)
-
-  suspend fun fetchDryerSubDeviceStatus(subDeviceId: String): Result<Pair<Int, String>> =
-    bleProtocol.fetchDryerSubDeviceStatus(subDeviceId)
 
   suspend fun scanDryer(qrCode: String): Result<UjingDryerScanInfo> = bleProtocol.scanDryer(qrCode)
   suspend fun fetchDryerModels(subDeviceId: String): Result<List<UjingDryerModel>> = bleProtocol.fetchDryerModels(subDeviceId)

@@ -5,9 +5,6 @@ import com.togouni.core.model.UjingDryerModel
 import com.togouni.core.model.UjingDryerScanInfo
 import com.togouni.core.model.UjingDryerSubDevice
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -20,24 +17,18 @@ import kotlin.math.roundToLong
 
 /**
  * Internal sub-client owning Nordic/Cypress BLE cloud relays and FA ControlBox hair-dryer
- * scanning, live port status reconciliation (`/info` + `/status`), Yuan price parsing, and diagnostics.
+ * scanning, Yuan price parsing, ordering, and diagnostics.
+ * Hair-dryer occupancy is intentionally judged on-site by the user without `/status` probing.
  */
 internal class UjingBleProtocolClient(
   private val transport: UjingTransport,
 ) {
-  private data class DryerSubLiveStatus(val status: Int, val reason: String, val orderId: String)
-
   private data class DryerModelBundle(
     val models: List<UjingDryerModel>,
     val storeName: String = "",
     val deviceNo: String = "",
     val deviceTypeName: String = "",
   )
-
-  private fun String.hasActiveDryerOrderId(): Boolean {
-    val t = trim()
-    return t.isNotBlank() && t != "0"
-  }
 
   suspend fun reportNordicBle(
     deviceId: String,
@@ -103,83 +94,21 @@ internal class UjingBleProtocolClient(
         val obj = data as? JsonObject ?: JsonObject(emptyMap())
         val mac = obj["macAddress"].asStringOrNull() ?: obj["mac"].asStringOrNull() ?: obj["bleMac"].asStringOrNull() ?: ""
         val arr = UjingJsonParser.extractArray(data, "subDevice", "subDevices", "devices", "list")
-        val rawSubs = arr.mapIndexedNotNull { idx, elem ->
+        val subs = arr.mapIndexedNotNull { idx, elem ->
           val item = elem as? JsonObject ?: return@mapIndexedNotNull null
           val subId = item["subDeviceId"].asStringOrNull() ?: item["deviceId"].asStringOrNull() ?: item["id"].asStringOrNull() ?: return@mapIndexedNotNull null
           val portIdx = item["index"].asIntOrNull() ?: item["deviceIndex"].asIntOrNull() ?: (idx + 1)
           val name = item["name"].asStringOrNull() ?: item["subDeviceName"].asStringOrNull()
             ?: if (portIdx == 1) "左机" else if (portIdx == 2) "右机" else "${portIdx}号吹风机"
-          val infoStatus = item["status"].asIntOrNull()
-          val infoOrderId = item["orderId"].asStringOrNull().orEmpty().trim()
-          Triple(
-            UjingDryerSubDevice(
-              subDeviceId = subId,
-              index = portIdx,
-              name = name,
-              status = infoStatus ?: 1,
-              orderId = if (infoOrderId.hasActiveDryerOrderId()) infoOrderId else "",
-            ),
-            infoStatus,
-            infoOrderId,
+          UjingDryerSubDevice(
+            subDeviceId = subId,
+            index = portIdx,
+            name = name,
           )
         }
-        val liveSubs = coroutineScope {
-          rawSubs.map { (sub, infoStatus, infoOrderId) ->
-            async {
-              // `/info` keeps status="1" and orderId="0" even while another student is actively using
-              // the port; `/status` is the authoritative real-time state (other users' orders mask orderId as 0).
-              val live = fetchDryerSubDeviceLiveStatus(sub.subDeviceId).getOrNull()
-              val resolvedOrderId = live?.orderId?.takeIf { it.hasActiveDryerOrderId() }
-                ?: infoOrderId.takeIf { it.hasActiveDryerOrderId() }
-                ?: ""
-              when {
-                live != null -> {
-                  val effectiveStatus = if (live.status == 1 && resolvedOrderId.hasActiveDryerOrderId()) 3 else live.status
-                  val effectiveReason = when {
-                    effectiveStatus == 1 -> ""
-                    live.reason.isNotBlank() -> live.reason
-                    effectiveStatus == 3 -> "使用中"
-                    else -> "设备暂不可用"
-                  }
-                  sub.copy(
-                    status = effectiveStatus,
-                    reason = effectiveReason,
-                    orderId = resolvedOrderId,
-                  )
-                }
-                resolvedOrderId.hasActiveDryerOrderId() -> {
-                  sub.copy(
-                    status = if (sub.status == 1) 3 else sub.status,
-                    reason = "使用中",
-                    orderId = resolvedOrderId,
-                  )
-                }
-                infoStatus == null || infoStatus == 0 -> sub.copy(status = 1)
-                else -> sub
-              }
-            }
-          }.awaitAll()
-        }
-        mac to liveSubs
+        mac to subs
       }
     }
-
-  private suspend fun fetchDryerSubDeviceLiveStatus(subDeviceId: String): Result<DryerSubLiveStatus> =
-    withContext(Dispatchers.IO) {
-      runSuspendCatching {
-        val url = transport.buildUrlSegments(listOf("controlBox", "devices", subDeviceId, "status"), UjingClient.APP_CODE_DRYER, h5 = false)
-        val data = transport.executeGet(url, UjingClient.APP_CODE_DRYER, h5 = false, requireAuth = true)
-        val obj = data as? JsonObject
-        DryerSubLiveStatus(
-          status = obj?.get("status").asIntOrNull() ?: 1,
-          reason = obj?.get("reason").asStringOrNull().orEmpty(),
-          orderId = obj?.get("orderId").asStringOrNull().orEmpty().trim(),
-        )
-      }
-    }
-
-  suspend fun fetchDryerSubDeviceStatus(subDeviceId: String): Result<Pair<Int, String>> =
-    fetchDryerSubDeviceLiveStatus(subDeviceId).map { it.status to it.reason }
 
   suspend fun scanDryer(qrCode: String): Result<UjingDryerScanInfo> = withContext(Dispatchers.IO) {
     runSuspendCatching {
@@ -197,43 +126,26 @@ internal class UjingBleProtocolClient(
         ?: obj["deviceId"].asStringOrNull()
         ?: obj["id"].asStringOrNull()
         ?: throw UjingApiException(-1, "吹风机扫码未返回机柜设备 ID")
-      val scanCreateEnabled = obj["createOrderEnabled"].asBooleanOrNull() ?: true
-      val scanReason = obj["reason"].asStringOrNull() ?: obj["disableReason"].asStringOrNull() ?: ""
       var macAddress = obj["macAddress"].asStringOrNull() ?: obj["mac"].asStringOrNull() ?: obj["bleMac"].asStringOrNull() ?: obj["hubMacAddress"].asStringOrNull() ?: ""
       val rawName = obj["deviceName"].asStringOrNull() ?: obj["subDeviceName"].asStringOrNull() ?: obj["name"].asStringOrNull() ?: ""
 
-      var subDevices: List<UjingDryerSubDevice> = emptyList()
+      val subDevices: List<UjingDryerSubDevice>
       val selectedSub: UjingDryerSubDevice?
       if (explicitSubId != null) {
-        val live = fetchDryerSubDeviceLiveStatus(explicitSubId).getOrNull()
-        val effectiveStatus = when {
-          !scanCreateEnabled -> 3
-          live != null -> if (live.status == 1 && live.orderId.hasActiveDryerOrderId()) 3 else live.status
-          else -> 1
-        }
-        val effectiveReason = when {
-          effectiveStatus == 1 -> ""
-          !live?.reason.isNullOrBlank() -> live!!.reason
-          scanReason.isNotBlank() -> scanReason
-          else -> "使用中"
-        }
         selectedSub = UjingDryerSubDevice(
           subDeviceId = explicitSubId,
           index = obj["deviceIndex"].asIntOrNull() ?: obj["portIndex"].asIntOrNull() ?: obj["index"].asIntOrNull() ?: 1,
           name = rawName.ifBlank { "吹风机" },
-          status = effectiveStatus,
-          orderId = live?.orderId?.takeIf { it.hasActiveDryerOrderId() }.orEmpty(),
-          reason = effectiveReason,
         )
         subDevices = listOf(selectedSub)
       } else {
         val hubInfo = fetchDryerHubInfo(hubDeviceId).getOrThrow()
         if (hubInfo.first.isNotBlank()) macAddress = hubInfo.first
         subDevices = hubInfo.second
-        selectedSub = subDevices.firstOrNull { it.isIdle } ?: subDevices.firstOrNull()
+        selectedSub = subDevices.firstOrNull()
       }
 
-      val targetSubId = selectedSub?.subDeviceId ?: throw UjingApiException(-1, scanReason.ifBlank { "未找到该吹风机机柜下的可用子设备" })
+      val targetSubId = selectedSub?.subDeviceId ?: throw UjingApiException(-1, "未找到该吹风机机柜下的可用子设备")
       val modelBundle = fetchDryerModelBundle(targetSubId).getOrThrow()
       val readableFromModel = buildString {
         if (modelBundle.storeName.isNotBlank()) append(modelBundle.storeName)
@@ -245,8 +157,6 @@ internal class UjingBleProtocolClient(
         }
       }
       val displayName = rawName.ifBlank { readableFromModel.ifBlank { "吹风机机柜 (${hubDeviceId.takeLast(6)})" } }
-      val effectiveEnabled = scanCreateEnabled && (selectedSub.isIdle || subDevices.any { it.isIdle })
-      val effectiveReason = if (effectiveEnabled) "" else selectedSub.reason.ifBlank { scanReason.ifBlank { "当前吹风机使用中" } }
 
       UjingDryerScanInfo(
         subDeviceId = targetSubId,
@@ -254,8 +164,6 @@ internal class UjingBleProtocolClient(
         deviceName = displayName,
         macAddress = macAddress,
         deviceIndex = selectedSub.index,
-        createOrderEnabled = effectiveEnabled,
-        reason = effectiveReason,
         models = modelBundle.models,
         subDevices = subDevices,
         qrCode = trimmed,
@@ -369,11 +277,8 @@ internal class UjingBleProtocolClient(
           }
         }
       }
-      discoveredSubIds.take(4).forEachIndexed { idx, sid ->
-        probeGet("3.${idx + 1} sub/status", listOf("controlBox", "devices", sid, "status"))
-      }
       val firstSub = discoveredSubIds.firstOrNull() ?: hubDeviceId
-      if (!firstSub.isNullOrBlank()) probeGet("4. sub/model", listOf("controlBox", "devices", firstSub, "model"))
+      if (!firstSub.isNullOrBlank()) probeGet("3. sub/model", listOf("controlBox", "devices", firstSub, "model"))
       sb.toString().trim()
     }
   }

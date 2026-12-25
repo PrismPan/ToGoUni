@@ -234,6 +234,7 @@ class ChaoxingSignInEngine(
       .addQueryParameter("ls", "1")
       .addQueryParameter("appType", "15")
       .addQueryParameter("ut", "s")
+      .addQueryParameter("isTeacherViewOpen", "0")
     if (activity.courseId.isNotBlank()) builder.addQueryParameter("courseId", activity.courseId.trim())
     if (activity.clazzId.isNotBlank()) builder.addQueryParameter("classId", activity.clazzId.trim())
     currentUid().takeIf(String::isNotBlank)?.let { builder.addQueryParameter("uid", it) }
@@ -478,6 +479,7 @@ class ChaoxingSignInEngine(
         .addQueryParameter("ls", "1")
         .addQueryParameter("appType", "15")
         .addQueryParameter("ut", "s")
+        .addQueryParameter("isTeacherViewOpen", "0")
       if (courseId.isNotBlank()) preUrlBuilder.addQueryParameter("courseId", courseId.trim())
       if (clazzId.isNotBlank()) preUrlBuilder.addQueryParameter("classId", clazzId.trim())
       if (uid.isNotBlank()) preUrlBuilder.addQueryParameter("uid", uid)
@@ -505,12 +507,20 @@ class ChaoxingSignInEngine(
         throw IllegalStateException("本次签到已结束")
       }
 
+      // Step 1b: Execute Chaoxing sign-in environment handshake (analysis -> analysis2) before stuSignajax
+      performPreSignAnalysisHandshake(
+        activeId = cleanId,
+        preSignUrl = preUrl.toString(),
+        explicitAnalysisUrl = preSignInspection.analysisUrl,
+      )
+
       // Step 2: Manual stuSignajax submission aligned with mobile client headers & Referer
       val urlBuilder = "$mobileLearnRoot/pptSign/stuSignajax".toHttpUrl().newBuilder()
         .addQueryParameter("activeId", cleanId)
         .addQueryParameter("fid", schoolFid)
         .addQueryParameter("clientip", "")
         .addQueryParameter("appType", "15")
+        .addQueryParameter("isTeacherViewOpen", "0")
       if (uid.isNotBlank()) urlBuilder.addQueryParameter("uid", uid)
       preSignInspection.hiddenParams.forEach { (k, v) ->
         if (k !in extraParams && v.isNotBlank()) {
@@ -539,16 +549,88 @@ class ChaoxingSignInEngine(
     }
   }
 
+  private suspend fun performPreSignAnalysisHandshake(
+    activeId: String,
+    preSignUrl: String,
+    explicitAnalysisUrl: String,
+  ) {
+    val analysisUrl = explicitAnalysisUrl.takeIf { it.isNotBlank() }
+      ?: "$mobileLearnRoot/pptSign/analysis".toHttpUrl().newBuilder()
+        .addQueryParameter("vs", "1")
+        .addQueryParameter("DB_STRATEGY", "RANDOM")
+        .addQueryParameter("aid", activeId)
+        .build()
+        .toString()
+
+    val analysisBody = runSuspendCatching {
+      val req = Request.Builder()
+        .url(analysisUrl)
+        .header("User-Agent", MOBILE_APP_USER_AGENT)
+        .header("Referer", preSignUrl)
+        .header("X-Requested-With", "XMLHttpRequest")
+        .header("Accept", "*/*")
+        .get()
+        .build()
+      httpClient.newCall(req).awaitResponse().use { resp ->
+        val body = resp.body?.string().orEmpty()
+        if (resp.code == 401 || resp.code == 403 || body.contains("fanyalogin", ignoreCase = true)) {
+          throw ChaoxingSessionExpiredException()
+        }
+        if (resp.isSuccessful) body else ""
+      }
+    }.getOrElse { err ->
+      if (err is ChaoxingSessionExpiredException) throw err
+      ""
+    }
+    if (analysisBody.isBlank()) return
+
+    val code = extractAnalysisCode(analysisBody)
+    if (code.isBlank()) return
+
+    val analysis2Url = "$mobileLearnRoot/pptSign/analysis2".toHttpUrl().newBuilder()
+      .addQueryParameter("DB_STRATEGY", "RANDOM")
+      .addQueryParameter("code", code)
+      .build()
+    runSuspendCatching {
+      val req2 = Request.Builder()
+        .url(analysis2Url)
+        .header("User-Agent", MOBILE_APP_USER_AGENT)
+        .header("Referer", preSignUrl)
+        .header("X-Requested-With", "XMLHttpRequest")
+        .header("Accept", "*/*")
+        .get()
+        .build()
+      httpClient.newCall(req2).awaitResponse().use { resp ->
+        val body = resp.body?.string().orEmpty()
+        if (resp.code == 401 || resp.code == 403 || body.contains("fanyalogin", ignoreCase = true)) {
+          throw ChaoxingSessionExpiredException()
+        }
+      }
+    }.onFailure { err ->
+      if (err is ChaoxingSessionExpiredException) throw err
+    }
+  }
+
+  internal fun extractAnalysisCode(raw: String): String {
+    if (raw.isBlank()) return ""
+    val fromAssign = ANALYSIS_CODE_ASSIGN_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    if (fromAssign.isNotBlank()) return fromAssign
+    return ANALYSIS2_CODE_QUERY_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+  }
+
   internal data class PreSignInspection(
     val alreadySigned: Boolean = false,
     val alreadyEnded: Boolean = false,
     val hiddenParams: Map<String, String> = emptyMap(),
+    val analysisUrl: String = "",
   )
 
   internal fun inspectPreSignHtml(html: String): PreSignInspection {
     val trimmed = html.trim()
     if (trimmed.length < 16 || !trimmed.contains('<')) return PreSignInspection()
-    val doc = runCatching { Jsoup.parse(trimmed) }.getOrNull() ?: return PreSignInspection()
+    val explicitAnalysisRaw = ANALYSIS_URL_IN_HTML_REGEX.find(trimmed)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    val analysisUrl = if (explicitAnalysisRaw.isNotBlank()) resolveSafeSignInUrl(explicitAnalysisRaw) else ""
+    val doc = runCatching { Jsoup.parse(trimmed) }.getOrNull() ?: return PreSignInspection(analysisUrl = analysisUrl)
     val hiddenParams = LinkedHashMap<String, String>()
     doc.select("input[type=hidden]").forEach { input ->
       val key = input.attr("name").ifBlank { input.attr("id") }.trim()
@@ -559,7 +641,7 @@ class ChaoxingSignInEngine(
     }
     doc.select("script, style, noscript").remove()
     val visible = "${doc.title()} ${doc.body().text()}".trim()
-    if (visible.isBlank()) return PreSignInspection(hiddenParams = hiddenParams)
+    if (visible.isBlank()) return PreSignInspection(hiddenParams = hiddenParams, analysisUrl = analysisUrl)
     val looksInteractiveSignForm = visible.contains("立即签到") ||
       visible.contains("确认签到") ||
       visible.contains("点击签到") ||
@@ -575,6 +657,7 @@ class ChaoxingSignInEngine(
       alreadySigned = alreadySigned,
       alreadyEnded = alreadyEnded,
       hiddenParams = hiddenParams,
+      analysisUrl = analysisUrl,
     )
   }
 
@@ -789,6 +872,11 @@ class ChaoxingSignInEngine(
         throw IllegalStateException("该签到需要扫描现场二维码，请点击「扫一扫签到」完成")
       clean.contains("手势") || clean.contains("签到码") || clean.contains("不正确") ->
         throw IllegalStateException("签到码或手势不正确，请核对后重试")
+      clean.contains("环境异常") || clean.contains("重新进入签到页") ->
+        throw ChaoxingSignInWebFallbackException(
+          message = "超星提示签到环境异常，请改用内置官方签到页完成",
+          errorCode = "ENV_ABNORMAL",
+        )
       lower.contains("validate") || clean.contains("验证") || clean.contains("人脸") || lower.contains("face") ->
         throw ChaoxingSignInWebFallbackException(
           message = "触发超星安全/人脸校验，请改用官方签到页完成",
@@ -885,6 +973,9 @@ class ChaoxingSignInEngine(
     private const val EE = 0.006693421622965943
     private const val X_PI = PI * 3000.0 / 180.0
     private val SAFE_PRESIGN_HIDDEN_KEYS = setOf("name", "validate", "enc", "role")
+    private val ANALYSIS_URL_IN_HTML_REGEX = Regex("""(?i)["']((?:https?://[^"'\s]+)?/pptSign/analysis\?[^"'\s]+)["']""")
+    private val ANALYSIS_CODE_ASSIGN_REGEX = Regex("""code\s*=\s*['"]([A-Za-z0-9_%=+-]{4,256})['"]""")
+    private val ANALYSIS2_CODE_QUERY_REGEX = Regex("""analysis2\?[^'"\s]*\bcode=([A-Za-z0-9_%=+-]{4,256})""")
     private val LOCATION_AUTH_CODE_REGEX = Regex("""(?i)LCR\d{2,4}""")
     private val PHOTO_AUTH_CODE_REGEX = Regex("""(?i)PCR\d{2,4}""")
     private val EXPLICIT_SIGN_STATUS_KEYS = listOf(

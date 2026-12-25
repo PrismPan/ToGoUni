@@ -70,6 +70,7 @@ import com.togouni.core.designsystem.components.TguBentoCard
 import com.togouni.core.designsystem.components.TguStatusPill
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.CampusConnectorId
+import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.ParcelPickupStatus
 import com.togouni.core.model.ParcelWaybillStatus
 import com.togouni.core.model.TodayWidgetType
@@ -676,10 +677,14 @@ private fun GpaPeekSheet(
   val gpaVal = summary?.gpa
   val maxScale = if (gpaVal != null && gpaVal > 4.0) 5.0f else 4.0f
   val gpaFraction = if (gpaVal != null) (gpaVal.toFloat() / maxScale).coerceIn(0f, 1f) else 0f
-  val recentGrades = remember(state.jwxsAcademic.grades) { state.jwxsAcademic.grades.take(4) }
+  val recentGrades = remember(state.jwxsAcademic.grades) {
+    val published = state.jwxsAcademic.grades.filter { it.hasPublishedScore }
+    (published.ifEmpty { state.jwxsAcademic.grades }).take(4)
+  }
   val planModules = state.jwxsAcademic.planModules
-  val totalReqCredits = remember(planModules) { planModules.sumOf { it.requiredCredits } }
-  val totalEarnedCredits = remember(planModules) { planModules.sumOf { it.earnedCredits } }
+  val planSummary = remember(planModules) { JwxsAcademicAnalyzer.summarizePlanCredits(planModules) }
+  val totalReqCredits = planSummary.totalRequiredCredits
+  val totalEarnedCredits = planSummary.totalEarnedCredits
   val ringTrack = MaterialTheme.colorScheme.surfaceContainerHighest
   val ringColor = MaterialTheme.colorScheme.primary
 
@@ -805,6 +810,7 @@ private fun GpaPeekSheet(
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             recentGrades.forEach { grade ->
               val scoreColor = when {
+                !grade.hasPublishedScore -> MaterialTheme.colorScheme.outline
                 !grade.isPassed -> MaterialTheme.colorScheme.error
                 (grade.scoreNumeric ?: 0.0) >= 85.0 -> MaterialTheme.tguSemanticColors.success
                 else -> MaterialTheme.colorScheme.primary
@@ -835,7 +841,7 @@ private fun GpaPeekSheet(
                   contentColor = scoreColor,
                 ) {
                   Text(
-                    text = grade.scoreText.ifBlank { grade.gpa?.toString() ?: "--" },
+                    text = if (!grade.hasPublishedScore) "待出分" else grade.scoreText.ifBlank { grade.gpa?.toString() ?: "--" },
                     style = MaterialTheme.typography.labelMedium.copy(
                       fontFamily = FontFamily.Monospace,
                       fontWeight = FontWeight.Bold,
@@ -959,7 +965,7 @@ private fun LaundryPeekSheet(
       }
     }
 
-    if ("RADAR" !in hiddenSections && storeSlots.isNotEmpty()) {
+    if ("RADAR" !in hiddenSections && (storeSlots.isNotEmpty() || state.ujingPreferredStoreName.isNotBlank())) {
       item {
         TguBentoCard(contentPadding = 14.dp) {
           Row(
@@ -972,33 +978,45 @@ private fun LaundryPeekSheet(
               style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
             TguStatusPill(
-              label = "空 $idleCount / $totalCount 台",
-              dotColor = if (idleCount > 0) semantic.success else MaterialTheme.colorScheme.error,
+              label = if (storeSlots.isNotEmpty()) "空 $idleCount / $totalCount 台" else "同步中…",
+              dotColor = when {
+                storeSlots.isEmpty() -> MaterialTheme.colorScheme.primary
+                idleCount > 0 -> semantic.success
+                else -> MaterialTheme.colorScheme.error
+              },
             )
           }
           Spacer(modifier = Modifier.height(10.dp))
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            storeSlots.take(12).forEach { slot ->
-              val isFree = if (slot.isCategorySummary) slot.idleCount > 0 else slot.isIdle
-              val label = if (slot.isCategorySummary) {
-                "${slot.deviceName} ${slot.idleCount}/${slot.totalCount}"
-              } else {
-                slot.deviceName.ifBlank { "#${slot.deviceNo}" }
-              }
-              Surface(
-                shape = CircleShape,
-                color = if (isFree) semantic.success.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (isFree) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
-              ) {
-                Text(
-                  text = label,
-                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                  maxLines = 1,
-                )
+          if (storeSlots.isEmpty()) {
+            Text(
+              text = "正在获取洗衣房实时空位…",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              storeSlots.take(12).forEach { slot ->
+                val isFree = if (slot.isCategorySummary) slot.idleCount > 0 else slot.isIdle
+                val label = if (slot.isCategorySummary) {
+                  "${slot.deviceName} ${slot.idleCount}/${slot.totalCount}"
+                } else {
+                  slot.deviceName.ifBlank { "#${slot.deviceNo}" }
+                }
+                Surface(
+                  shape = CircleShape,
+                  color = if (isFree) semantic.success.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                  contentColor = if (isFree) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    maxLines = 1,
+                  )
+                }
               }
             }
           }

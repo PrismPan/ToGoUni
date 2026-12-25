@@ -320,9 +320,9 @@ object JwxsAcademicParser {
       val root = runCatching { json.parseToJsonElement(trimmed) }.getOrNull() ?: return emptyList()
       val items = LinkedHashMap<String, JwxsGradeItem>()
       collectGradeObjects(root, inheritedTermCode = "", inheritedTermName = "", out = items)
-      if (items.isNotEmpty()) return items.values.toList()
+      if (items.isNotEmpty()) return JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(items.values.toList())
     }
-    return parseGradesHtmlTable(trimmed)
+    return JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(parseGradesHtmlTable(trimmed))
   }
 
   private fun collectGradeObjects(
@@ -334,10 +334,27 @@ object JwxsAcademicParser {
     when (element) {
       is JsonArray -> element.forEach { collectGradeObjects(it, inheritedTermCode, inheritedTermName, out) }
       is JsonObject -> {
-        val termCode = element.firstString("zxjxjhh", "executiveEducationPlanNumber", "termCode", "academicYearCode")
+        val idObj = element["id"] as? JsonObject
+        val fullTermCandidate = idObj?.firstString("executiveEducationPlanNumber", "zxjxjhh").orEmpty()
+          .ifBlank { element.firstString("zxjxjhh", "executiveEducationPlanNumber") }
           .ifBlank { inheritedTermCode }
-        val termName = element.firstString("cjlx", "cjxqm", "zxjxjhm", "termName", "academicYearName", "xqm")
-          .ifBlank { inheritedTermName }
+        val academicYearCode = element.firstString("academicYearCode")
+        val rawTermCode = element.firstString("termCode")
+        val ownTermName = element.firstString("cjlx", "cjxqm", "zxjxjhm", "academicYearName", "termName", "xqm")
+        val resolvedTermNameRaw = when {
+          ownTermName.contains(Regex("""\d{4}""")) -> ownTermName
+          inheritedTermName.contains(Regex("""\d{4}""")) -> inheritedTermName
+          academicYearCode.isNotBlank() && ownTermName.isNotBlank() -> "$academicYearCode$ownTermName"
+          else -> ownTermName.ifBlank { inheritedTermName }
+        }
+        val rawFallbackTermCode = when {
+          fullTermCandidate.isNotBlank() -> fullTermCandidate
+          academicYearCode.isNotBlank() && (rawTermCode == "1" || rawTermCode == "2") -> "$academicYearCode-$rawTermCode-1"
+          rawTermCode.isNotBlank() -> rawTermCode
+          else -> academicYearCode
+        }
+        val termCode = JwxsAcademicAnalyzer.canonicalizeTermCode(rawFallbackTermCode, resolvedTermNameRaw)
+        val termName = JwxsAcademicAnalyzer.formatDisplayTermLabel(termCode, resolvedTermNameRaw)
 
         val nestedKeys = listOf("lnList", "cjList", "list", "data", "records", "rows", "pageData", "cjbList", "scoreList", "cjxxList", "passList", "lnCjList", "schemeList", "kccjList")
         var hadNestedArray = false
@@ -352,36 +369,51 @@ object JwxsAcademicParser {
         val courseName = element.firstString("courseName", "kcm", "coureName", "kcmc", "courseTitle")
         val scoreRaw = element.firstString("courseScore", "cj", "kccj", "score", "levelName", "gradeName", "cjlr", "xscj", "bfzcj", "zpcj", "cjxs")
         if (courseName.isNotBlank() && (scoreRaw.isNotBlank() || !hadNestedArray)) {
-          val idObj = element["id"] as? JsonObject
-          val courseCode = element.firstString("courseNumber", "kch", "coureNumber")
-            .ifBlank { idObj?.firstString("courseNumber", "coureNumber", "kch").orEmpty() }
-          val resolvedTerm = termCode
-            .ifBlank { idObj?.firstString("executiveEducationPlanNumber", "zxjxjhh").orEmpty() }
+          val courseCode = idObj?.firstString("kch_zj", "courseNumber", "coureNumber", "kch").orEmpty()
+            .ifBlank { element.firstString("kch_zj", "courseNumber", "kch", "coureNumber") }
           val credit = element.firstDouble("credit", "xf", "unit", "kcxf") ?: 0.0
           val scoreNumeric = scoreRaw.toDoubleOrNull()
             ?: element.firstDouble("cj", "kccj", "courseScore", "score", "xscj", "bfzcj", "zpcj")
             ?: JwxsAcademicAnalyzer.parseTextScoreToNumeric(scoreRaw)
-          val gpa = element.firstDouble("gradePointScore", "gradePoint", "cjjd", "xfjd", "gp", "jd", "gpa")
-            ?: scoreNumeric?.let(JwxsAcademicAnalyzer::scoreToStandardGpa)
-          val property = element.firstString("courseAttributeName", "kcsxmc", "coursePropertiesName", "kcxz")
+          val inputStatusCode = element.firstString("inputStatusCode", "entryStatusCode")
+          val inputStatusExplain = element.firstString("inputStatusExplain")
+          val isUnpublished = scoreNumeric == null && (
+            scoreRaw.isBlank() ||
+              inputStatusCode == "01" ||
+              inputStatusExplain.contains("未录入") ||
+              inputStatusExplain.contains("尚未")
+            )
+          val gpa = if (isUnpublished) {
+            null
+          } else {
+            element.firstDouble("gradePointScore", "gradePoint", "cjjd", "xfjd", "gp", "jd", "gpa")
+              ?: scoreNumeric?.let(JwxsAcademicAnalyzer::scoreToStandardGpa)
+          }
+          val property = element.firstString("courseAttributeName", "coursePropertyName", "kcsxmc", "coursePropertiesName", "kcxz")
           val examType = element.firstString("examTypeName", "kslxmc", "examType")
-          val retakeMarker = element.firstString("studyModeName", "xkfs", "notByReasonName", "remark", "bz")
+          val retakeMarker = element.firstString("studyModeName", "xkfs", "notByReasonName", "retakeCourseMark", "retakeCourseModeExplain", "remark", "bz")
           val isRetake = retakeMarker.contains("重修") || retakeMarker.contains("补考") ||
             element.firstString("sfcb", "isRetake").equals("1")
           val regularScore = element.firstString("usualScore", "pscj", "regularScore")
           val finalScore = element.firstString("finalScore", "qmcj", "endScore")
-          val examTime = element.firstString("examTime", "kssj", "inputDate")
+          val examTime = element.firstString("examTime", "examtime", "kssj", "inputDate")
+            .ifBlank { idObj?.firstString("examtime", "examTime", "startTime").orEmpty() }
 
-          val key = "${resolvedTerm}_${courseCode.ifBlank { courseName }}_${examTime}_${scoreRaw}"
+          val effectiveScoreText = if (isUnpublished) {
+            ""
+          } else {
+            scoreRaw.ifBlank { scoreNumeric?.let { "%.1f".format(it) }.orEmpty() }
+          }
+          val key = "${termCode}_${courseCode.ifBlank { courseName }}_${if (isRetake) "R" else "N"}_${examTime}"
           out[key] = JwxsGradeItem(
             id = key.hashCode().toUInt().toString(16),
-            termCode = resolvedTerm,
-            termName = termName.ifBlank { resolvedTerm },
+            termCode = termCode,
+            termName = termName.ifBlank { termCode },
             courseCode = courseCode,
             courseName = courseName,
             credit = credit,
-            scoreText = scoreRaw.ifBlank { scoreNumeric?.let { "%.1f".format(it) }.orEmpty() },
-            scoreNumeric = scoreNumeric,
+            scoreText = effectiveScoreText,
+            scoreNumeric = if (isUnpublished) null else scoreNumeric,
             gpa = gpa,
             courseProperty = property,
             examType = examType,
@@ -450,12 +482,12 @@ object JwxsAcademicParser {
       val root = runCatching { json.parseToJsonElement(trimmed) }.getOrNull() ?: return emptyList()
       val out = mutableListOf<JwxsPlanModule>()
       collectPlanNodes(root, parentId = "", out = out)
-      if (out.isNotEmpty()) return out
+      if (out.isNotEmpty()) return out.distinctBy { it.id }
       val fromScheme = derivePlanModulesFromSchemeScores(root)
-      if (fromScheme.isNotEmpty()) return fromScheme
+      if (fromScheme.isNotEmpty()) return fromScheme.distinctBy { it.id }
     }
     val fromZNodes = parseZNodesFromHtml(trimmed)
-    if (fromZNodes.isNotEmpty()) return fromZNodes
+    if (fromZNodes.isNotEmpty()) return fromZNodes.distinctBy { it.id }
 
     val rows = extractBestTableRows(
       trimmed,
@@ -525,31 +557,45 @@ object JwxsAcademicParser {
     when (element) {
       is JsonArray -> element.forEach { collectZTreeNodes(it, out) }
       is JsonObject -> {
-        val rawName = cleanHtmlCell(element.firstString("name", "title", "moduleName"))
-        val id = element.firstString("id", "code").ifBlank { "zn_${rawName}_${out.size}".hashCode().toUInt().toString(16) }
-        val parentId = element.firstString("pId", "pid", "parentId")
-        val req = element.firstDouble("yxxf", "requiredCredit", "minCredit", "yqxf", "planCredit", "needCredit")
-          ?: extractLabeledDouble(rawName, listOf("要求最低学分", "要求学分", "最低修读学分", "最低学分", "应修学分", "计划学分", "应修"))
-        val earned = element.firstDouble("yxxf_tg", "tgxf", "earnedCredit", "passCredit", "yhdxf", "hasCredit")
-          ?: extractLabeledDouble(rawName, listOf("已修读学分", "已修学分", "已获学分", "通过学分", "获得学分", "已修"))
-        val inProg = element.firstDouble("zxxf", "inProgressCredit", "studyingCredit")
-          ?: extractLabeledDouble(rawName, listOf("在修学分", "正修学分", "在修"))
-          ?: 0.0
-        val cleanName = rawName
-          .replace(Regex("""[（(\[].*?[）)\]]"""), "")
-          .trim()
-          .ifBlank { rawName.trim() }
-        if (cleanName.isNotBlank() && (req != null || earned != null)) {
-          out += JwxsPlanModule(
-            id = id,
-            parentId = parentId,
-            moduleName = cleanName,
-            categoryTag = inferPlanCategoryTag(cleanName),
-            requiredCredits = req ?: 0.0,
-            earnedCredits = earned ?: 0.0,
-            inProgressCredits = inProg,
-            sortOrder = out.size,
-          )
+        val flagType = element.firstString("flagType")
+        if (!flagType.equals("kch", ignoreCase = true)) {
+          val rawName = cleanHtmlCell(element.firstString("name", "title", "moduleName"))
+          val id = element.firstString("id", "code").ifBlank { "zn_${rawName}_${out.size}".hashCode().toUInt().toString(16) }
+          val parentId = element.firstString("pId", "pid", "parentId")
+          // Tiangong URP zNodes carry `"yxxf": "0.0"` alongside real minimum credits in `"zsxf"` and
+          // `name` (`最低修读学分:69.5,通过学分:3.0,...`). Always prefer labeled text & `zsxf` over `yxxf`.
+          val req = extractLabeledDouble(rawName, listOf("最低修读学分", "要求最低学分", "要求学分", "最低学分", "应修学分", "计划学分", "应修"))
+            ?: element.firstDouble("zsxf", "yqxf", "requiredCredit", "minCredit", "planCredit", "needCredit")
+            ?: element.firstDouble("yxxf")
+          val earned = extractLabeledDouble(rawName, listOf("通过学分", "已修读学分", "已修学分", "已获学分", "获得学分", "已修"))
+            ?: element.firstDouble("yxxf_tg", "tgxf", "earnedCredit", "passCredit", "yhdxf", "hasCredit")
+          val inProg = extractLabeledDouble(rawName, listOf("在修学分", "正修学分", "在修"))
+            ?: element.firstDouble("zxxf", "inProgressCredit", "studyingCredit")
+            ?: 0.0
+          val passedCourses = element.firstInt("tgms", "passedCourses", "passCount")
+            ?: extractLabeledInt(rawName, listOf("已及格课程门数", "已及格门数", "及格门数", "通过门数"))
+            ?: 0
+          val totalCourses = element.firstInt("zms", "totalCourses", "courseCount")
+            ?: extractLabeledInt(rawName, listOf("已修课程门数", "已修门数", "总门数"))
+            ?: 0
+          val cleanName = rawName
+            .replace(Regex("""[（(\[].*?[）)\]]"""), "")
+            .trim()
+            .ifBlank { rawName.trim() }
+          if (cleanName.isNotBlank() && (req != null || earned != null)) {
+            out += JwxsPlanModule(
+              id = id,
+              parentId = parentId,
+              moduleName = cleanName,
+              categoryTag = inferPlanCategoryTag(cleanName),
+              requiredCredits = req ?: 0.0,
+              earnedCredits = earned ?: 0.0,
+              inProgressCredits = inProg,
+              passedCourses = passedCourses,
+              totalCourses = totalCourses,
+              sortOrder = out.size,
+            )
+          }
         }
         val children = element["children"]
         if (children is JsonArray || children is JsonObject) {
@@ -613,6 +659,15 @@ object JwxsAcademicParser {
     for (label in labels) {
       val m = Regex("""$label\s*[:：=]?\s*(\d+(?:\.\d+)?)""").find(text)
       val num = m?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+      if (num != null) return num
+    }
+    return null
+  }
+
+  private fun extractLabeledInt(text: String, labels: List<String>): Int? {
+    for (label in labels) {
+      val m = Regex("""$label\s*[:：=]?\s*(\d+)""").find(text)
+      val num = m?.groupValues?.getOrNull(1)?.toIntOrNull()
       if (num != null) return num
     }
     return null
@@ -732,19 +787,30 @@ object JwxsAcademicParser {
     when (element) {
       is JsonArray -> element.forEach { collectPlanNodes(it, parentId, out) }
       is JsonObject -> {
-        val name = element.firstString("name", "courseAttributeName", "moduleName", "title", "kcsxmc", "planName")
-        val req = element.firstDouble("yxxf", "requiredCredit", "minCredit", "yqxf", "planCredit", "needCredit")
-        val earned = element.firstDouble("yxxf_tg", "tgxf", "earnedCredit", "passCredit", "yhdxf", "hasCredit")
-        val inProg = element.firstDouble("zxxf", "inProgressCredit", "studyingCredit") ?: 0.0
-        val passed = element.firstInt("tgms", "passedCourses", "passCount") ?: 0
-        val total = element.firstInt("zms", "totalCourses", "courseCount") ?: 0
+        val flagType = element.firstString("flagType")
+        val rawName = cleanHtmlCell(element.firstString("name", "courseAttributeName", "moduleName", "title", "kcsxmc", "planName"))
+        val req = extractLabeledDouble(rawName, listOf("最低修读学分", "要求最低学分", "要求学分", "最低学分", "应修学分", "计划学分", "应修"))
+          ?: element.firstDouble("zsxf", "yqxf", "requiredCredit", "minCredit", "planCredit", "needCredit", "yxxf")
+        val earned = extractLabeledDouble(rawName, listOf("通过学分", "已修读学分", "已修学分", "已获学分", "获得学分", "已修"))
+          ?: element.firstDouble("yxxf_tg", "tgxf", "earnedCredit", "passCredit", "yhdxf", "hasCredit")
+        val inProg = extractLabeledDouble(rawName, listOf("在修学分", "正修学分", "在修"))
+          ?: element.firstDouble("zxxf", "inProgressCredit", "studyingCredit")
+          ?: 0.0
+        val passed = element.firstInt("tgms", "passedCourses", "passCount")
+          ?: extractLabeledInt(rawName, listOf("已及格课程门数", "已及格门数", "及格门数", "通过门数"))
+          ?: 0
+        val total = element.firstInt("zms", "totalCourses", "courseCount")
+          ?: extractLabeledInt(rawName, listOf("已修课程门数", "已修门数", "总门数"))
+          ?: 0
         val nodeId = element.firstString("id", "code", "moduleId")
-          .ifBlank { "plan_${parentId}_${name}_${out.size}".hashCode().toUInt().toString(16) }
+          .ifBlank { "plan_${parentId}_${rawName}_${out.size}".hashCode().toUInt().toString(16) }
+        val resolvedParentId = parentId.ifBlank { element.firstString("pId", "pid", "parentId") }
+        val name = rawName.replace(Regex("""[（(\[].*?[）)\]]"""), "").trim().ifBlank { rawName }
 
-        if (name.isNotBlank() && (req != null || earned != null)) {
+        if (!flagType.equals("kch", ignoreCase = true) && name.isNotBlank() && (req != null || earned != null)) {
           out += JwxsPlanModule(
             id = nodeId,
-            parentId = parentId,
+            parentId = resolvedParentId,
             moduleName = name,
             categoryTag = inferPlanCategoryTag(name),
             requiredCredits = req ?: 0.0,

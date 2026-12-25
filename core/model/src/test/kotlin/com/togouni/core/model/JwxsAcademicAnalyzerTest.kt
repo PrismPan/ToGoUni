@@ -3,6 +3,8 @@ package com.togouni.core.model
 import com.togouni.core.model.protocol.JwxsAcademicParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalTime
@@ -582,5 +584,301 @@ class JwxsAcademicAnalyzerTest {
     assertEquals(180, variantRooms.first { it.classroomName == "B220" }.seatCount)
     assertEquals(130, variantRooms.first { it.classroomName == "A107" }.seatCount)
     assertEquals(122, variantRooms.first { it.classroomName == "A417" }.seatCount)
+  }
+
+  @Test
+  fun jwxsFreeClassroomCacheResolver_prefersSameDay_fallsBackToSameWeekdayWithin14Days_andFiltersPeriods() {
+    val a101 = JwxsFreeClassroom(
+      campusName = "西区",
+      buildingName = "第一公共教学楼",
+      classroomName = "A101",
+      seatCount = 90,
+      freePeriodsMask = "1100110000", // periods 1-2, 5-6
+    )
+    val b202 = JwxsFreeClassroom(
+      campusName = "西区",
+      buildingName = "第一公共教学楼",
+      classroomName = "B202",
+      seatCount = 120,
+      freePeriodsMask = "0011110000", // periods 3-6
+    )
+    val sameDaySnap = JwxsFreeClassroomCacheSnapshot(
+      zoneKey = TiangongFreeClassroomZone.FIRST_PUBLIC.key,
+      dateIso = "2026-12-25",
+      dayOfWeek = 5,
+      week = 17,
+      fetchedAtEpochMs = 2_000L,
+      rooms = listOf(a101, b202),
+    )
+    val lastWeekSameDaySnap = JwxsFreeClassroomCacheSnapshot(
+      zoneKey = TiangongFreeClassroomZone.FIRST_PUBLIC.key,
+      dateIso = "2026-12-18",
+      dayOfWeek = 5,
+      week = 16,
+      fetchedAtEpochMs = 1_500L,
+      rooms = listOf(a101),
+    )
+    val otherWeekdaySnap = JwxsFreeClassroomCacheSnapshot(
+      zoneKey = TiangongFreeClassroomZone.SECOND_PUBLIC.key,
+      dateIso = "2026-12-24",
+      dayOfWeek = 4,
+      week = 17,
+      fetchedAtEpochMs = 1_800L,
+      rooms = listOf(b202.copy(campusName = "东区", buildingName = "第二公共教学楼")),
+    )
+    val staleSameWeekdaySnap = JwxsFreeClassroomCacheSnapshot(
+      zoneKey = TiangongFreeClassroomZone.NORTH_CORE.key,
+      dateIso = "2026-12-04", // 21 days old (>14 days)
+      dayOfWeek = 5,
+      week = 14,
+      fetchedAtEpochMs = 1_000L,
+      rooms = listOf(a101.copy(campusName = "北区", buildingName = "教学B", classroomName = "305B")),
+    )
+
+    // 1. Same-day snapshot takes priority and filters accurately by requested periods
+    val hitSameDay = JwxsFreeClassroomCacheResolver.resolveForPeriod(
+      snapshots = listOf(lastWeekSameDaySnap, sameDaySnap, otherWeekdaySnap),
+      zoneKey = TiangongFreeClassroomZone.FIRST_PUBLIC.key,
+      todayIso = "2026-12-25",
+      todayDayOfWeek = 5,
+      startPeriod = 5,
+      endPeriod = 6,
+    )
+    assertNotNull(hitSameDay)
+    assertTrue(hitSameDay!!.isSameDay)
+    assertEquals(listOf("A101", "B202"), hitSameDay.filteredRooms.map { it.classroomName })
+
+    val hitP34 = JwxsFreeClassroomCacheResolver.resolveForPeriod(
+      snapshots = listOf(sameDaySnap),
+      zoneKey = TiangongFreeClassroomZone.FIRST_PUBLIC.key,
+      todayIso = "2026-12-25",
+      todayDayOfWeek = 5,
+      startPeriod = 3,
+      endPeriod = 4,
+    )
+    assertNotNull(hitP34)
+    assertEquals(listOf("B202"), hitP34!!.filteredRooms.map { it.classroomName })
+
+    // 2. When no same-day snapshot exists, falls back to same weekday within 14 days
+    val hitLastWeek = JwxsFreeClassroomCacheResolver.resolveForPeriod(
+      snapshots = listOf(lastWeekSameDaySnap, otherWeekdaySnap),
+      zoneKey = TiangongFreeClassroomZone.FIRST_PUBLIC.key,
+      todayIso = "2026-12-25",
+      todayDayOfWeek = 5,
+      startPeriod = 1,
+      endPeriod = 2,
+    )
+    assertNotNull(hitLastWeek)
+    assertFalse(hitLastWeek!!.isSameDay)
+    assertEquals(listOf("A101"), hitLastWeek.filteredRooms.map { it.classroomName })
+
+    // 3. Different weekday or >14-day stale snapshot must NOT be returned
+    assertNull(
+      JwxsFreeClassroomCacheResolver.resolveForPeriod(
+        snapshots = listOf(otherWeekdaySnap),
+        zoneKey = TiangongFreeClassroomZone.SECOND_PUBLIC.key,
+        todayIso = "2026-12-25",
+        todayDayOfWeek = 5,
+        startPeriod = 3,
+        endPeriod = 4,
+      ),
+    )
+    assertNull(
+      JwxsFreeClassroomCacheResolver.resolveForPeriod(
+        snapshots = listOf(staleSameWeekdaySnap),
+        zoneKey = TiangongFreeClassroomZone.NORTH_CORE.key,
+        todayIso = "2026-12-25",
+        todayDayOfWeek = 5,
+        startPeriod = 1,
+        endPeriod = 2,
+      ),
+    )
+
+    // 4. Upsert replaces same (zoneKey, dayOfWeek) and enforces bounded size
+    val merged = JwxsFreeClassroomCacheResolver.upsertBounded(
+      existing = listOf(lastWeekSameDaySnap, otherWeekdaySnap),
+      incoming = sameDaySnap,
+      maxEntries = 2,
+    )
+    assertEquals(2, merged.size)
+    assertEquals("2026-12-25", merged.first().dateIso)
+  }
+
+  @Test
+  fun gradesDeduplication_mergesPassingAndThisTerm_handlesSubCourseCode_andExcludesUnpublishedFromGpa() {
+    // Strictly synthetic fixtures mirroring Tiangong New URP real schemas
+    val allPassingJson = """
+      {
+        "lnList": [{
+          "zxjxjhh": "2026-2027-1-1",
+          "cjlx": "2026-2027学年秋(两学期)",
+          "cjList": [
+            {
+              "id": {"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"14500099","kch_zj":"14500099","startTime":"20270110"},
+              "courseName": "示范必修课A",
+              "courseAttributeName": "必修",
+              "credit": "2",
+              "courseScore": 90.0,
+              "cj": "90.0",
+              "gradePointScore": 3.85,
+              "examTime": "20270110",
+              "academicYearCode": "2026-2027",
+              "termCode": "1",
+              "termName": "秋"
+            },
+            {
+              "id": {"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"12200099","kch_zj":"12200099S02","startTime":"20270110"},
+              "courseName": "示范体育课（一）",
+              "courseAttributeName": "任选",
+              "credit": "1",
+              "courseScore": 79.0,
+              "cj": "79.0",
+              "gradePointScore": 3.25,
+              "examTime": "20270110",
+              "academicYearCode": "2026-2027",
+              "termCode": "1",
+              "termName": "秋"
+            }
+          ]
+        }],
+        "state": "0"
+      }
+    """.trimIndent()
+
+    val thisTermJson = """
+      [{
+        "state": "1",
+        "list": [
+          {
+            "id": {"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"10810099","examtime":"20270110"},
+            "courseName": "示范高等数学",
+            "coursePropertyName": "必修",
+            "courseScore": "",
+            "credit": 6.0,
+            "gradePoint": 0.0,
+            "inputStatusCode": "01",
+            "inputStatusExplain": "尚未录入",
+            "termCode": "2026-2027",
+            "termName": "秋"
+          },
+          {
+            "id": {"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"12200099S02","examtime":"20270110"},
+            "courseName": "示范体育课（一）",
+            "coursePropertyName": "任选",
+            "courseScore": "79",
+            "credit": 1.0,
+            "gradePoint": 3.25,
+            "inputStatusCode": "05",
+            "inputStatusExplain": "确定",
+            "termCode": "2026-2027",
+            "termName": "秋"
+          },
+          {
+            "id": {"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"14500099","examtime":"20270110"},
+            "courseName": "示范必修课A",
+            "coursePropertyName": "必修",
+            "courseScore": "90",
+            "credit": 2.0,
+            "gradePoint": 3.85,
+            "examTypeName": "考试",
+            "inputStatusCode": "05",
+            "inputStatusExplain": "确定",
+            "termCode": "2026-2027",
+            "termName": "秋"
+          }
+        ]
+      }]
+    """.trimIndent()
+
+    val fromPassing = JwxsAcademicParser.parseGradesPayload(allPassingJson)
+    val fromThisTerm = JwxsAcademicParser.parseGradesPayload(thisTermJson)
+    val merged = JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(fromThisTerm + fromPassing)
+
+    // 3 unique courses (2 published + 1 unpublished); zero duplication
+    assertEquals(3, merged.size)
+    assertEquals(setOf("2026-2027-1-1"), merged.map { it.termCode }.toSet())
+    assertEquals(setOf("2026-2027秋"), merged.map { it.displayTermLabel }.toSet())
+
+    val math = merged.first { it.courseName == "示范高等数学" }
+    assertFalse(math.hasPublishedScore)
+    assertNull(math.gpa)
+    assertNull(JwxsAcademicAnalyzer.effectiveGpa(math))
+    assertEquals("必修", math.courseProperty)
+
+    val courseA = merged.first { it.courseName == "示范必修课A" }
+    assertTrue(courseA.hasPublishedScore)
+    assertEquals("90", courseA.scoreText)
+    assertEquals("必修", courseA.courseProperty)
+    assertEquals("考试", courseA.examType)
+    assertEquals("20270110", courseA.examTime)
+
+    val sport = merged.first { it.courseName == "示范体育课（一）" }
+    assertEquals("12200099S02", sport.courseCode)
+    assertEquals("任选", sport.courseProperty)
+
+    // GPA simulation & trends must ONLY count the 2 published courses (3.0 credits), never unpublished 6.0-credit course
+    val sim = JwxsAcademicAnalyzer.simulateGpa(merged)
+    assertEquals(2, sim.includedCourses)
+    assertEquals(3.0, sim.totalCredits, 0.001)
+    assertEquals((2.0 * 3.85 + 1.0 * 3.25) / 3.0, sim.weightedGpa, 0.002)
+
+    val trends = JwxsAcademicAnalyzer.computeTermGpaTrends(merged)
+    assertEquals(1, trends.size)
+    assertEquals(2, trends[0].courseCount)
+    assertEquals(3.0, trends[0].totalCredits, 0.001)
+
+    // Distinct-term retake of the same courseCode must NOT be merged away
+    val retakeNextTerm = courseA.copy(id = "retake_2", termCode = "2026-2027-2-1", termName = "2026-2027春", scoreText = "95", scoreNumeric = 95.0, gpa = 4.0)
+    val withRetake = JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(merged + retakeNextTerm)
+    assertEquals(4, withRetake.size)
+
+    // Offline self-healing: legacy duplicate rows where one saved termCode="1" and the other saved termCode="2026-2027"
+    val legacyCache = listOf(
+      JwxsGradeItem("old1", "2026-2027", "秋", "12200099S02", "示范体育课（一）", 1.0, "79", 79.0, 3.25, ""),
+      JwxsGradeItem("old2", "1", "秋", "12200099", "示范体育课（一）", 1.0, "79.0", 79.0, 3.25, "任选"),
+      JwxsGradeItem("old3", "2026-2027", "秋", "10810099", "示范高等数学", 6.0, "", null, 0.0, ""),
+    )
+    val healed = JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(legacyCache)
+    assertEquals(2, healed.size)
+    val healedSport = healed.first { it.courseName == "示范体育课（一）" }
+    assertEquals("2026-2027-1-1", healedSport.termCode)
+    assertEquals("任选", healedSport.courseProperty)
+    assertNull(healed.first { it.courseName == "示范高等数学" }.gpa)
+  }
+
+  @Test
+  fun planCompletionZNodes_handlesZeroIdRoot_prefersZsxfAndLabeledCredits_andFiltersKchLeaves() {
+    val html = """
+      <script>
+        var zNodes = [
+          {"flagId":"f0","flagType":"001","id":"0","pId":"-1","yxxf":"0.0","zsxf":"69.5","name":"<i class='ace-icon'></i> &nbsp;通识必修课(最低修读学分:69.5,通过学分:3.0,已修课程门数:2,已及格课程门数:2,未及格课程门数:0,必修课未修读:14)"},
+          {"flagId":"f1","flagType":"002","id":"1","pId":"0","yxxf":"0.0","zsxf":"19","name":"<i class='ace-icon'></i> &nbsp;思想政治理论课(最低修读学分:19,通过学分:0.0,已修课程门数:0,已及格课程门数:0,未及格课程门数:0,必修课未修读:14)"},
+          {"flagId":"f2","flagType":"002","id":"2","pId":"0","yxxf":"0.0","zsxf":"50.5","name":"<i class='ace-icon'></i> &nbsp;公共必修课(最低修读学分:50.5,通过学分:3.0,已修课程门数:2,已及格课程门数:2,未及格课程门数:0,必修课未修读:23)"},
+          {"flagId":"14500099","flagType":"kch","id":"53","pId":"2","yxxf":"","zsxf":"","name":"[14500099]示范必修课A[2学分,2026-2027学年秋](必修,90.0(20270110))"},
+          {"flagId":"f3","flagType":"002","id":"3","pId":"-1","yxxf":"0.0","zsxf":"14.5","name":"学科基础课(最低修读学分:14.5,通过学分:0.0,已修课程门数:0,已及格课程门数:0,未及格课程门数:0)"},
+          {"flagId":"f8","flagType":"001","id":"8","pId":"-1","yxxf":"0.0","zsxf":"10","name":"通识选修课(最低修读学分:10,通过学分:0.0,已修课程门数:0,已及格课程门数:0,未及格课程门数:0)"},
+          {"flagId":"f9","flagType":"002","id":"9","pId":"8","yxxf":"0.0","zsxf":"0","name":"文化与哲学(最低修读学分:0,通过学分:0.0,已修课程门数:0,已及格课程门数:0,未及格课程门数:0)"}
+        ];
+      </script>
+    """.trimIndent()
+
+    val modules = JwxsAcademicParser.parsePlanModulesPayload(html)
+    // kch course leaf is excluded; 6 real plan modules remain
+    assertEquals(6, modules.size)
+    assertFalse(modules.any { it.moduleName.contains("示范必修课A") })
+
+    val generalReq = modules.first { it.id == "0" }
+    assertEquals(69.5, generalReq.requiredCredits, 0.001)
+    assertEquals(3.0, generalReq.earnedCredits, 0.001)
+    assertEquals(2, generalReq.passedCourses)
+    assertEquals(2, generalReq.totalCourses)
+
+    // Root resolution must NOT treat pId="0" children as roots when id="0" exists!
+    val summary = JwxsAcademicAnalyzer.summarizePlanCredits(modules)
+    assertEquals(3, summary.rootModules.size)
+    assertEquals(listOf("0", "3", "8"), summary.rootModules.map { it.id })
+    assertEquals(94.0, summary.totalRequiredCredits, 0.001) // 69.5 + 14.5 + 10.0
+    assertEquals(3.0, summary.totalEarnedCredits, 0.001) // 3.0 only (NOT 6.0!)
+    assertEquals(91.0, summary.totalDeficitCredits, 0.001)
   }
 }

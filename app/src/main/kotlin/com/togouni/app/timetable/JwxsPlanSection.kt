@@ -62,6 +62,7 @@ import com.togouni.core.designsystem.charts.TguDonutSlice
 import com.togouni.core.designsystem.components.TguBentoCard
 import com.togouni.core.designsystem.components.TguStatusPill
 import com.togouni.core.designsystem.theme.tguSemanticColors
+import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsPlanModule
 
 private data class PlanRootNode(
@@ -227,9 +228,14 @@ fun JwxsPlanSection(
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
+          val allDone = totalRequired > 0.0 && totalDeficit <= 0.05
           TguStatusPill(
-            label = if (totalDeficit <= 0.05) "已全部达标" else "还差 ${"%.1f".format(totalDeficit)} 分",
-            dotColor = if (totalDeficit <= 0.05) semantic.success else MaterialTheme.colorScheme.primary,
+            label = when {
+              totalRequired <= 0.0 -> "待核对学分"
+              allDone -> "已全部达标"
+              else -> "还差 ${"%.1f".format(totalDeficit)} 分"
+            },
+            dotColor = if (allDone) semantic.success else MaterialTheme.colorScheme.primary,
           )
         }
 
@@ -261,10 +267,11 @@ fun JwxsPlanSection(
             accent = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
           )
+          val allDoneKpi = totalRequired > 0.0 && totalDeficit <= 0.05
           PlanKpiTile(
-            label = if (totalInProgress > 0.0 && totalDeficit <= 0.05) "在修学分" else "待修缺口",
-            value = "%.1f".format(if (totalInProgress > 0.0 && totalDeficit <= 0.05) totalInProgress else totalDeficit),
-            accent = if (totalDeficit <= 0.05) semantic.success else MaterialTheme.colorScheme.primary,
+            label = if (totalInProgress > 0.0 && allDoneKpi) "在修学分" else "待修缺口",
+            value = "%.1f".format(if (totalInProgress > 0.0 && allDoneKpi) totalInProgress else totalDeficit),
+            accent = if (allDoneKpi) semantic.success else MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
           )
         }
@@ -550,11 +557,17 @@ private fun PlanHierarchyCard(
                   Text(
                     text = if (child.requiredCredits > 0.0) {
                       "${"%.1f".format(child.earnedCredits)} / ${"%.1f".format(child.requiredCredits)} 分"
-                    } else {
+                    } else if (child.earnedCredits > 0.0) {
                       "已修 ${"%.1f".format(child.earnedCredits)} 分"
+                    } else {
+                      "不限最低分"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = childColor,
+                    color = if (child.requiredCredits <= 0.0 && child.earnedCredits <= 0.0) {
+                      MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                      childColor
+                    },
                   )
                 }
                 Box(
@@ -593,16 +606,13 @@ private fun PlanHierarchyCard(
 }
 
 private fun isPlanModuleDone(module: JwxsPlanModule): Boolean =
-  (module.requiredCredits > 0.0 && module.deficitCredits <= 0.05) ||
-    (module.requiredCredits <= 0.0 && module.earnedCredits > 0.0)
+  module.requiredCredits > 0.0 && module.deficitCredits <= 0.05
 
 private fun buildPlanRootNodes(modules: List<JwxsPlanModule>): List<PlanRootNode> {
   if (modules.isEmpty()) return emptyList()
-  val byId = modules.associateBy { it.id }
-  val childrenByParent = modules.groupBy { it.parentId }
-  val roots = modules.filter { m ->
-    m.parentId.isBlank() || m.parentId == "0" || m.parentId == "-1" || m.parentId !in byId
-  }.ifEmpty { modules }
+  val unique = modules.distinctBy { it.id }
+  val childrenByParent = unique.groupBy { it.parentId }
+  val roots = JwxsAcademicAnalyzer.resolvePlanRootModules(unique)
 
   fun collectDescendants(parentId: String, visited: MutableSet<String>): List<JwxsPlanModule> {
     val out = mutableListOf<JwxsPlanModule>()

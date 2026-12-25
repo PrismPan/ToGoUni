@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.togouni.connector.chaoxing.ChaoxingSignInEngine
 import com.togouni.core.designsystem.theme.TguTheme
 import kotlinx.coroutines.Dispatchers
@@ -69,10 +71,23 @@ import kotlin.coroutines.resume
  */
 class ChaoxingLibraryWebActivity : ComponentActivity() {
 
+  private data class PendingLocationRequest(
+    val callbackId: String,
+    val forGeolocationApi: Boolean,
+  )
+
+  private data class GeocodedAddress(
+    val fullAddress: String = "",
+    val province: String = "",
+    val city: String = "",
+    val district: String = "",
+    val street: String = "",
+  )
+
   private var webView: WebView? = null
   private var pendingGeoOrigin: String? = null
   private var pendingGeoCallback: GeolocationPermissions.Callback? = null
-  private val pendingBridgeCallbackIds = mutableListOf<String>()
+  private val pendingBridgeRequests = mutableListOf<PendingLocationRequest>()
 
   private val locationPermissionLauncher = registerForActivityResult(
     ActivityResultContracts.RequestMultiplePermissions(),
@@ -86,13 +101,25 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
     if (origin != null && cb != null) {
       cb.invoke(origin, granted, false)
     }
-    if (pendingBridgeCallbackIds.isNotEmpty()) {
-      val ids = pendingBridgeCallbackIds.toList()
-      pendingBridgeCallbackIds.clear()
+    if (pendingBridgeRequests.isNotEmpty()) {
+      val reqs = pendingBridgeRequests.toList()
+      pendingBridgeRequests.clear()
       if (granted) {
-        ids.forEach { resolveRealLocationForBridge(it) }
+        reqs.forEach { req ->
+          if (req.forGeolocationApi) {
+            resolveRealGeoPositionForBridge(req.callbackId)
+          } else {
+            resolveRealLocationForBridge(req.callbackId)
+          }
+        }
       } else {
-        ids.forEach { deliverBridgeLocationError(it, "未授予系统定位权限") }
+        reqs.forEach { req ->
+          if (req.forGeolocationApi) {
+            deliverBridgeGeoError(req.callbackId, 1, "未授予系统定位权限")
+          } else {
+            deliverBridgeLocationError(req.callbackId, "未授予系统定位权限")
+          }
+        }
       }
     }
   }
@@ -100,25 +127,42 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
   private inner class SignInLocationJsBridge {
     @JavascriptInterface
     fun requestRealLocation(callbackId: String) {
-      val cleanId = callbackId.trim().take(64)
-      if (cleanId.isBlank() || !SAFE_CALLBACK_ID_REGEX.matches(cleanId)) return
-      runOnUiThread {
-        val currentUrl = webView?.url.orEmpty()
-        if (!isTrustedChaoxingUrl(currentUrl)) {
-          deliverBridgeLocationError(cleanId, "仅支持学习通官方域名定位")
-          return@runOnUiThread
-        }
-        if (hasLocationPermission()) {
-          resolveRealLocationForBridge(cleanId)
+      enqueueBridgeLocationRequest(callbackId, forGeolocationApi = false)
+    }
+
+    @JavascriptInterface
+    fun requestRealGeoPosition(callbackId: String) {
+      enqueueBridgeLocationRequest(callbackId, forGeolocationApi = true)
+    }
+  }
+
+  private fun enqueueBridgeLocationRequest(callbackId: String, forGeolocationApi: Boolean) {
+    val cleanId = callbackId.trim().take(64)
+    if (cleanId.isBlank() || !SAFE_CALLBACK_ID_REGEX.matches(cleanId)) return
+    runOnUiThread {
+      val currentUrl = webView?.url.orEmpty()
+      if (!isTrustedChaoxingUrl(currentUrl)) {
+        if (forGeolocationApi) {
+          deliverBridgeGeoError(cleanId, 1, "仅支持学习通官方域名定位")
         } else {
-          pendingBridgeCallbackIds += cleanId
-          locationPermissionLauncher.launch(
-            arrayOf(
-              Manifest.permission.ACCESS_FINE_LOCATION,
-              Manifest.permission.ACCESS_COARSE_LOCATION,
-            ),
-          )
+          deliverBridgeLocationError(cleanId, "仅支持学习通官方域名定位")
         }
+        return@runOnUiThread
+      }
+      if (hasLocationPermission()) {
+        if (forGeolocationApi) {
+          resolveRealGeoPositionForBridge(cleanId)
+        } else {
+          resolveRealLocationForBridge(cleanId)
+        }
+      } else {
+        pendingBridgeRequests += PendingLocationRequest(cleanId, forGeolocationApi)
+        locationPermissionLauncher.launch(
+          arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+          ),
+        )
       }
     }
   }
@@ -150,7 +194,8 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
       }
       val (bdLat, bdLng) = ChaoxingSignInEngine.wgs84ToBd09(loc.latitude, loc.longitude)
       val (gcjLat, gcjLng) = ChaoxingSignInEngine.wgs84ToGcj02(loc.latitude, loc.longitude)
-      val address = reverseGeocodeAddress(loc.latitude, loc.longitude).ifBlank { "天津工业大学" }
+      val geocoded = reverseGeocodeAddress(loc.latitude, loc.longitude)
+      val address = geocoded.fullAddress.ifBlank { "天津工业大学" }
       val payload = JSONObject().apply {
         put("success", true)
         put("result", 1)
@@ -160,8 +205,33 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
         put("longitude_gd", String.format(Locale.US, "%.6f", gcjLng).toDouble())
         put("address", address)
         put("locationText", address)
+        put("name", address)
+        put("accuracy", loc.accuracy.toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 15.0)
+        if (geocoded.province.isNotBlank()) put("province", geocoded.province)
+        if (geocoded.city.isNotBlank()) put("city", geocoded.city)
+        if (geocoded.district.isNotBlank()) put("district", geocoded.district)
+        if (geocoded.street.isNotBlank()) put("street", geocoded.street)
       }.toString()
       deliverBridgeLocationPayload(callbackId, payload)
+    }
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun resolveRealGeoPositionForBridge(callbackId: String) {
+    lifecycleScope.launch {
+      val loc = fetchBestRealLocation()
+      if (loc == null) {
+        deliverBridgeGeoError(callbackId, 2, "暂未获取到系统定位，请打开位置服务后重试")
+        return@launch
+      }
+      val payload = JSONObject().apply {
+        put("ok", true)
+        put("latitude", loc.latitude)
+        put("longitude", loc.longitude)
+        put("accuracy", loc.accuracy.toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 20.0)
+        put("timestamp", loc.time.takeIf { it > 0L } ?: System.currentTimeMillis())
+      }.toString()
+      deliverBridgeGeoPayload(callbackId, payload)
     }
   }
 
@@ -174,10 +244,30 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
     deliverBridgeLocationPayload(callbackId, payload)
   }
 
+  private fun deliverBridgeGeoError(callbackId: String, code: Int, message: String) {
+    val payload = JSONObject().apply {
+      put("ok", false)
+      put("code", code)
+      put("message", message)
+    }.toString()
+    deliverBridgeGeoPayload(callbackId, payload)
+  }
+
   private fun deliverBridgeLocationPayload(callbackId: String, jsonPayload: String) {
     val wv = webView ?: return
     val escapedId = JSONObject.quote(callbackId)
     val js = "window.__tguDeliverSignInLocation && window.__tguDeliverSignInLocation($escapedId, $jsonPayload);"
+    runOnUiThread {
+      if (webView === wv) {
+        wv.evaluateJavascript(js, null)
+      }
+    }
+  }
+
+  private fun deliverBridgeGeoPayload(callbackId: String, jsonPayload: String) {
+    val wv = webView ?: return
+    val escapedId = JSONObject.quote(callbackId)
+    val js = "window.__tguDeliverGeoPosition && window.__tguDeliverGeoPosition($escapedId, $jsonPayload);"
     runOnUiThread {
       if (webView === wv) {
         wv.evaluateJavascript(js, null)
@@ -222,11 +312,11 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
     return cached?.takeIf { now - it.time in 0L..300_000L }
   }
 
-  private suspend fun reverseGeocodeAddress(latitude: Double, longitude: Double): String =
+  private suspend fun reverseGeocodeAddress(latitude: Double, longitude: Double): GeocodedAddress =
     withContext(Dispatchers.IO) {
-      if (!Geocoder.isPresent()) return@withContext ""
+      if (!Geocoder.isPresent()) return@withContext GeocodedAddress()
       val geocoder = runCatching { Geocoder(this@ChaoxingLibraryWebActivity, Locale.CHINA) }.getOrNull()
-        ?: return@withContext ""
+        ?: return@withContext GeocodedAddress()
       val addr: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         withTimeoutOrNull(2_000L) {
           suspendCancellableCoroutine { cont ->
@@ -245,16 +335,26 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
           runCatching { geocoder.getFromLocation(latitude, longitude, 1)?.firstOrNull() }.getOrNull()
         }
       }
-      if (addr == null) return@withContext ""
+      if (addr == null) return@withContext GeocodedAddress()
       val line = runCatching { addr.getAddressLine(0)?.trim().orEmpty() }.getOrDefault("")
-      if (line.isNotBlank()) return@withContext line.take(80)
-      listOfNotNull(
-        addr.adminArea?.takeIf(String::isNotBlank),
-        addr.locality?.takeIf(String::isNotBlank),
-        addr.subLocality?.takeIf(String::isNotBlank),
-        addr.thoroughfare?.takeIf(String::isNotBlank),
-        addr.featureName?.takeIf(String::isNotBlank),
-      ).distinct().joinToString("").take(80)
+      val full = if (line.isNotBlank()) {
+        line.take(80)
+      } else {
+        listOfNotNull(
+          addr.adminArea?.takeIf(String::isNotBlank),
+          addr.locality?.takeIf(String::isNotBlank),
+          addr.subLocality?.takeIf(String::isNotBlank),
+          addr.thoroughfare?.takeIf(String::isNotBlank),
+          addr.featureName?.takeIf(String::isNotBlank),
+        ).distinct().joinToString("").take(80)
+      }
+      GeocodedAddress(
+        fullAddress = full,
+        province = addr.adminArea.orEmpty().trim(),
+        city = addr.locality.orEmpty().trim().ifBlank { addr.adminArea.orEmpty().trim() },
+        district = addr.subLocality.orEmpty().trim(),
+        street = addr.thoroughfare.orEmpty().trim(),
+      )
     }
 
   @OptIn(ExperimentalMaterial3Api::class)
@@ -343,6 +443,9 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
                 settings.apply {
                   javaScriptEnabled = true
                   domStorageEnabled = true
+                  databaseEnabled = true
+                  loadsImagesAutomatically = true
+                  blockNetworkImage = false
                   setGeolocationEnabled(true)
                   useWideViewPort = true
                   loadWithOverviewMode = true
@@ -357,6 +460,15 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
                 }
                 if (enableSignInBridge) {
                   addJavascriptInterface(SignInLocationJsBridge(), "__tguSignInLoc")
+                  if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    runCatching {
+                      WebViewCompat.addDocumentStartJavaScript(
+                        this,
+                        SIGN_IN_LOCATION_BRIDGE_SHIM_JS,
+                        setOf("https://*.chaoxing.com", "http://*.chaoxing.com"),
+                      )
+                    }
+                  }
                 }
                 webChromeClient = object : WebChromeClient() {
                   override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -369,7 +481,12 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
                   ) {
                     if (origin.isNullOrBlank() || callback == null) return
                     val trusted = origin.contains("chaoxing.com", ignoreCase = true) ||
-                      origin.contains("tiangong.edu.cn", ignoreCase = true)
+                      origin.contains("tiangong.edu.cn", ignoreCase = true) ||
+                      (enableSignInBridge && (
+                        origin.contains("baidu.com", ignoreCase = true) ||
+                          origin.contains("amap.com", ignoreCase = true) ||
+                          origin.contains("qq.com", ignoreCase = true)
+                        ))
                     if (!trusted) {
                       callback.invoke(origin, false, false)
                       return
@@ -443,21 +560,36 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
     private val SAFE_CALLBACK_ID_REGEX = Regex("""^[A-Za-z0-9_-]{1,64}$""")
 
     /**
-     * Compliant real-location JSBridge shim for official Chaoxing sign-in H5 pages.
-     * Strictly bridges `CLIENT_USER_LOCATION` to Android's real LocationManager; never fabricates
-     * coordinates and never interacts with agreements, login dialogs, or captchas.
+     * Compliant document-start real-location JSBridge & Geolocation shim for official Chaoxing
+     * sign-in H5 pages. Intercepts `window.jsBridge` even when Chaoxing's `jsBridge.js` reassigns
+     * it after document start, captures `CLIENT_USER_LOCATION` `bind` handlers before initial map
+     * setup, shields non-location native bridge calls from throwing when `javaJs` is absent, and
+     * bridges `navigator.geolocation.getCurrentPosition` to Android's real LocationManager.
+     * Strictly zero fabricated coordinates and zero interaction with agreements, logins, or captchas.
      */
     private val SIGN_IN_LOCATION_BRIDGE_SHIM_JS = """
       (function() {
-        if (window.__tguSignInBridgeInstalled || !window.__tguSignInLoc) return;
-        window.__tguSignInBridgeInstalled = true;
-        var callbacks = {};
-        var boundHandlers = {};
-        var seq = 0;
+        if (!window.__tguSignInLoc) return;
+        var state = window.__tguSignInBridgeState;
+        if (!state) {
+          state = window.__tguSignInBridgeState = {
+            callbacks: {},
+            boundHandlers: {},
+            geoCallbacks: {},
+            seq: 0
+          };
+        }
+
+        function parseMaybeJson(val) {
+          if (typeof val === 'string') {
+            try { return JSON.parse(val); } catch (e) { return {}; }
+          }
+          return val || {};
+        }
 
         window.__tguDeliverSignInLocation = function(id, resp) {
-          var cb = callbacks[id];
-          delete callbacks[id];
+          var cb = state.callbacks[id];
+          delete state.callbacks[id];
           try {
             if (typeof cb === 'function') {
               cb(resp);
@@ -465,40 +597,118 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
               window[cb](resp);
             }
           } catch (e) {}
-          var listeners = boundHandlers['CLIENT_USER_LOCATION'] || [];
+          var listeners = (state.boundHandlers['CLIENT_USER_LOCATION'] || []).slice();
           for (var i = 0; i < listeners.length; i++) {
             try { listeners[i](resp); } catch (e) {}
           }
         };
 
-        window.jsBridge = window.jsBridge || {};
-        var origBind = typeof window.jsBridge.bind === 'function' ? window.jsBridge.bind.bind(window.jsBridge) : null;
-        window.jsBridge.bind = function(name, handler) {
-          if (name === 'CLIENT_USER_LOCATION' && typeof handler === 'function') {
-            boundHandlers[name] = boundHandlers[name] || [];
-            if (boundHandlers[name].indexOf(handler) === -1) boundHandlers[name].push(handler);
-          }
-          if (origBind) {
-            try { return origBind(name, handler); } catch (e) {}
+        window.__tguDeliverGeoPosition = function(id, resp) {
+          var entry = state.geoCallbacks[id];
+          delete state.geoCallbacks[id];
+          if (!entry) return;
+          if (resp && resp.ok) {
+            var pos = {
+              coords: {
+                latitude: resp.latitude,
+                longitude: resp.longitude,
+                accuracy: resp.accuracy || 20,
+                altitude: null,
+                altitudeAccuracy: null,
+                heading: null,
+                speed: null
+              },
+              timestamp: resp.timestamp || Date.now()
+            };
+            try { if (typeof entry.success === 'function') entry.success(pos); } catch (e) {}
+          } else {
+            var errObj = {
+              code: (resp && resp.code) || 2,
+              message: (resp && resp.message) || 'Location unavailable',
+              PERMISSION_DENIED: 1,
+              POSITION_UNAVAILABLE: 2,
+              TIMEOUT: 3
+            };
+            try { if (typeof entry.error === 'function') entry.error(errObj); } catch (e) {}
           }
         };
 
-        var origPost = typeof window.jsBridge.postNotification === 'function'
-          ? window.jsBridge.postNotification.bind(window.jsBridge)
-          : null;
-        window.jsBridge.postNotification = function(name, userInfo) {
-          if (name === 'CLIENT_USER_LOCATION') {
-            var id = 'loc_' + (++seq);
-            if (userInfo && userInfo.callback) {
-              callbacks[id] = userInfo.callback;
-            }
-            window.__tguSignInLoc.requestRealLocation(id);
-            return;
+        function wrapBridgeObject(target) {
+          if (!target || typeof target !== 'object') return target;
+          if (target.__tguWrapped) return target;
+          try {
+            var origBind = typeof target.bind === 'function' ? target.bind.bind(target) : null;
+            target.bind = function(name, handler) {
+              if (name === 'CLIENT_USER_LOCATION' && typeof handler === 'function') {
+                state.boundHandlers[name] = state.boundHandlers[name] || [];
+                if (state.boundHandlers[name].indexOf(handler) === -1) {
+                  state.boundHandlers[name].push(handler);
+                }
+              }
+              if (origBind) {
+                try { return origBind(name, handler); } catch (e) {}
+              }
+            };
+
+            var origPost = typeof target.postNotification === 'function'
+              ? target.postNotification.bind(target)
+              : null;
+            target.postNotification = function(name, userInfo) {
+              if (name === 'CLIENT_USER_LOCATION') {
+                var info = parseMaybeJson(userInfo);
+                var id = 'loc_' + (++state.seq);
+                if (info && info.callback) {
+                  state.callbacks[id] = info.callback;
+                }
+                window.__tguSignInLoc.requestRealLocation(id);
+                return;
+              }
+              if (origPost) {
+                try { return origPost(name, userInfo); } catch (e) {}
+              }
+            };
+
+            target.__tguWrapped = true;
+          } catch (e) {}
+          return target;
+        }
+
+        if (!window.__tguJsBridgePropHooked) {
+          window.__tguJsBridgePropHooked = true;
+          var currentBridge = wrapBridgeObject(window.jsBridge || {});
+          try {
+            Object.defineProperty(window, 'jsBridge', {
+              configurable: true,
+              enumerable: true,
+              get: function() { return currentBridge; },
+              set: function(nextVal) {
+                currentBridge = wrapBridgeObject(nextVal || {});
+              }
+            });
+          } catch (e) {
+            window.jsBridge = currentBridge;
           }
-          if (origPost) {
-            return origPost(name, userInfo);
-          }
-        };
+        } else if (window.jsBridge) {
+          wrapBridgeObject(window.jsBridge);
+        }
+
+        if (!window.__tguGeoHooked && navigator && navigator.geolocation) {
+          window.__tguGeoHooked = true;
+          try {
+            var origGet = typeof navigator.geolocation.getCurrentPosition === 'function'
+              ? navigator.geolocation.getCurrentPosition.bind(navigator.geolocation)
+              : null;
+            navigator.geolocation.getCurrentPosition = function(successCb, errorCb, options) {
+              try {
+                var id = 'geo_' + (++state.seq);
+                state.geoCallbacks[id] = { success: successCb, error: errorCb };
+                window.__tguSignInLoc.requestRealGeoPosition(id);
+              } catch (e) {
+                if (origGet) origGet(successCb, errorCb, options);
+              }
+            };
+          } catch (e) {}
+        }
       })();
     """.trimIndent()
 

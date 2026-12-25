@@ -467,12 +467,6 @@ class UjingClientTest {
         """{"code":0,"data":{"subDeviceId":"sub-9","hubDeviceId":"hub-1","deviceName":"3楼吹风机","macAddress":"E2:AA:BB:CC:DD:EE","deviceIndex":2,"createOrderEnabled":true}}""",
       ),
     )
-    // 1b. scanDryer -> explicit subDevice live status
-    server.enqueue(
-      MockResponse().setResponseCode(200).setBody(
-        """{"code":0,"data":{"status":1,"reason":"","orderId":0}}""",
-      ),
-    )
     // 2. scanDryer -> models
     server.enqueue(
       MockResponse().setResponseCode(200).setBody(
@@ -568,9 +562,6 @@ class UjingClientTest {
       val scanReq = server.takeRequest()
       assertEquals("/api/v1/controlBox/devices/scan", scanReq.requestUrl!!.encodedPath)
       assertEquals("FA", scanReq.getHeader("x-app-code"))
-
-      val subStatusReq = server.takeRequest()
-      assertEquals("/api/v1/controlBox/devices/sub-9/status", subStatusReq.requestUrl!!.encodedPath)
 
       val modelReq = server.takeRequest()
       assertEquals("/api/v1/controlBox/devices/sub-9/model", modelReq.requestUrl!!.encodedPath)
@@ -816,11 +807,7 @@ class UjingClientTest {
             """{"code":0,"data":{"deviceId":"hub-real-99","createOrderEnabled":true,"status":0,"reason":""}}"""
           path.contains("/controlBox/devices/hub-real-99/info") ->
             """{"code":0,"data":{"macAddress":"E2:AA:00:11:22:33","subDevice":[{"subDeviceId":"sub-left","index":1,"status":0},{"subDeviceId":"sub-right","index":2,"status":0}]}}"""
-          path.contains("/controlBox/devices/sub-left/status") ->
-            """{"code":0,"data":{"status":3,"reason":"使用中"}}"""
-          path.contains("/controlBox/devices/sub-right/status") ->
-            """{"code":0,"data":{"status":1,"reason":""}}"""
-          path.contains("/controlBox/devices/sub-right/model") ->
+          path.contains("/controlBox/devices/sub-left/model") ->
             """{"code":0,"data":{"workModels":[{"id":201,"name":"热风6分钟","time":6,"price":150}]}}"""
           path.contains("/app/washer/devices/program/info") ->
             """{"code":0,"data":{"deviceId":"w-real-1","deviceNo":"3","deviceTypeId":2,"deviceTypeName":"滚筒机","storeId":"st-east-5","storeName":"东苑5号楼","macAddress":"E2:00:11:22:33:44","moduleType":7,"type":1,"deviceWashModel":[{"workModelId":5,"workModelName":"标准洗","time":35,"basePrice":350,"promotionPrice":0}]}}"""
@@ -845,8 +832,8 @@ class UjingClientTest {
 
       val dryer = client.scanDryer("http://q.ujing.com.cn/6d/index.html?cd=abc").getOrThrow()
       assertEquals("hub-real-99", dryer.hubDeviceId)
-      assertEquals("sub-right", dryer.subDeviceId)
-      assertEquals(2, dryer.deviceIndex)
+      assertEquals("sub-left", dryer.subDeviceId)
+      assertEquals(1, dryer.deviceIndex)
       assertEquals("E2:AA:00:11:22:33", dryer.macAddress)
       assertEquals(2, dryer.subDevices.size)
       assertEquals(1, dryer.models.size)
@@ -1166,22 +1153,23 @@ class UjingClientTest {
   }
 
   @Test
-  fun realTiangongDryerCabinetParsesYuanPricesWorkModelAndTrustsLiveStatus() = runTest {
+  fun realTiangongDryerCabinetParsesYuanPricesWorkModelWithoutStatusProbing() = runTest {
     val server = MockWebServer()
+    val statusRequests = mutableListOf<String>()
     server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
       override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
         val path = request.path.orEmpty()
+        if (path.endsWith("/status")) {
+          statusRequests += path
+          return MockResponse().setResponseCode(500)
+        }
         val body = when {
           path.contains("/controlBox/devices/scan") ->
-            """{"code":0,"message":"success","data":{"deviceId":"e39c00b0aacf0fde2b8a597a1342b4bc","createOrderEnabled":true,"status":0,"reason":""}}"""
+            """{"code":0,"message":"success","data":{"deviceId":"e39c00b0aacf0fde2b8a597a1342b4bc","createOrderEnabled":false,"status":3,"reason":"使用中"}}"""
           path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc/info") ->
-            """{"code":0,"message":"success","data":{"hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","macAddress":"ECC57F0F0F6D","no":"02","subDevice":[{"subDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc.1","status":"1","index":1,"subNo":"1","orderId":"0"},{"subDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc.2","status":"1","index":2,"subNo":"2","orderId":"0"}],"moduleType":1}}"""
-          path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.1/status") ->
-            """{"code":0,"message":"success","data":{"status":3,"reason":"设备正在运行中，请使用其他设备","orderId":0}}"""
-          path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.2/status") ->
-            """{"code":0,"message":"success","data":{"status":1,"reason":"","orderId":0}}"""
-          path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.2/model") ->
-            """{"code":0,"message":"success","data":{"device":{"no":"02","hubDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc","hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","index":2},"store":{"storeId":"60bed45d3cb52e5427000022","storeName":"东1吹风机-1","serviceSubjectName":"天津工业大学","serviceSubjectId":38057},"workModelId":175947,"workModels":[{"id":175945,"workModel":"快速","washPrice":0.2,"time":3,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175946,"workModel":"普通","washPrice":0.4,"time":5,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175947,"workModel":"超长","washPrice":0.7,"time":10,"promotionPrice":0.55,"isPromotion":1,"deadline":""}]}}"""
+            """{"code":0,"message":"success","data":{"hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","macAddress":"ECC57F0F0F6D","no":"02","subDevice":[{"subDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc.1","status":"3","index":1,"subNo":"1","orderId":"0"},{"subDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc.2","status":"1","index":2,"subNo":"2","orderId":"0"}],"moduleType":1}}"""
+          path.contains("/controlBox/devices/e39c00b0aacf0fde2b8a597a1342b4bc.1/model") ->
+            """{"code":0,"message":"success","data":{"device":{"no":"02","hubDeviceId":"e39c00b0aacf0fde2b8a597a1342b4bc","hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","index":1},"store":{"storeId":"60bed45d3cb52e5427000022","storeName":"东1吹风机-1","serviceSubjectName":"天津工业大学","serviceSubjectId":38057},"workModelId":175947,"workModels":[{"id":175945,"workModel":"快速","washPrice":0.2,"time":3,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175946,"workModel":"普通","washPrice":0.4,"time":5,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175947,"workModel":"超长","washPrice":0.7,"time":10,"promotionPrice":0.55,"isPromotion":1,"deadline":""}]}}"""
           else -> return MockResponse().setResponseCode(404)
         }
         return MockResponse().setResponseCode(200).setBody(body)
@@ -1193,17 +1181,13 @@ class UjingClientTest {
       val client = UjingClient(OkHttpClient(), vault, server.url("/api/v1/").toString())
 
       val scan = client.scanDryer("https://q.ujing.com.cn/6d/index.html?cd=abc").getOrThrow()
+      assertTrue("Hair dryer scan must never probe /status", statusRequests.isEmpty())
       assertEquals("东1吹风机-1 · 02号电吹风", scan.deviceName)
       assertEquals("ECC57F0F0F6D", scan.macAddress)
-      assertTrue(scan.createOrderEnabled)
-      assertEquals("", scan.reason)
-      // Auto-selects idle right port (.2) because left port (.1) is actively in use (status=3, orderId=0)
-      assertEquals("e39c00b0aacf0fde2b8a597a1342b4bc.2", scan.subDeviceId)
+      assertEquals("e39c00b0aacf0fde2b8a597a1342b4bc.1", scan.subDeviceId)
       assertEquals(2, scan.subDevices.size)
-      assertFalse(scan.subDevices[0].isIdle)
-      assertEquals("设备正在运行中，请使用其他设备", scan.subDevices[0].reason)
-      assertTrue(scan.subDevices[1].isIdle)
-      assertEquals("", scan.subDevices[1].reason)
+      assertEquals("左机", scan.subDevices[0].displayName)
+      assertEquals("右机", scan.subDevices[1].displayName)
       // Models: workModel names + Yuan washPrice & promotionPrice -> Fen
       assertEquals(3, scan.models.size)
       assertEquals("快速", scan.models[0].name)
@@ -1221,41 +1205,32 @@ class UjingClientTest {
   }
 
   @Test
-  fun realTiangongDryerCabinetReportsBusyWhenAllSubStatusesReturnStatus3EvenWithZeroOrderId() = runTest {
+  fun searchCampusStores_usesDualAnchorAndBroaderPrefixToFindEastDormGongda114() = runTest {
     val server = MockWebServer()
     server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
       override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
-        val path = request.path.orEmpty()
+        val kw = request.requestUrl?.queryParameter("keyword").orEmpty()
+        val lont = request.requestUrl?.queryParameter("lont")?.toDoubleOrNull() ?: 0.0
+        val isEastAnchor = kotlin.math.abs(lont - UjingClient.EAST_CAMPUS_LONT) < 0.001
         val body = when {
-          path.contains("/controlBox/devices/scan") ->
-            """{"code":0,"message":"success","data":{"deviceId":"b2101d329eb43a1337f8d4d6e9679e27","createOrderEnabled":true,"status":0,"reason":""}}"""
-          path.contains("/controlBox/devices/b2101d329eb43a1337f8d4d6e9679e27/info") ->
-            """{"code":0,"message":"success","data":{"hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","macAddress":"ECC57F0F0F0F","no":"01","subDevice":[{"subDeviceId":"b2101d329eb43a1337f8d4d6e9679e27.1","status":"1","index":1,"subNo":"1","orderId":"0"},{"subDeviceId":"b2101d329eb43a1337f8d4d6e9679e27.2","status":"1","index":2,"subNo":"2","orderId":"0"}],"moduleType":1}}"""
-          path.contains("/controlBox/devices/b2101d329eb43a1337f8d4d6e9679e27.1/status") ->
-            """{"code":0,"message":"success","data":{"status":3,"reason":"设备正在运行中，请使用其他设备","orderId":0}}"""
-          path.contains("/controlBox/devices/b2101d329eb43a1337f8d4d6e9679e27.2/status") ->
-            """{"code":0,"message":"success","data":{"status":3,"reason":"设备正在运行中，请使用其他设备","orderId":0}}"""
-          path.contains("/controlBox/devices/b2101d329eb43a1337f8d4d6e9679e27.1/model") ->
-            """{"code":0,"message":"success","data":{"device":{"no":"01","hubDeviceId":"b2101d329eb43a1337f8d4d6e9679e27","hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","index":1},"store":{"storeId":"60bed45d3cb52e5427000022","storeName":"东1吹风机-1","serviceSubjectName":"天津工业大学","serviceSubjectId":38057},"workModelId":175947,"workModels":[{"id":175945,"workModel":"快速","washPrice":0.2,"time":3,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175946,"workModel":"普通","washPrice":0.4,"time":5,"promotionPrice":0,"isPromotion":0,"deadline":""},{"id":175947,"workModel":"超长","washPrice":0.7,"time":10,"promotionPrice":0,"isPromotion":0,"deadline":""}]}}"""
-          else -> return MockResponse().setResponseCode(404)
+          kw == "东苑1-1" -> """{"code":0,"data":{"storeList":[]}}"""
+          kw == "东苑" && isEastAnchor ->
+            """{"code":0,"data":{"storeList":[{"id":"gd-114","name":"东苑1-1-4","distance":180,"serviceSubject":{"id":51001,"name":"工大-工大"}},{"id":"tgu-e125","name":"东苑1号2区-5楼","distance":210,"serviceSubject":{"id":38057,"name":"天津工业大学.天津工业大学"}}]}}"""
+          else -> """{"code":0,"data":{"storeList":[]}}"""
         }
         return MockResponse().setResponseCode(200).setBody(body)
       }
     }
     server.start()
     try {
-      val vault = InMemoryVault(mapOf(VaultKeys.UJING_ACCESS_TOKEN to "tok_dryer_busy_real"))
+      val vault = InMemoryVault(mapOf(VaultKeys.UJING_ACCESS_TOKEN to "tok_search_east"))
       val client = UjingClient(OkHttpClient(), vault, server.url("/api/v1/").toString())
 
-      val scan = client.scanDryer("https://q.ujing.com.cn/6d/index.html?cd=real01").getOrThrow()
-      assertEquals("东1吹风机-1 · 01号电吹风", scan.deviceName)
-      assertEquals("ECC57F0F0F0F", scan.macAddress)
-      assertFalse(scan.createOrderEnabled)
-      assertEquals("设备正在运行中，请使用其他设备", scan.reason)
-      assertEquals(2, scan.subDevices.size)
-      assertFalse(scan.subDevices[0].isIdle)
-      assertFalse(scan.subDevices[1].isIdle)
-      assertEquals(3, scan.models.size)
+      val stores = client.searchCampusStores(keyword = "东苑1-1").getOrThrow()
+      assertEquals(2, stores.size)
+      val gd114 = stores.firstOrNull { it.storeName == "东苑1-1-4" }
+      assertNotNull("Must find 东苑1-1-4 via East anchor + broader prefix fallback", gd114)
+      assertEquals("工大-工大", gd114!!.subjectName)
     } finally {
       server.shutdown()
     }
@@ -1290,46 +1265,6 @@ class UjingClientTest {
       val req2 = server.takeRequest()
       assertEquals("2", req2.requestUrl!!.queryParameter("payVersion"))
       assertEquals("ord-ver-1", req2.requestUrl!!.queryParameter("orderId"))
-    } finally {
-      server.shutdown()
-    }
-  }
-
-  @Test
-  fun cloudConnectedDryerCabinetAndExplicitFaultStatusStillTrustLiveStatus() = runTest {
-    val server = MockWebServer()
-    server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
-      override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
-        val path = request.path.orEmpty()
-        val body = when {
-          path.contains("/controlBox/devices/scan") ->
-            """{"code":0,"message":"success","data":{"deviceId":"hub-4g-01","createOrderEnabled":true,"status":0,"reason":""}}"""
-          path.contains("/controlBox/devices/hub-4g-01/info") ->
-            """{"code":0,"message":"success","data":{"hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","macAddress":"AA:BB:CC:DD:EE:01","no":"03","subDevice":[{"subDeviceId":"hub-4g-01.1","status":"1","index":1,"subNo":"1","orderId":"0"},{"subDeviceId":"hub-4g-01.2","status":"1","index":2,"subNo":"2","orderId":"0"}],"moduleType":7}}"""
-          path.contains("/controlBox/devices/hub-4g-01.1/status") ->
-            """{"code":0,"message":"success","data":{"status":3,"reason":"设备正在运行中，请使用其他设备","orderId":0}}"""
-          path.contains("/controlBox/devices/hub-4g-01.2/status") ->
-            """{"code":0,"message":"success","data":{"status":2,"reason":"设备维护中","orderId":0}}"""
-          path.contains("/controlBox/devices/hub-4g-01.1/model") ->
-            """{"code":0,"message":"success","data":{"device":{"no":"03","hubDeviceId":"hub-4g-01","hubDeviceTypeId":1,"hubDeviceTypeName":"电吹风","index":1},"store":{"storeId":"st-4g","storeName":"东5吹风机-4G","serviceSubjectName":"天津工业大学","serviceSubjectId":38057},"workModels":[{"id":175945,"workModel":"快速","washPrice":0.2,"time":3,"promotionPrice":0,"isPromotion":0,"deadline":""}]}}"""
-          else -> return MockResponse().setResponseCode(404)
-        }
-        return MockResponse().setResponseCode(200).setBody(body)
-      }
-    }
-    server.start()
-    try {
-      val vault = InMemoryVault(mapOf(VaultKeys.UJING_ACCESS_TOKEN to "tok_dryer_4g"))
-      val client = UjingClient(OkHttpClient(), vault, server.url("/api/v1/").toString())
-
-      val scan = client.scanDryer("DRYER_QR_4G").getOrThrow()
-      assertFalse(scan.createOrderEnabled)
-      assertEquals("设备正在运行中，请使用其他设备", scan.reason)
-      assertFalse(scan.subDevices[0].isIdle)
-      assertEquals(3, scan.subDevices[0].status)
-      assertFalse(scan.subDevices[1].isIdle)
-      assertEquals(2, scan.subDevices[1].status)
-      assertEquals("设备维护中", scan.subDevices[1].reason)
     } finally {
       server.shutdown()
     }

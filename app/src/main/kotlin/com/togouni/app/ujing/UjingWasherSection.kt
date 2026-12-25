@@ -691,13 +691,34 @@ private fun UjingWasherStorePickerDialog(
 ) {
   val semantic = MaterialTheme.tguSemanticColors
   val trimmedQuery = storeKeyword.trim()
-  val filteredStores = remember(uiState.nearStores, trimmedQuery) {
+  val normalizedQuery = remember(trimmedQuery) {
+    trimmedQuery
+      .replace('－', '-')
+      .replace('—', '-')
+      .replace('–', '-')
+      .filterNot(Char::isWhitespace)
+  }
+  val filteredStores = remember(uiState.nearStores, trimmedQuery, normalizedQuery) {
     if (trimmedQuery.isBlank()) {
       uiState.nearStores
     } else {
-      uiState.nearStores.filter {
-        it.storeName.contains(trimmedQuery, ignoreCase = true) ||
-          it.subjectName.contains(trimmedQuery, ignoreCase = true)
+      uiState.nearStores.filter { store ->
+        val normName = store.storeName
+          .replace('－', '-')
+          .replace('—', '-')
+          .replace('–', '-')
+          .filterNot(Char::isWhitespace)
+        val normSubj = store.subjectName
+          .replace('－', '-')
+          .replace('—', '-')
+          .replace('–', '-')
+          .filterNot(Char::isWhitespace)
+        store.storeName.contains(trimmedQuery, ignoreCase = true) ||
+          store.subjectName.contains(trimmedQuery, ignoreCase = true) ||
+          (normalizedQuery.isNotBlank() && (
+            normName.contains(normalizedQuery, ignoreCase = true) ||
+              normSubj.contains(normalizedQuery, ignoreCase = true)
+            ))
       }
     }
   }

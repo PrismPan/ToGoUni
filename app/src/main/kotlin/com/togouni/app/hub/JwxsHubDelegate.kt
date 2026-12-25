@@ -7,6 +7,8 @@ import com.togouni.core.model.BellSlot
 import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsCourseOverride
 import com.togouni.core.model.JwxsFreeClassroom
+import com.togouni.core.model.JwxsFreeClassroomCacheResolver
+import com.togouni.core.model.JwxsFreeClassroomCacheSnapshot
 import com.togouni.core.model.TiangongFreeClassroomZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -14,9 +16,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * Domain delegate owning JWXS timetable sync, captcha refresh, password/cookie login,
@@ -281,6 +285,60 @@ internal class JwxsHubDelegate(
     }
   }
 
+  private suspend fun persistZoneCacheSnapshot(
+    coord: JwxsSyncCoordinator,
+    zone: TiangongFreeClassroomZone,
+    week: Int,
+    dayOfWeek: Int,
+    fallbackRooms: List<JwxsFreeClassroom>,
+  ) {
+    val fullDayRooms: List<JwxsFreeClassroom> = when (zone) {
+      TiangongFreeClassroomZone.FIRST_PUBLIC -> {
+        coord.getLatestTodayFreeClassroomRooms("西区", "第一公共教学楼")
+          .filter { TiangongFreeClassroomZone.matchesCoreRoomName(TiangongFreeClassroomZone.FIRST_PUBLIC, it.classroomName) }
+          .map { it.copy(campusName = it.campusName.ifBlank { "西区" }, buildingName = "第一公共教学楼") }
+          .ifEmpty { fallbackRooms }
+      }
+      TiangongFreeClassroomZone.SECOND_PUBLIC -> {
+        coord.getLatestTodayFreeClassroomRooms("东区", "第二公共教学楼")
+          .filter { TiangongFreeClassroomZone.matchesCoreRoomName(TiangongFreeClassroomZone.SECOND_PUBLIC, it.classroomName) }
+          .map { it.copy(campusName = it.campusName.ifBlank { "东区" }, buildingName = "第二公共教学楼") }
+          .ifEmpty { fallbackRooms }
+      }
+      TiangongFreeClassroomZone.NORTH_CORE -> {
+        val deduped = LinkedHashMap<String, JwxsFreeClassroom>()
+        zone.coreBuildings.forEach { bld ->
+          coord.getLatestTodayFreeClassroomRooms("北区", bld)
+            .filter { TiangongFreeClassroomZone.matchesCoreRoomName(TiangongFreeClassroomZone.NORTH_CORE, it.classroomName) }
+            .forEach { r ->
+              val stamped = r.copy(campusName = r.campusName.ifBlank { "北区" }, buildingName = bld)
+              deduped.putIfAbsent("${stamped.buildingName}|${stamped.classroomName}", stamped)
+            }
+        }
+        deduped.values.toList().ifEmpty { fallbackRooms }
+      }
+      TiangongFreeClassroomZone.OTHER -> fallbackRooms
+    }
+    if (fullDayRooms.isEmpty()) return
+    val todayIso = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString()
+    coord.upsertFreeClassroomCache(
+      JwxsFreeClassroomCacheSnapshot(
+        zoneKey = zone.key,
+        dateIso = todayIso,
+        dayOfWeek = dayOfWeek,
+        week = week,
+        fetchedAtEpochMs = System.currentTimeMillis(),
+        rooms = fullDayRooms,
+      ),
+    )
+  }
+
+  private fun formatCacheTimestamp(epochMs: Long, isSameDay: Boolean): String {
+    val dt = Instant.ofEpochMilli(epochMs).atZone(ZoneId.of("Asia/Shanghai"))
+    val pattern = if (isSameDay) "HH:mm" else "MM-dd HH:mm"
+    return DateTimeFormatter.ofPattern(pattern).format(dt)
+  }
+
   private fun scheduleCoreZonesPrewarm(
     coord: JwxsSyncCoordinator,
     week: Int,
@@ -290,19 +348,24 @@ internal class JwxsHubDelegate(
     completedZone: TiangongFreeClassroomZone,
   ) {
     val targets = buildList {
-      if (completedZone != TiangongFreeClassroomZone.FIRST_PUBLIC) add("西区" to "第一公共教学楼")
-      if (completedZone != TiangongFreeClassroomZone.SECOND_PUBLIC) add("东区" to "第二公共教学楼")
+      if (completedZone != TiangongFreeClassroomZone.FIRST_PUBLIC) {
+        add(Triple(TiangongFreeClassroomZone.FIRST_PUBLIC, "西区", "第一公共教学楼"))
+      }
+      if (completedZone != TiangongFreeClassroomZone.SECOND_PUBLIC) {
+        add(Triple(TiangongFreeClassroomZone.SECOND_PUBLIC, "东区", "第二公共教学楼"))
+      }
       if (completedZone != TiangongFreeClassroomZone.NORTH_CORE) {
-        add("北区" to "教学B")
-        add("北区" to "教学C")
+        add(Triple(TiangongFreeClassroomZone.NORTH_CORE, "北区", "教学B"))
+        add(Triple(TiangongFreeClassroomZone.NORTH_CORE, "北区", "教学C"))
       }
     }
     if (targets.isEmpty()) return
     prewarmCoreZonesJob?.cancel()
     prewarmCoreZonesJob = scope.launch {
-      for ((campus, bld) in targets) {
+      var northAnySucceeded = false
+      for ((zone, campus, bld) in targets) {
         delay(800L)
-        runSuspendCatching {
+        val res = runSuspendCatching {
           coord.queryFreeClassrooms(
             week = week,
             dayOfWeek = dayOfWeek,
@@ -312,7 +375,18 @@ internal class JwxsHubDelegate(
             buildingKeyword = bld,
             forceRefresh = false,
           )
+        }.getOrNull()
+        val fetched = res?.getOrNull()
+        if (fetched != null) {
+          if (zone == TiangongFreeClassroomZone.NORTH_CORE) {
+            northAnySucceeded = true
+          } else {
+            persistZoneCacheSnapshot(coord, zone, week, dayOfWeek, fetched)
+          }
         }
+      }
+      if (northAnySucceeded) {
+        persistZoneCacheSnapshot(coord, TiangongFreeClassroomZone.NORTH_CORE, week, dayOfWeek, emptyList())
       }
     }
   }
@@ -525,9 +599,14 @@ internal class JwxsHubDelegate(
               freeClassroomsQueryRevision = cur.freeClassroomsQueryRevision + 1,
               freeClassroomsLoading = false,
               freeClassroomsQueried = true,
+              freeClassroomsFromCache = false,
+              freeClassroomsCacheHint = null,
               freeClassroomsNotice = notice,
               freeClassroomsError = null,
             )
+          }
+          if (rooms.isNotEmpty()) {
+            persistZoneCacheSnapshot(coord, targetZone, week, dayOfWeek, rooms)
           }
           if (rooms.isNotEmpty() && targetZone != TiangongFreeClassroomZone.OTHER) {
             scheduleCoreZonesPrewarm(
@@ -542,15 +621,73 @@ internal class JwxsHubDelegate(
         },
         onFailure = { err ->
           val liveCatalog = coord.getCachedFreeClassroomCatalog()
-          val msg = if (err is JwxsSessionExpiredException) "教务会话已过期，请重新登录后查询空教室" else (err.message ?: "空教室查询失败")
-          academic.update { cur ->
-            cur.copy(
-              freeClassroomCatalog = liveCatalog.ifEmpty { cur.freeClassroomCatalog },
-              freeClassroomsQueryRevision = cur.freeClassroomsQueryRevision + 1,
-              freeClassroomsLoading = false,
-              freeClassroomsNotice = null,
-              freeClassroomsError = msg,
-            )
+          val isSessionExpired = err is JwxsSessionExpiredException
+          val todayIso = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString()
+          val cachedSnapshots = coord.readFreeClassroomCache()
+          val cacheHit = JwxsFreeClassroomCacheResolver.resolveForPeriod(
+            snapshots = cachedSnapshots,
+            zoneKey = targetZone.key,
+            todayIso = todayIso,
+            todayDayOfWeek = dayOfWeek,
+            startPeriod = startPeriod,
+            endPeriod = endPeriod,
+          )
+          if (cacheHit != null) {
+            val timeLabel = formatCacheTimestamp(cacheHit.snapshot.fetchedAtEpochMs, cacheHit.isSameDay)
+            val cacheHint = when {
+              cacheHit.isSameDay && isSessionExpired ->
+                "当前展示今日 $timeLabel 缓存数据（教务登录态已过期，无需重登亦可查楼层与节次）"
+              cacheHit.isSameDay ->
+                "当前展示今日 $timeLabel 缓存数据（实时拉取暂不可用）"
+              isSessionExpired ->
+                "当前展示 $timeLabel 同星期缓存参考数据（教务登录态已过期，实际以实时课表为准）"
+              else ->
+                "当前展示 $timeLabel 同星期缓存参考数据（实时拉取暂不可用，实际以实时课表为准）"
+            }
+            val emptyCacheNotice = if (cacheHit.filteredRooms.isEmpty()) {
+              val minAvail = cacheHit.availablePeriods.minOrNull()
+              if (minAvail != null && endPeriod < minAvail) {
+                "缓存快照仅包含第 ${minAvail}–10 节空教室数据，请切换后续节次或重新登录刷新。"
+              } else {
+                "缓存显示${targetZone.label}在所选时段暂无空闲教室，可切换其他区域或节次。"
+              }
+            } else {
+              null
+            }
+            academic.update { cur ->
+              cur.copy(
+                freeClassrooms = cacheHit.filteredRooms,
+                freeClassroomCatalog = liveCatalog.ifEmpty { cur.freeClassroomCatalog },
+                freeClassroomsLoadedZone = targetZone.key,
+                freeClassroomsLoadedCampus = primaryCampus,
+                freeClassroomsQueryRevision = cur.freeClassroomsQueryRevision + 1,
+                freeClassroomsLoading = false,
+                freeClassroomsQueried = true,
+                freeClassroomsFromCache = true,
+                freeClassroomsCacheHint = cacheHint,
+                freeClassroomsNotice = emptyCacheNotice,
+                freeClassroomsError = null,
+              )
+            }
+            if (forceRefresh) {
+              onShowBanner(
+                if (isSessionExpired) "教务登录态已过期，当前继续展示缓存数据，可点「重新登录刷新」更新"
+                else "实时刷新失败，当前继续展示本地缓存数据",
+              )
+            }
+          } else {
+            val msg = if (isSessionExpired) "教务会话已过期，请重新登录后查询空教室" else (err.message ?: "空教室查询失败")
+            academic.update { cur ->
+              cur.copy(
+                freeClassroomCatalog = liveCatalog.ifEmpty { cur.freeClassroomCatalog },
+                freeClassroomsQueryRevision = cur.freeClassroomsQueryRevision + 1,
+                freeClassroomsLoading = false,
+                freeClassroomsFromCache = false,
+                freeClassroomsCacheHint = null,
+                freeClassroomsNotice = null,
+                freeClassroomsError = msg,
+              )
+            }
           }
         },
       )

@@ -40,6 +40,7 @@ import com.togouni.core.model.ChaoxingTodoItem
 import com.togouni.core.model.ConnectorHealth
 import com.togouni.core.model.CourseSession
 import com.togouni.core.model.ElectricityDailySnapshot
+import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsCourseOverride
 import com.togouni.core.model.JwxsGradeItem
 import com.togouni.core.model.JwxsPlanModule
@@ -59,6 +60,7 @@ import com.togouni.core.model.UjingDryerScanInfo
 import com.togouni.core.model.UjingDryerSubDevice
 import com.togouni.core.model.UjingServiceCategory
 import com.togouni.core.model.UjingShowerStore
+import com.togouni.core.model.UjingStoreDeviceSlot
 import com.togouni.core.model.UjingStoreSummary
 import com.togouni.core.model.UjingWashMode
 import com.togouni.core.model.WalletSnapshot
@@ -396,6 +398,34 @@ class TguHubViewModel(
     val resolvedChaoxingLastSection = (nav.overrides.chaoxingLastSection ?: prefs.chaoxingLastSection).coerceIn(0, 3)
     val resolvedJwxsLastSection = (nav.overrides.jwxsLastSection ?: prefs.jwxsLastSection).coerceIn(0, 3)
     val resolvedJwxsDefaultFreeZone = com.togouni.core.model.TiangongFreeClassroomZone.fromKeyOrDefault(nav.overrides.jwxsDefaultFreeZone ?: prefs.jwxsDefaultFreeZone).key
+    val resolvedUjingStoreId = modals.ujing.selectedStoreId.ifBlank { prefs.ujingPreferredStoreId.orEmpty() }
+    val resolvedUjingStoreDevices = if (modals.ujing.storeDevices.isNotEmpty()) {
+      modals.ujing.storeDevices
+    } else if (resolvedUjingStoreId.isNotBlank()) {
+      val persistedSlots = prefs.ujingPreferredStoreDevices.takeIf {
+        it.isNotEmpty() && prefs.ujingPreferredStoreDevicesStoreId == resolvedUjingStoreId
+      }
+      persistedSlots ?: prefs.ujingCachedStores
+        .firstOrNull { it.storeId == resolvedUjingStoreId }
+        ?.deviceTags
+        ?.mapIndexed { idx, tag ->
+          UjingStoreDeviceSlot(
+            deviceId = "summary_${resolvedUjingStoreId}_${tag.deviceTypeId}_$idx",
+            deviceNo = "${tag.idleCount}/${tag.totalCount}",
+            deviceName = tag.deviceTypeName,
+            deviceTypeId = tag.deviceTypeId,
+            deviceTypeName = tag.deviceTypeName,
+            isIdle = tag.idleCount > 0,
+            isOnline = tag.totalCount > 0,
+            remainMinutes = tag.waitMinutes,
+            idleCount = tag.idleCount,
+            totalCount = tag.totalCount,
+          )
+        }
+        .orEmpty()
+    } else {
+      emptyList()
+    }
 
     TguHubUiState(
       selectedTab = nav.tab,
@@ -460,7 +490,7 @@ class TguHubViewModel(
       jwxsError = overlay.jwxs.error,
       jwxsSavedCookieHeader = overlay.jwxs.savedCookieHeader,
       jwxsAcademic = modals.jwxsAcademic.copy(
-        grades = v15Data.grades,
+        grades = JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(v15Data.grades),
         planModules = v15Data.planModules,
         courseOverrides = v15Data.courseOverrides,
       ),
@@ -489,8 +519,9 @@ class TguHubViewModel(
       ujingTrackedMachines = v15Data.trackedMachines,
       ujingBillHistory = v15Data.billHistory,
       ujingHub = modals.ujing.copy(
-        selectedStoreId = modals.ujing.selectedStoreId.ifBlank { prefs.ujingPreferredStoreId.orEmpty() },
+        selectedStoreId = resolvedUjingStoreId,
         selectedStoreName = modals.ujing.selectedStoreName.ifBlank { prefs.ujingPreferredStoreName.orEmpty() },
+        storeDevices = resolvedUjingStoreDevices,
       ),
       chaoxingCourses = v1Data.chaoxingCourses,
       chaoxingTodos = v1Data.chaoxingTodos,

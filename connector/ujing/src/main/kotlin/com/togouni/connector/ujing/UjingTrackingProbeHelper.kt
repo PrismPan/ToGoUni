@@ -104,13 +104,11 @@ internal object UjingTrackingProbeHelper {
     if (machine.qrCode.isNotBlank()) {
       return@runSuspendCatching when (machine.serviceCategory) {
         UjingServiceCategory.DRYER -> {
-          val info = client.scanDryer(machine.qrCode).getOrThrow()
-          val idle = info.createOrderEnabled || info.subDevices.any { it.isIdle }
           UjingMachineProbeResult(
             deviceId = machine.deviceId,
-            isIdleNow = idle,
+            isIdleNow = false,
             remainMinutes = 0,
-            statusText = if (idle) "吹风机已空闲" else info.reason.ifBlank { "使用中" },
+            statusText = "吹风机不支持状态识别，请现场确认",
           )
         }
         else -> {

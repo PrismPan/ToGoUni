@@ -56,6 +56,7 @@ import com.togouni.core.designsystem.components.TguBentoCard
 import com.togouni.core.designsystem.components.TguStatusPill
 import com.togouni.core.designsystem.motion.tguBounceClick
 import com.togouni.core.designsystem.theme.tguSemanticColors
+import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.ParcelPickupStatus
 import com.togouni.core.model.formatElectricityKwh
 import com.togouni.core.model.stripCampusName
@@ -521,8 +522,9 @@ internal fun GpaCreditBarWidget(
 ) {
   val summary = state.gpaSummary
   val modules = state.jwxsAcademic.planModules
-  val req = remember(modules) { modules.sumOf { it.requiredCredits } }
-  val earned = remember(modules) { modules.sumOf { it.earnedCredits } }
+  val planSummary = remember(modules) { JwxsAcademicAnalyzer.summarizePlanCredits(modules) }
+  val req = planSummary.totalRequiredCredits
+  val earned = planSummary.totalEarnedCredits
   val targetRatio = if (req > 0.0) (earned / req).toFloat().coerceIn(0f, 1f) else {
     if (summary != null && summary.totalCourses > 0) (summary.passedCourses.toFloat() / summary.totalCourses).coerceIn(0f, 1f) else 0f
   }

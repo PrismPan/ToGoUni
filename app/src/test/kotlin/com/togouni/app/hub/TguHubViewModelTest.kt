@@ -541,4 +541,69 @@ class TguHubViewModelTest {
 
     job.cancel()
   }
+
+  @Test
+  fun coldStartHydratesUjingPreferredStoreDevicesImmediatelyFromPersistedSlotsOrCachedStores() = runTest(dispatcher) {
+    val persistedSlot = com.togouni.core.model.UjingStoreDeviceSlot(
+      deviceId = "slot_1",
+      deviceNo = "0/1",
+      deviceName = "波轮机",
+      deviceTypeId = 1,
+      deviceTypeName = "波轮机",
+      isIdle = false,
+      idleCount = 0,
+      totalCount = 1,
+    )
+    val prefsFlow = MutableStateFlow(
+      TguAppPreferences(
+        ujingPreferredStoreId = "st_east_5",
+        ujingPreferredStoreName = "东苑5号楼2区-5楼",
+        ujingPreferredStoreDevicesStoreId = "st_east_5",
+        ujingPreferredStoreDevices = listOf(persistedSlot),
+      ),
+    )
+    val vm = TguHubViewModel(
+      coursesFlow = flowOf(emptyList()),
+      bellSlotsFlow = flowOf(TianGongDefaultBells.slots),
+      walletFlow = flowOf(null),
+      healthFlow = flowOf(CampusHubRepository.defaultConnectorHealth()),
+      preferencesFlow = prefsFlow,
+    )
+    val job = backgroundScope.launch { vm.uiState.collect {} }
+    advanceUntilIdle()
+
+    // Persisted preferred store slots appear immediately on frame 1 without waiting for network refresh
+    assertEquals("st_east_5", vm.uiState.value.ujingHub.selectedStoreId)
+    assertEquals(1, vm.uiState.value.ujingHub.storeDevices.size)
+    assertEquals("波轮机", vm.uiState.value.ujingHub.storeDevices[0].deviceName)
+
+    // When preferred store changes before persisted slots are saved, falls back cleanly to ujingCachedStores deviceTags
+    prefsFlow.value = TguAppPreferences(
+      ujingPreferredStoreId = "st_east_114",
+      ujingPreferredStoreName = "东苑1-1-4",
+      ujingPreferredStoreDevicesStoreId = "st_east_5",
+      ujingPreferredStoreDevices = listOf(persistedSlot),
+      ujingCachedStores = listOf(
+        com.togouni.core.model.UjingStoreSummary(
+          storeId = "st_east_114",
+          storeName = "东苑1-1-4",
+          subjectName = "工大-工大",
+          deviceTags = listOf(
+            com.togouni.core.model.UjingStoreDeviceTag(
+              deviceTypeId = 2,
+              deviceTypeName = "滚筒机",
+              idleCount = 2,
+              totalCount = 4,
+            ),
+          ),
+        ),
+      ),
+    )
+    advanceUntilIdle()
+    assertEquals(1, vm.uiState.value.ujingHub.storeDevices.size)
+    assertEquals("滚筒机", vm.uiState.value.ujingHub.storeDevices[0].deviceName)
+    assertEquals(2, vm.uiState.value.ujingHub.storeDevices[0].idleCount)
+
+    job.cancel()
+  }
 }

@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shower
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WaterDrop
@@ -713,21 +712,12 @@ internal fun UjingDryerPageContent(
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
             modifier = Modifier.weight(1f),
           )
-          if (dryer.qrCode.isNotBlank()) {
-            IconButton(
-              onClick = { onManualQrSubmit(dryer.qrCode) },
-              enabled = !uiState.loading,
-              modifier = Modifier.size(32.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = "刷新吹风机状态",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
         }
+        Text(
+          text = "请先在现场确认吹风机空闲后再选择档位付款。",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (dryer.subDevices.size > 1) {
           FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             dryer.subDevices.forEach { sub ->
@@ -735,13 +725,10 @@ internal fun UjingDryerPageContent(
               FilterChip(
                 selected = isSelected,
                 onClick = { if (!isSelected) onSelectDryerSubDevice(sub) },
-                label = { Text("${sub.displayName} · ${if (sub.isIdle) "空闲" else "使用中"}") },
+                label = { Text(sub.displayName) },
               )
             }
           }
-        }
-        if (!dryer.createOrderEnabled && dryer.reason.isNotBlank()) {
-          Text(dryer.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         dryer.models.forEach { model ->
           Surface(
@@ -772,13 +759,13 @@ internal fun UjingDryerPageContent(
                       "${dryer.deviceName} · ${model.name}（${model.displayPrice.formatYuan()}）\n确认后将直接从小票余额扣款。",
                     ) { onStartDryerPay(dryer, model, "ticketPay") }
                   },
-                  enabled = !uiState.loading && dryer.createOrderEnabled && !hasPendingDryerOrder,
+                  enabled = !uiState.loading && !hasPendingDryerOrder,
                 ) {
                   Text("小票", maxLines = 1, softWrap = false)
                 }
                 FilledTonalButton(
                   onClick = { onStartDryerPay(dryer, model, "alipay") },
-                  enabled = !uiState.loading && dryer.createOrderEnabled && !hasPendingDryerOrder,
+                  enabled = !uiState.loading && !hasPendingDryerOrder,
                 ) {
                   Text("支付宝", maxLines = 1, softWrap = false)
                 }

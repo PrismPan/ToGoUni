@@ -79,6 +79,7 @@ class JwxsSyncCoordinatorTest {
 
   private class FakePrefs : TguPreferencesGateway {
     var prefs = TguAppPreferences()
+    var freeClassroomCache: List<com.togouni.core.model.JwxsFreeClassroomCacheSnapshot> = emptyList()
     override suspend fun getCurrent(): TguAppPreferences = prefs
     override suspend fun saveTermMetadata(termCode: String, weekOneMondayIso: String?, totalWeeks: Int, studentId: String?, gpaSummary: GpaSummary?) {
       prefs = prefs.copy(
@@ -90,6 +91,10 @@ class JwxsSyncCoordinatorTest {
       )
     }
     override suspend fun saveJwxsExams(exams: List<JwxsExamItem>) { prefs = prefs.copy(savedJwxsExams = exams) }
+    override suspend fun readJwxsFreeClassroomCache() = freeClassroomCache
+    override suspend fun saveJwxsFreeClassroomCache(snapshots: List<com.togouni.core.model.JwxsFreeClassroomCacheSnapshot>) {
+      freeClassroomCache = snapshots
+    }
     override suspend fun setWxyktAccountId(accountId: String?) = Unit
     override suspend fun saveMonthlyStats(stats: TurnoverStats?) = Unit
     override suspend fun saveElectricityState(state: SavedElectricityState?) = Unit
@@ -948,6 +953,107 @@ class JwxsSyncCoordinatorTest {
       assertEquals(1, rooms.size)
       assertEquals("305B", rooms[0].classroomName)
       assertEquals(55, rooms[0].seatCount)
+
+      // Full-day rooms snapshot can be read from coordinator and persisted into preferences gateway
+      val fullDayRooms = coordinator.getLatestTodayFreeClassroomRooms("北区", "教学B")
+      assertEquals(1, fullDayRooms.size)
+      assertEquals("305B", fullDayRooms[0].classroomName)
+      coordinator.upsertFreeClassroomCache(
+        com.togouni.core.model.JwxsFreeClassroomCacheSnapshot(
+          zoneKey = com.togouni.core.model.TiangongFreeClassroomZone.NORTH_CORE.key,
+          dateIso = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString(),
+          dayOfWeek = 4,
+          week = 16,
+          fetchedAtEpochMs = 123_456L,
+          rooms = fullDayRooms,
+        ),
+      )
+      val persisted = coordinator.readFreeClassroomCache()
+      assertEquals(1, persisted.size)
+      assertEquals("305B", persisted[0].rooms[0].classroomName)
+    } finally {
+      server.shutdown()
+    }
+  }
+
+  @Test
+  fun academicExpansion_deduplicatesPassingAndThisTermGrades_andPreservesExactPlanHierarchyCredits() = runTest {
+    val server = MockWebServer()
+    server.dispatcher = object : Dispatcher() {
+      override fun dispatch(request: RecordedRequest): MockResponse {
+        val path = request.path.orEmpty()
+        return when {
+          path == "/index" -> MockResponse().setBody(
+            """
+            <a href="/student/integratedQuery/scoreQuery/thisTermScores/index">本学期成绩</a>
+            <a href="/student/integratedQuery/scoreQuery/allPassingScores/index">全部及格成绩</a>
+            <a href="/student/integratedQuery/planCompletion/index">方案完成情况</a>
+            """.trimIndent(),
+          )
+          path == "/student/integratedQuery/scoreQuery/thisTermScores/index" ->
+            MockResponse().setBody("""<script>var url = "/student/integratedQuery/scoreQuery/tokT1/thisTermScores/data";</script>""")
+          path == "/student/integratedQuery/scoreQuery/allPassingScores/index" ->
+            MockResponse().setBody("""<script>var url = "/student/integratedQuery/scoreQuery/tokP1/allPassingScores/callback";</script>""")
+          path == "/student/integratedQuery/scoreQuery/tokT1/thisTermScores/data" ->
+            MockResponse().setBody(
+              """
+              [{"state":"1","list":[
+                {"id":{"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"10810001","examtime":"20270110"},"courseName":"高等数学示例","coursePropertyName":"必修","courseScore":"","credit":6.0,"gradePoint":0.0,"inputStatusCode":"01","inputStatusExplain":"尚未录入","termCode":"2026-2027","termName":"秋"},
+                {"id":{"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"12200001S02","examtime":"20270110"},"courseName":"体育示例（一）","coursePropertyName":"任选","courseScore":"79","credit":1.0,"gradePoint":3.25,"inputStatusCode":"05","inputStatusExplain":"确定","termCode":"2026-2027","termName":"秋"},
+                {"id":{"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"14500001","examtime":"20270110"},"courseName":"理论示例","coursePropertyName":"必修","courseScore":"90","credit":2.0,"gradePoint":3.85,"examTypeName":"考试","inputStatusCode":"05","inputStatusExplain":"确定","termCode":"2026-2027","termName":"秋"}
+              ]}]
+              """.trimIndent(),
+            )
+          path == "/student/integratedQuery/scoreQuery/tokP1/allPassingScores/callback" ->
+            MockResponse().setBody(
+              """
+              {"lnList":[{"zxjxjhh":"2026-2027-1-1","cjlx":"2026-2027学年秋(两学期)","cjList":[
+                {"id":{"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"14500001","kch_zj":"14500001"},"courseName":"理论示例","courseAttributeName":"必修","credit":"2","courseScore":90.0,"cj":"90.0","gradePointScore":3.85,"examTime":"20270110","academicYearCode":"2026-2027","termCode":"1","termName":"秋"},
+                {"id":{"executiveEducationPlanNumber":"2026-2027-1-1","courseNumber":"12200001","kch_zj":"12200001S02"},"courseName":"体育示例（一）","courseAttributeName":"任选","credit":"1","courseScore":79.0,"cj":"79.0","gradePointScore":3.25,"examTime":"20270110","academicYearCode":"2026-2027","termCode":"1","termName":"秋"}
+              ]}],"state":"0"}
+              """.trimIndent(),
+            )
+          path == "/student/integratedQuery/planCompletion/index" ->
+            MockResponse().setBody(
+              """
+              <script>
+                var zNodes = [
+                  {"flagType":"001","id":"0","pId":"-1","yxxf":"0.0","zsxf":"69.5","name":"通识必修课(最低修读学分:69.5,通过学分:3.0,已修课程门数:2,已及格课程门数:2,未及格课程门数:0)"},
+                  {"flagType":"002","id":"1","pId":"0","yxxf":"0.0","zsxf":"19","name":"思想政治理论课(最低修读学分:19,通过学分:0.0,已修课程门数:0,已及格课程门数:0,未及格课程门数:0)"},
+                  {"flagType":"002","id":"2","pId":"0","yxxf":"0.0","zsxf":"50.5","name":"公共必修课(最低修读学分:50.5,通过学分:3.0,已修课程门数:2,已及格课程门数:2,未及格课程门数:0)"},
+                  {"flagType":"kch","id":"53","pId":"2","yxxf":"","zsxf":"","name":"[14500001]理论示例[2学分,2026-2027学年秋](必修,90.0(20270110))"},
+                  {"flagType":"002","id":"3","pId":"-1","yxxf":"0.0","zsxf":"14.5","name":"学科基础课(最低修读学分:14.5,通过学分:0.0,已修课程门数:0,已及格课程门数:0,未及格课程门数:0)"}
+                ];
+              </script>
+              """.trimIndent(),
+            )
+          else -> MockResponse().setResponseCode(404)
+        }
+      }
+    }
+    server.start()
+    try {
+      val vault = FakeVault()
+      val cookies = PersistentCookieStore()
+      cookies.importRawCookieHeader(server.hostName, "JSESSIONID=sid_dedup_test", secure = false)
+      val store = FakeStore()
+      val prefs = FakePrefs()
+      val client = JwxsClient(OkHttpClient.Builder().cookieJar(cookies).build(), cookies, vault, server.url("/").toString())
+      val coordinator = JwxsSyncCoordinator(client, store, prefs)
+
+      val bundle = coordinator.syncAcademicExpansion().getOrThrow()
+      assertEquals(3, bundle.grades.size)
+      assertEquals(3, store.savedGrades.size)
+      assertEquals(1, store.savedGrades.map { it.termCode }.distinct().size)
+      assertEquals("2026-2027-1-1", store.savedGrades.first().termCode)
+      assertEquals(2, store.savedGrades.count { it.hasPublishedScore })
+      assertEquals(1, store.savedGrades.count { !it.hasPublishedScore && it.gpa == null })
+
+      val planSummary = com.togouni.core.model.JwxsAcademicAnalyzer.summarizePlanCredits(store.savedPlans)
+      assertEquals(4, store.savedPlans.size)
+      assertEquals(2, planSummary.rootModules.size)
+      assertEquals(84.0, planSummary.totalRequiredCredits, 0.001)
+      assertEquals(3.0, planSummary.totalEarnedCredits, 0.001)
     } finally {
       server.shutdown()
     }

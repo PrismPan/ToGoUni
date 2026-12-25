@@ -71,7 +71,9 @@ internal class UjingStoreRadarClient(
         val subjectName = obj["serviceSubjectName"].asStringOrNull()
           ?: obj["subjectName"].asStringOrNull()
           ?: subjectObj?.get("name").asStringOrNull()
+          ?: subjectObj?.get("subjectName").asStringOrNull()
           ?: obj["collegeName"].asStringOrNull()
+          ?: obj["schoolName"].asStringOrNull()
           ?: ""
         val counts = UjingJsonParser.parseStoreDeviceCounts(obj)
         UjingStoreSummary(
@@ -135,10 +137,11 @@ internal class UjingStoreRadarClient(
     coroutineScope {
       data class RadarSweep(val sweepLat: Double, val sweepLont: Double, val keyword: String, val maxPages: Int, val scope: String)
       val sweeps = listOf(
-        RadarSweep(lat, lont, "", maxPages = 2, scope = "5000"),
-        RadarSweep(UjingClient.EAST_CAMPUS_LAT, UjingClient.EAST_CAMPUS_LONT, "东苑", maxPages = 1, scope = "20000"),
-        RadarSweep(lat, lont, "天津工业大学", maxPages = 1, scope = "20000"),
-        RadarSweep(lat, lont, "工大", maxPages = 1, scope = "20000"),
+        RadarSweep(lat, lont, "", maxPages = 3, scope = "5000"),
+        RadarSweep(UjingClient.EAST_CAMPUS_LAT, UjingClient.EAST_CAMPUS_LONT, "", maxPages = 4, scope = "5000"),
+        RadarSweep(UjingClient.EAST_CAMPUS_LAT, UjingClient.EAST_CAMPUS_LONT, "东苑", maxPages = 3, scope = "20000"),
+        RadarSweep(lat, lont, "天津工业大学", maxPages = 2, scope = "20000"),
+        RadarSweep(UjingClient.EAST_CAMPUS_LAT, UjingClient.EAST_CAMPUS_LONT, "工大", maxPages = 3, scope = "20000"),
       )
       val concurrencyGuard = Semaphore(permits = 2)
       val results = sweeps.map { sweep ->
@@ -177,6 +180,101 @@ internal class UjingStoreRadarClient(
         ),
       )
     }
+  }
+
+  /**
+   * Dual-anchor (West/Center + East Dorms) campus store search.
+   * Covers stores under `工大-工大` (such as `东苑1-1-4`) that lie outside a ~1 km radius from West
+   * campus, and broadens fine-grained hyphen/digit queries (e.g. `东苑1-1` → `东苑`) when Ujing's
+   * server-side search tokenizer returns zero hits.
+   */
+  suspend fun searchCampusStores(
+    keyword: String,
+    lat: Double = UjingClient.DEFAULT_LAT,
+    lont: Double = UjingClient.DEFAULT_LONT,
+    maxPages: Int = 3,
+    pageSize: Int = 50,
+  ): Result<List<UjingStoreSummary>> = withContext(Dispatchers.IO) {
+    val trimmed = keyword.trim()
+    if (trimmed.isBlank()) return@withContext fetchCampusRadarStores(lat, lont)
+    coroutineScope {
+      suspend fun sweepBothAnchors(query: String): List<Result<List<UjingStoreSummary>>> {
+        val anchors = buildList {
+          add(lat to lont)
+          if (kotlin.math.abs(lat - UjingClient.EAST_CAMPUS_LAT) > 0.0005 ||
+            kotlin.math.abs(lont - UjingClient.EAST_CAMPUS_LONT) > 0.0005
+          ) {
+            add(UjingClient.EAST_CAMPUS_LAT to UjingClient.EAST_CAMPUS_LONT)
+          }
+        }
+        val guard = Semaphore(permits = 2)
+        return anchors.map { (aLat, aLont) ->
+          async {
+            guard.withPermit {
+              fetchNearStoresAllPages(
+                lat = aLat,
+                lont = aLont,
+                keyword = query,
+                maxPages = maxPages,
+                pageSize = pageSize,
+                scopeOverride = "20000",
+              )
+            }
+          }
+        }.awaitAll()
+      }
+
+      val primaryResults = sweepBothAnchors(trimmed)
+      val sessionErr = primaryResults.firstNotNullOfOrNull { it.exceptionOrNull() as? UjingSessionExpiredException }
+      if (sessionErr != null) return@coroutineScope Result.failure(sessionErr)
+      if (primaryResults.none { it.isSuccess }) {
+        return@coroutineScope Result.failure(
+          primaryResults.firstNotNullOfOrNull { it.exceptionOrNull() } ?: UjingApiException(-1, "搜索洗衣房失败"),
+        )
+      }
+
+      val merged = LinkedHashMap<String, UjingStoreSummary>()
+      fun absorb(list: List<Result<List<UjingStoreSummary>>>) {
+        list.forEachIndexed { idx, res ->
+          if (res.isSuccess) {
+            val isPrimaryAnchor = idx == 0
+            res.getOrDefault(emptyList()).forEach { candidate ->
+              val existing = merged[candidate.storeId]
+              merged[candidate.storeId] = if (existing == null) candidate
+              else mergeStoreSummary(existing, candidate, preferExistingDistance = !isPrimaryAnchor)
+            }
+          }
+        }
+      }
+      absorb(primaryResults)
+
+      if (merged.isEmpty()) {
+        val broaderPrefix = extractBroaderSearchPrefix(trimmed)
+        if (broaderPrefix.isNotBlank() && !broaderPrefix.equals(trimmed, ignoreCase = true)) {
+          val fallbackResults = sweepBothAnchors(broaderPrefix)
+          val fbSessionErr = fallbackResults.firstNotNullOfOrNull { it.exceptionOrNull() as? UjingSessionExpiredException }
+          if (fbSessionErr != null) return@coroutineScope Result.failure(fbSessionErr)
+          absorb(fallbackResults)
+        }
+      }
+
+      val allValues = merged.values.toList()
+      val tguFiltered = allValues.filter { UjingJsonParser.isTiangongCampusStore(it) }
+      val effectiveList = if (tguFiltered.isNotEmpty()) tguFiltered else allValues
+      Result.success(
+        effectiveList.sortedWith(
+          compareBy<UjingStoreSummary>({ if (it.distanceMeters > 0) it.distanceMeters else Int.MAX_VALUE }, { it.storeName }),
+        ),
+      )
+    }
+  }
+
+  private fun extractBroaderSearchPrefix(query: String): String {
+    val normalized = query.trim().replace('－', '-').replace('—', '-').replace('–', '-')
+    val leading = normalized.takeWhile { ch ->
+      !ch.isDigit() && ch != '-' && !ch.isWhitespace()
+    }.trim()
+    return if (leading.length >= 2) leading else ""
   }
 
   private fun mergeStoreSummary(

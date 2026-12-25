@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -392,9 +393,17 @@ fun JwxsFreeClassroomSection(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               Text(
-                text = academic.freeClassroomsSlotLabel.ifBlank { "天工大自习空间 · URP 实时" },
+                text = if (academic.freeClassroomsFromCache) {
+                  "${academic.freeClassroomsSlotLabel.ifBlank { "天工大自习空间" }} · 离线缓存"
+                } else {
+                  academic.freeClassroomsSlotLabel.ifBlank { "天工大自习空间 · URP 实时" }
+                },
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (academic.freeClassroomsFromCache) {
+                  MaterialTheme.tguSemanticColors.warning
+                } else {
+                  MaterialTheme.colorScheme.primary
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -612,6 +621,66 @@ fun JwxsFreeClassroomSection(
                   "",
                 )
               },
+            )
+          }
+        }
+      }
+    }
+
+    // 1b. Persistent Cache Indicator Banner (shown clearly whenever serving cached classrooms)
+    val cacheHint = academic.freeClassroomsCacheHint?.takeIf { academic.freeClassroomsFromCache && it.isNotBlank() }
+    if (cacheHint != null) {
+      item(key = "cache_notice_card") {
+        val semantic = MaterialTheme.tguSemanticColors
+        val needsRelogin = cacheHint.contains("过期") || cacheHint.contains("重登")
+        TguBentoCard(
+          containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f),
+          contentPadding = 12.dp,
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Schedule,
+                  contentDescription = null,
+                  tint = semantic.warning,
+                  modifier = Modifier.size(16.dp),
+                )
+                TguStatusPill(
+                  label = "缓存数据",
+                  dotColor = semantic.warning,
+                )
+              }
+              if (needsRelogin) {
+                FilledTonalButton(
+                  onClick = onTriggerSync,
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                  Text("重新登录刷新", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                }
+              } else {
+                OutlinedButton(
+                  onClick = { requeryCurrentMode(selectedZone, "", forceRefresh = true) },
+                  enabled = !academic.freeClassroomsLoading,
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                  Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("重试实时", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                }
+              }
+            }
+            Text(
+              text = cacheHint,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurface,
             )
           }
         }

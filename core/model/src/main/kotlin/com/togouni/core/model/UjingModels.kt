@@ -216,11 +216,7 @@ data class UjingDryerSubDevice(
   val subDeviceId: String,
   val index: Int = 1,
   val name: String = "",
-  val status: Int = 1,
-  val orderId: String = "",
-  val reason: String = "",
 ) {
-  val isIdle: Boolean get() = status == 1
   val displayName: String
     get() = name.ifBlank { if (index == 1) "左机" else if (index == 2) "右机" else "${index}号吹风机" }
 }
@@ -232,8 +228,6 @@ data class UjingDryerScanInfo(
   val deviceName: String,
   val macAddress: String,
   val deviceIndex: Int = 1,
-  val createOrderEnabled: Boolean,
-  val reason: String = "",
   val models: List<UjingDryerModel> = emptyList(),
   val subDevices: List<UjingDryerSubDevice> = emptyList(),
   val qrCode: String = "",

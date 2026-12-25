@@ -92,7 +92,9 @@ fun JwxsGradesSection(
 ) {
   val semantic = MaterialTheme.tguSemanticColors
   val view = LocalView.current
-  val grades = state.jwxsAcademic.grades
+  val grades = remember(state.jwxsAcademic.grades) {
+    JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(state.jwxsAcademic.grades)
+  }
   val isLoading = state.jwxsAcademic.expansionLoading || state.jwxsLoading
 
   var trendMode by remember { mutableIntStateOf(0) } // 0 = GPA, 1 = 加权均分
@@ -106,7 +108,7 @@ fun JwxsGradesSection(
 
   val termOptions = remember(grades) {
     grades
-      .map { it.termCode to it.displayTermLabel }
+      .map { it.termCode.ifBlank { it.displayTermLabel } to it.displayTermLabel }
       .filter { it.first.isNotBlank() || it.second.isNotBlank() }
       .distinctBy { it.first }
       .sortedByDescending { it.first }
@@ -114,7 +116,8 @@ fun JwxsGradesSection(
 
   val filteredGrades = remember(grades, selectedTerm, propertyFilter) {
     grades.filter { g ->
-      val matchTerm = selectedTerm.isBlank() || g.termCode == selectedTerm
+      val key = g.termCode.ifBlank { g.displayTermLabel }
+      val matchTerm = selectedTerm.isBlank() || key == selectedTerm
       val matchProp = when (propertyFilter) {
         1 -> g.courseProperty.contains("必修")
         2 -> g.courseProperty.contains("选修") || g.courseProperty.contains("任选")
@@ -123,6 +126,8 @@ fun JwxsGradesSection(
       matchTerm && matchProp
     }
   }
+  val unpublishedCount = remember(grades) { grades.count { !it.hasPublishedScore } }
+  val publishedFilteredCount = remember(filteredGrades) { filteredGrades.count { it.hasPublishedScore } }
 
   val termTrends = remember(grades) { JwxsAcademicAnalyzer.computeTermGpaTrends(grades) }
   val scoreBuckets = remember(filteredGrades) { JwxsAcademicAnalyzer.computeScoreDistribution(filteredGrades) }
@@ -251,8 +256,9 @@ fun JwxsGradesSection(
                 )
               }
             }
+            val pendingSuffix = if (unpublishedCount > 0) " · $unpublishedCount 门待出分" else ""
             Text(
-              text = "加权均分 ${"%.1f".format(displayAvg)} · 统计 ${simResult.includedCourses} 门 · ${"%.1f".format(simResult.totalCredits)} 学分",
+              text = "加权均分 ${"%.1f".format(displayAvg)} · 统计 ${simResult.includedCourses} 门 · ${"%.1f".format(simResult.totalCredits)} 学分$pendingSuffix",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -446,7 +452,7 @@ fun JwxsGradesSection(
         }
         TguBentoCard {
           Text(
-            text = "成绩分段分布（${filteredGrades.size} 门）",
+            text = "成绩分段分布（${publishedFilteredCount} 门已出分）",
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
           )
           Spacer(modifier = Modifier.height(8.dp))
@@ -567,11 +573,12 @@ private fun GradeDetailCard(
   onOverrideScore: (Double?) -> Unit,
 ) {
   val semantic = MaterialTheme.tguSemanticColors
+  val isUnpublished = !grade.hasPublishedScore && overrideScore == null
   val effectiveScore = overrideScore ?: JwxsAcademicAnalyzer.effectiveScore(grade)
   val effectiveGpa = overrideScore?.let { JwxsAcademicAnalyzer.scoreToStandardGpa(it) }
     ?: JwxsAcademicAnalyzer.effectiveGpa(grade)
   val scoreColor = when {
-    isExcluded -> MaterialTheme.colorScheme.outline
+    isExcluded || isUnpublished -> MaterialTheme.colorScheme.outline
     !grade.isPassed && overrideScore == null -> MaterialTheme.colorScheme.error
     (effectiveScore ?: 0.0) >= 90.0 -> semantic.success
     (effectiveScore ?: 0.0) >= 80.0 -> MaterialTheme.colorScheme.primary
@@ -632,16 +639,24 @@ private fun GradeDetailCard(
       Column(horizontalAlignment = Alignment.End) {
         Text(
           text = overrideScore?.let { "${"%.0f".format(it)}*" }
-            ?: grade.scoreText.ifBlank { effectiveScore?.let { "%.1f".format(it) } ?: "--" },
+            ?: if (isUnpublished) "待出分" else grade.scoreText.ifBlank { effectiveScore?.let { "%.1f".format(it) } ?: "--" },
           style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
           color = scoreColor,
         )
-        effectiveGpa?.let { gpa ->
+        if (isUnpublished) {
           Text(
-            text = "绩点 ${"%.2f".format(gpa)}",
+            text = "尚未录入",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+        } else {
+          effectiveGpa?.let { gpa ->
+            Text(
+              text = "绩点 ${"%.2f".format(gpa)}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
       Spacer(modifier = Modifier.width(4.dp))

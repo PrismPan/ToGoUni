@@ -20,16 +20,40 @@ data class JwxsGradeItem(
   val finalScoreText: String = "",
   val examTime: String = "",
 ) {
+  val hasPublishedScore: Boolean
+    get() {
+      if (scoreNumeric != null && scoreNumeric.isFinite()) return true
+      val clean = scoreText.trim()
+      if (clean.isBlank() || clean == "--" || clean == "-" || clean.equals("null", ignoreCase = true)) {
+        return false
+      }
+      if (clean.contains("未录入") || clean.contains("尚未") || clean.contains("待出分") || clean.contains("暂无")) {
+        return false
+      }
+      return true
+    }
+
   val isPassed: Boolean
     get() = when {
+      !hasPublishedScore -> false
       scoreNumeric != null -> scoreNumeric >= 60.0
       scoreText.contains("不及格") || scoreText.contains("未通过") || scoreText.equals("F", ignoreCase = true) -> false
-      scoreText.isNotBlank() -> true
-      else -> (gpa ?: 0.0) > 0.0
+      else -> true
     }
 
   val displayTermLabel: String
-    get() = termName.ifBlank { termCode.ifBlank { "未知学期" } }
+    get() = JwxsAcademicAnalyzer.formatDisplayTermLabel(termCode, termName)
+}
+
+@Serializable
+data class JwxsPlanCreditSummary(
+  val rootModules: List<JwxsPlanModule> = emptyList(),
+  val totalRequiredCredits: Double = 0.0,
+  val totalEarnedCredits: Double = 0.0,
+  val totalInProgressCredits: Double = 0.0,
+) {
+  val totalDeficitCredits: Double
+    get() = (totalRequiredCredits - totalEarnedCredits).coerceAtLeast(0.0)
 }
 
 @Serializable
@@ -70,6 +94,133 @@ data class JwxsFreeClassroom(
       .filter { it.isNotBlank() }
       .joinToString(" ")
       .ifBlank { classroomName }
+}
+
+/**
+ * Persistent full-day free-classroom snapshot for a single student-facing zone
+ * (`FIRST_PUBLIC` / `SECOND_PUBLIC` / `NORTH_CORE` / `OTHER`), used as an automatic fallback
+ * when the URP session expires or live query is temporarily unavailable.
+ */
+@Serializable
+data class JwxsFreeClassroomCacheSnapshot(
+  val zoneKey: String,
+  val dateIso: String,
+  val dayOfWeek: Int,
+  val week: Int = 0,
+  val fetchedAtEpochMs: Long,
+  val rooms: List<JwxsFreeClassroom> = emptyList(),
+)
+
+/**
+ * Pure cache lookup, period filtering, and bounded upsert logic for [JwxsFreeClassroomCacheSnapshot].
+ * Prefers same-day snapshots and only falls back to same day-of-week snapshots within 14 days so
+ * classrooms from a different weekday are never shown misleadingly.
+ */
+object JwxsFreeClassroomCacheResolver {
+  const val DEFAULT_MAX_ENTRIES = 12
+  const val DEFAULT_MAX_WEEKDAY_AGE_DAYS = 14L
+
+  data class CacheHit(
+    val snapshot: JwxsFreeClassroomCacheSnapshot,
+    val isSameDay: Boolean,
+    val filteredRooms: List<JwxsFreeClassroom>,
+    val availablePeriods: Set<Int>,
+  )
+
+  fun extractPeriodsFromMask(mask: String): Set<Int> = buildSet {
+    mask.forEachIndexed { idx, ch -> if (ch == '1' && idx < 10) add(idx + 1) }
+  }
+
+  fun filterRoomsByPeriodRange(
+    rooms: List<JwxsFreeClassroom>,
+    startPeriod: Int,
+    endPeriod: Int,
+  ): List<JwxsFreeClassroom> {
+    if (rooms.isEmpty() || startPeriod !in 1..10 || endPeriod !in startPeriod..10) return rooms
+    val allDetected = rooms.flatMapTo(HashSet()) { extractPeriodsFromMask(it.freePeriodsMask) }
+    if (allDetected.size < 2) return rooms
+    val requested = (startPeriod..endPeriod).toSet()
+    val overlapping = requested.intersect(allDetected)
+    if (overlapping.isEmpty()) return emptyList()
+    return rooms.filter { room ->
+      val pSet = extractPeriodsFromMask(room.freePeriodsMask)
+      overlapping.all { it in pSet }
+    }
+  }
+
+  fun selectBestSnapshot(
+    snapshots: List<JwxsFreeClassroomCacheSnapshot>,
+    zoneKey: String,
+    todayIso: String,
+    todayDayOfWeek: Int,
+    maxWeekdayAgeDays: Long = DEFAULT_MAX_WEEKDAY_AGE_DAYS,
+  ): Pair<JwxsFreeClassroomCacheSnapshot, Boolean>? {
+    val cleanZone = zoneKey.trim()
+    if (cleanZone.isBlank() || snapshots.isEmpty()) return null
+    val zoneEntries = snapshots.filter {
+      it.zoneKey.equals(cleanZone, ignoreCase = true) && it.rooms.isNotEmpty()
+    }
+    if (zoneEntries.isEmpty()) return null
+
+    val sameDay = zoneEntries
+      .filter { it.dateIso == todayIso }
+      .maxByOrNull { it.fetchedAtEpochMs }
+    if (sameDay != null) return sameDay to true
+
+    val todayDate = runCatching { java.time.LocalDate.parse(todayIso) }.getOrNull()
+    val sameWeekday = zoneEntries
+      .filter { entry ->
+        if (entry.dayOfWeek != todayDayOfWeek) return@filter false
+        if (todayDate == null) return@filter true
+        val entryDate = runCatching { java.time.LocalDate.parse(entry.dateIso) }.getOrNull()
+          ?: return@filter false
+        val ageDays = java.time.temporal.ChronoUnit.DAYS.between(entryDate, todayDate)
+        ageDays in 0L..maxWeekdayAgeDays
+      }
+      .maxByOrNull { it.fetchedAtEpochMs }
+    return sameWeekday?.let { it to false }
+  }
+
+  fun resolveForPeriod(
+    snapshots: List<JwxsFreeClassroomCacheSnapshot>,
+    zoneKey: String,
+    todayIso: String,
+    todayDayOfWeek: Int,
+    startPeriod: Int,
+    endPeriod: Int,
+    maxWeekdayAgeDays: Long = DEFAULT_MAX_WEEKDAY_AGE_DAYS,
+  ): CacheHit? {
+    val (snapshot, isSameDay) = selectBestSnapshot(
+      snapshots = snapshots,
+      zoneKey = zoneKey,
+      todayIso = todayIso,
+      todayDayOfWeek = todayDayOfWeek,
+      maxWeekdayAgeDays = maxWeekdayAgeDays,
+    ) ?: return null
+    val availablePeriods = snapshot.rooms.flatMapTo(HashSet()) { extractPeriodsFromMask(it.freePeriodsMask) }
+    val filtered = filterRoomsByPeriodRange(snapshot.rooms, startPeriod, endPeriod)
+    return CacheHit(
+      snapshot = snapshot,
+      isSameDay = isSameDay,
+      filteredRooms = filtered,
+      availablePeriods = availablePeriods,
+    )
+  }
+
+  fun upsertBounded(
+    existing: List<JwxsFreeClassroomCacheSnapshot>,
+    incoming: JwxsFreeClassroomCacheSnapshot,
+    maxEntries: Int = DEFAULT_MAX_ENTRIES,
+  ): List<JwxsFreeClassroomCacheSnapshot> {
+    if (incoming.zoneKey.isBlank() || incoming.rooms.isEmpty()) return existing
+    val normalizedZone = incoming.zoneKey.trim().uppercase()
+    val cleaned = existing.filterNot {
+      it.zoneKey.trim().equals(normalizedZone, ignoreCase = true) && it.dayOfWeek == incoming.dayOfWeek
+    }
+    return (cleaned + incoming.copy(zoneKey = normalizedZone))
+      .sortedByDescending { it.fetchedAtEpochMs }
+      .take(maxEntries.coerceAtLeast(1))
+  }
 }
 
 @Serializable

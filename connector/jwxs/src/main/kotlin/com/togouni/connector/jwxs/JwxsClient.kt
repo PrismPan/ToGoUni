@@ -88,6 +88,11 @@ class JwxsClient(
 
   fun getLastFreeClassroomNotice() = academicClient.getLastFreeClassroomNotice()
 
+  fun getLatestTodayFreeClassroomRooms(
+    campusKeyword: String,
+    buildingKeyword: String,
+  ) = academicClient.getLatestTodayFreeClassroomRooms(campusKeyword, buildingKeyword)
+
   suspend fun fetchSelectionAndEvaluationReadOnly() = academicClient.fetchSelectionAndEvaluationReadOnly()
 
   suspend fun diagnoseAcademicEndpoints(): Result<String> = academicClient.diagnoseAcademicEndpoints()

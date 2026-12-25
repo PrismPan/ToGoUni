@@ -4,6 +4,7 @@ import com.togouni.core.data.network.awaitResponse
 import com.togouni.core.data.network.runSuspendCatching
 import com.togouni.core.data.security.SecureVault
 import com.togouni.core.data.security.VaultKeys
+import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsCampusOption
 import com.togouni.core.model.JwxsCourseSelectionItem
 import com.togouni.core.model.JwxsEvaluationStatus
@@ -107,6 +108,11 @@ internal class JwxsAcademicClient(
 
   fun getLastFreeClassroomNotice(): String = freeClassroomClient.getLastNotice()
 
+  fun getLatestTodayFreeClassroomRooms(
+    campusKeyword: String,
+    buildingKeyword: String,
+  ): List<JwxsFreeClassroom> = freeClassroomClient.getLatestTodaySnapshotRooms(campusKeyword, buildingKeyword)
+
   /** Silently prewarms `/freeClassroom/index` routes and official campus/building catalog. */
   suspend fun prewarmFreeClassroomCatalog(): Result<List<JwxsCampusOption>> =
     freeClassroomClient.prewarmCatalog()
@@ -134,7 +140,7 @@ internal class JwxsAcademicClient(
   suspend fun fetchAllGrades(): Result<List<JwxsGradeItem>> = withContext(Dispatchers.IO) {
     runSuspendCatching {
       ensureSessionLoaded()
-      val merged = LinkedHashMap<String, JwxsGradeItem>()
+      val collected = mutableListOf<JwxsGradeItem>()
       var anyEndpointSucceeded = false
       var sawSessionExpired = false
       var lastErr: Throwable? = null
@@ -176,7 +182,7 @@ internal class JwxsAcademicClient(
         val directParsed = JwxsAcademicParser.parseGradesPayload(html)
         if (directParsed.isNotEmpty()) {
           anyEndpointSucceeded = true
-          directParsed.forEach { g -> putMergedGrade(merged, g) }
+          collected += directParsed
         }
 
         val indexHiddenParams = JwxsAcademicParser.extractHiddenInputValues(html)
@@ -198,9 +204,7 @@ internal class JwxsAcademicClient(
           val cbBody = cbRes.getOrNull()
           if (cbBody != null) {
             anyEndpointSucceeded = true
-            JwxsAcademicParser.parseGradesPayload(cbBody).forEach { g ->
-              putMergedGrade(merged, g)
-            }
+            collected += JwxsAcademicParser.parseGradesPayload(cbBody)
           } else {
             lastErr = cbErr
           }
@@ -212,14 +216,14 @@ internal class JwxsAcademicClient(
       }
 
       // Only fall back to schemeScores if primary passing/this-term sources yielded no grades
-      if (merged.isEmpty()) {
+      if (collected.isEmpty()) {
         val schemePath = menuRoutes.firstOrNull { it.path.contains("schemeScores", ignoreCase = true) }?.path
           ?: "/student/integratedQuery/scoreQuery/schemeScores/index"
         fetchFromIndexPage(schemePath)
       }
 
       // Lowest-priority fallback for non-tokenized URP deployments & legacy mock tests
-      if (merged.isEmpty()) {
+      if (collected.isEmpty()) {
         val legacyEndpoints = listOf(
           "/student/integratedQuery/scoreQuery/allPassingScores/callback" to "/student/integratedQuery/scoreQuery/allPassingScores/index",
           "/student/integratedQuery/scoreQuery/thisTermScores/data" to "/student/integratedQuery/scoreQuery/thisTermScores/index",
@@ -236,9 +240,7 @@ internal class JwxsAcademicClient(
           val body = res.getOrNull()
           if (body != null) {
             anyEndpointSucceeded = true
-            JwxsAcademicParser.parseGradesPayload(body).forEach { g ->
-              putMergedGrade(merged, g)
-            }
+            collected += JwxsAcademicParser.parseGradesPayload(body)
           } else {
             lastErr = err
           }
@@ -257,7 +259,10 @@ internal class JwxsAcademicClient(
         throw lastErr ?: IOException("成绩查询接口暂不可用")
       }
       persistCookies()
-      merged.values.toList()
+      JwxsAcademicAnalyzer.deduplicateAndNormalizeGrades(collected).mapIndexed { idx, g ->
+        val stableKey = "${g.termCode}_${g.courseCode.ifBlank { g.courseName }}_${if (g.isRetake) "R" else "N"}_${g.examTime}_$idx"
+        g.copy(id = stableKey.hashCode().toUInt().toString(16))
+      }
     }
   }
 
@@ -505,9 +510,8 @@ internal class JwxsAcademicClient(
                 }
                 path.contains("planCompletion") -> {
                   val mods = JwxsAcademicParser.parsePlanModulesPayload(body)
-                  val ids = mods.mapTo(HashSet()) { it.id }
-                  val roots = mods.count { it.parentId.isBlank() || it.parentId == "0" || it.parentId == "-1" || it.parentId !in ids }
-                  " | parsedPlan=${mods.size} (roots=$roots)"
+                  val summary = JwxsAcademicAnalyzer.summarizePlanCredits(mods)
+                  " | parsedPlan=${mods.size} (roots=${summary.rootModules.size}, req=${summary.totalRequiredCredits}, earned=${summary.totalEarnedCredits})"
                 }
                 path.contains("courseSelectResult") -> " | parsedSel=${JwxsAcademicParser.parseCourseSelectionsPayload(body).size}"
                 path.contains("freeClassroom") -> {
@@ -813,27 +817,6 @@ internal class JwxsAcademicClient(
 
   private fun isExcludedAcademicSubpath(path: String): Boolean =
     EXCLUDED_SUBPATH_TOKENS.any { path.contains(it, ignoreCase = true) }
-
-
-
-  private fun putMergedGrade(merged: MutableMap<String, JwxsGradeItem>, item: JwxsGradeItem) {
-    val primaryKey = "${item.termCode}_${item.courseCode.ifBlank { item.courseName }}"
-    val existing = merged[primaryKey]
-    if (existing == null) {
-      merged[primaryKey] = item
-    } else {
-      merged[primaryKey] = existing.copy(
-        termCode = existing.termCode.ifBlank { item.termCode },
-        termName = existing.termName.ifBlank { item.termName },
-        gpa = existing.gpa ?: item.gpa,
-        regularScoreText = existing.regularScoreText.ifBlank { item.regularScoreText },
-        finalScoreText = existing.finalScoreText.ifBlank { item.finalScoreText },
-        courseProperty = existing.courseProperty.ifBlank { item.courseProperty },
-      )
-    }
-  }
-
-
 
   private suspend fun authedGet(path: String, referer: String, xhr: Boolean = true): String {
     val builder = Request.Builder()

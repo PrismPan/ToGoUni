@@ -159,6 +159,8 @@ data class JwxsAcademicState(
   val freeClassroomsQueryRevision: Int = 0,
   val freeClassroomsLoading: Boolean = false,
   val freeClassroomsQueried: Boolean = false,
+  val freeClassroomsFromCache: Boolean = false,
+  val freeClassroomsCacheHint: String? = null,
   val freeClassroomsNotice: String? = null,
   val freeClassroomsError: String? = null,
   val selections: List<JwxsCourseSelectionItem> = emptyList(),

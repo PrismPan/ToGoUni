@@ -114,6 +114,59 @@ internal class JwxsFreeClassroomClient(
 
   fun getLastNotice(): String = lastFreeClassroomNotice
 
+  /**
+   * Returns the latest in-memory full-day (all periods) room list for today's matching campus/building
+   * scope so callers can persist complete full-day snapshots for offline/expired-session fallback.
+   */
+  fun getLatestTodaySnapshotRooms(
+    campusKeyword: String,
+    buildingKeyword: String,
+  ): List<JwxsFreeClassroom> {
+    val todayIso = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString()
+    val discovery = cachedFreeClassroomDiscovery
+    val activeCatalog = discovery?.campusCatalog?.ifEmpty { null } ?: TiangongUrpClassroomCatalog.defaultCampuses
+    val mergedOptions = discovery?.selectOptions.orEmpty()
+    val selectedCampusOpt = campusKeyword.trim().takeIf { it.isNotBlank() }?.let { kw ->
+      activeCatalog.firstOrNull { it.name.equals(kw, ignoreCase = true) || it.code.equals(kw, ignoreCase = true) }
+        ?: activeCatalog.firstOrNull { it.name.contains(kw, ignoreCase = true) }
+    }
+    val scopedBuildings = selectedCampusOpt?.buildings?.ifEmpty { null }
+      ?: activeCatalog.flatMap { it.buildings }
+    val selectedBuildingOpt = buildingKeyword.trim().takeIf { it.isNotBlank() }?.let { kw ->
+      scopedBuildings.firstOrNull { it.name.equals(kw, ignoreCase = true) || (it.code.isNotBlank() && it.code.equals(kw, ignoreCase = true)) }
+        ?: scopedBuildings.firstOrNull { it.name.contains(kw, ignoreCase = true) }
+    }
+    val resolvedCampusName = selectedCampusOpt?.name ?: campusKeyword.trim()
+    val resolvedBuildingName = selectedBuildingOpt?.name ?: buildingKeyword.trim()
+    val campusCode = selectedCampusOpt?.code?.takeIf { it.isNotBlank() }
+      ?: resolveOptionCode(mergedOptions, campusKeyword)
+    val buildingCode = selectedBuildingOpt?.code?.takeIf { it.isNotBlank() }
+      ?: resolveOptionCode(mergedOptions, buildingKeyword)
+    val campusScopeKey = campusCode.ifBlank { resolvedCampusName.ifBlank { "__default__" } }
+    val buildingScopeKey = buildingCode.ifBlank { resolvedBuildingName.ifBlank { buildingKeyword.trim().ifBlank { "__all__" } } }
+    val exactKey = "${campusScopeKey}_${buildingScopeKey}_$todayIso"
+    todayCampusCache[exactKey]?.takeIf { !it.isAfterHours && it.rooms.isNotEmpty() }?.let { return it.rooms }
+
+    val targetBld = resolvedBuildingName.ifBlank { buildingKeyword.trim() }
+    val matching = todayCampusCache.values
+      .filter { snap ->
+        snap.dateIso == todayIso &&
+          !snap.isAfterHours &&
+          snap.rooms.isNotEmpty() &&
+          (resolvedCampusName.isBlank() || snap.campusName.equals(resolvedCampusName, ignoreCase = true) || snap.campusCode == campusCode)
+      }
+      .maxByOrNull { it.fetchedAtMs }
+      ?: return emptyList()
+    return if (targetBld.isBlank()) {
+      matching.rooms
+    } else {
+      matching.rooms.filter { r ->
+        r.buildingName.equals(targetBld, ignoreCase = true) ||
+          r.buildingName.contains(targetBld, ignoreCase = true)
+      }
+    }
+  }
+
   /** Silently prewarms `/freeClassroom/index` routes and official campus/building catalog. */
   suspend fun prewarmCatalog(): Result<List<JwxsCampusOption>> = withContext(Dispatchers.IO) {
     runSuspendCatching {

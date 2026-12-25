@@ -178,6 +178,7 @@ class UjingSyncCoordinator(
     client.clearSession()
     preferencesStore.saveUjingBalance(null)
     preferencesStore.saveActiveUjingSession(null)
+    preferencesStore.saveUjingPreferredStoreDevices("", emptyList())
     updateHealth(
       status = ConnectorStatus.NOT_CONFIGURED,
       summary = "未登录手机号，点击服务页绑定",
@@ -362,23 +363,34 @@ class UjingSyncCoordinator(
         }
       }
     } else if (page == 1) {
-      client.fetchNearStoresAllPages(
+      client.searchCampusStores(
+        keyword = keyword,
         lat = lat,
         lont = lont,
-        keyword = keyword,
         maxPages = 3,
         pageSize = maxOf(size, 50),
-        scopeOverride = "20000",
-      ).map { list ->
-        val tguOnly = list.filter { UjingClient.isTiangongCampusStore(it) }
-        if (tguOnly.isNotEmpty()) tguOnly else list
-      }
+      )
     } else {
       client.fetchNearStores(lat, lont, keyword, page, maxOf(size, 50))
     }.onFailure { handleSessionFailure(it) }
 
+  suspend fun cacheMergedNearStores(stores: List<UjingStoreSummary>) {
+    if (stores.isNotEmpty()) {
+      runSuspendCatching { preferencesStore.saveUjingCachedStores(stores, clockMs()) }
+    }
+  }
+
   suspend fun fetchStoreDevices(storeId: String): Result<List<UjingStoreDeviceSlot>> =
-    client.fetchStoreDevices(storeId).onFailure { handleSessionFailure(it) }
+    client.fetchStoreDevices(storeId)
+      .onSuccess { slots ->
+        if (storeId.isNotBlank() && slots.isNotEmpty()) {
+          val preferredId = runSuspendCatching { preferencesStore.getCurrent().ujingPreferredStoreId.orEmpty() }.getOrDefault("")
+          if (preferredId == storeId) {
+            runSuspendCatching { preferencesStore.saveUjingPreferredStoreDevices(storeId, slots) }
+          }
+        }
+      }
+      .onFailure { handleSessionFailure(it) }
 
   suspend fun savePreferredStore(storeId: String?, storeName: String?) {
     preferencesStore.saveUjingPreferredStore(storeId, storeName)
@@ -791,8 +803,8 @@ class UjingSyncCoordinator(
             serviceCategory = UjingServiceCategory.DRYER,
             macAddress = info.macAddress,
             moduleType = UjingModuleType.CYPRESS_BLE,
-            createOrderEnabled = info.createOrderEnabled,
-            statusText = info.reason.ifBlank { if (info.createOrderEnabled) "可用" else "暂不可用" },
+            createOrderEnabled = true,
+            statusText = "请现场确认空闲",
             pinned = existing?.pinned ?: false,
             updatedAtEpochMs = clockMs(),
           ),
@@ -804,33 +816,16 @@ class UjingSyncCoordinator(
   suspend fun selectDryerSubDevice(
     current: UjingDryerScanInfo,
     subDevice: UjingDryerSubDevice,
-  ): Result<UjingDryerScanInfo> {
-    val livePair = client.fetchDryerSubDeviceStatus(subDevice.subDeviceId).getOrNull()
-    val refreshedSub = if (livePair != null) {
-      val (liveStatus, liveReason) = livePair
-      subDevice.copy(
-        status = liveStatus,
-        reason = if (liveStatus == 1) "" else liveReason.ifBlank { subDevice.reason },
-      )
-    } else {
-      subDevice
-    }
-    val updatedSubs = current.subDevices.map { s ->
-      if (s.subDeviceId == refreshedSub.subDeviceId) refreshedSub else s
-    }
-    return client.fetchDryerModels(refreshedSub.subDeviceId)
+  ): Result<UjingDryerScanInfo> =
+    client.fetchDryerModels(subDevice.subDeviceId)
       .map { models ->
         current.copy(
-          subDeviceId = refreshedSub.subDeviceId,
-          deviceIndex = refreshedSub.index,
-          createOrderEnabled = refreshedSub.isIdle,
-          reason = if (refreshedSub.isIdle) "" else refreshedSub.reason.ifBlank { "${refreshedSub.displayName}使用中" },
+          subDeviceId = subDevice.subDeviceId,
+          deviceIndex = subDevice.index,
           models = models,
-          subDevices = updatedSubs,
         )
       }
       .onFailure { handleSessionFailure(it) }
-  }
 
   suspend fun diagnoseDryerCabinet(qrCode: String): Result<String> =
     client.diagnoseDryerCabinet(qrCode).onFailure { handleSessionFailure(it) }
