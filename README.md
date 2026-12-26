@@ -35,7 +35,7 @@
 
 ## 👋 关于 ToGoUni
 
-**ToGoUni (TGU)** 是一款面向**天津工业大学**在校生打造的开源智慧校园 Android 客户端。它把日常最常用的 **教务课表、校园一卡通与宿舍电费、U 净洗烘饮水、超星学习通与图书馆选座、三平台快递取件** 优雅地整合进一套统一的 **Material You Expressive Bento + 液态玻璃** 界面里。
+**ToGoUni (TGU)** 是一款面向**天津工业大学**在校生打造的开源智慧校园 Android 客户端。它把日常最常用的 **教务课表、校园一卡通与宿舍电费、U 净洗烘饮水、超星学习通与图书馆选座、三平台快递取件** 优雅地整合进一套基于 **Mochi Compose 液态玻璃与物理弹簧引擎**（Material You 动态取色 + AMOLED 纯黑模式）的轻量界面里。
 
 我们始终坚持 **「纯本地直连 · 零自建后端」** 理念：你的学号、会话凭据、支付设置与快递数据全部加密保存在手机本地，直连学校与对应官方服务，没有任何第三方中转服务器。
 
@@ -53,7 +53,7 @@
   <tr>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/today-light.png" alt="今日工作台（浅色模式）" width="100%"/>
-      <br/><sub><b>☀️ 今日工作台（浅色）</b><br/>Bento 2.0 卡片 · 实时倒计时</sub>
+      <br/><sub><b>☀️ 今日工作台（浅色）</b><br/>无框动态焦点舞台 · 实时倒计时</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/today-dark.png" alt="今日工作台（深色模式）" width="100%"/>
@@ -94,14 +94,13 @@
 
 ---
 
-## 🖼️ 自定义壁纸与液态毛玻璃引擎
+## 🎨 Mochi 统一交互与液态玻璃引擎
 
-嫌默认纯色太单调？ToGoUni 内置了专为高刷与深浅色对比度打磨的**全局自定义壁纸与液态毛玻璃系统**：
+ToGoUni 底层已全面重构为基于 **[Mochi Compose](https://github.com/feice11/mochi-compose)** 的纯原生 UI 与物理弹簧动画架构（完全移除 Material 3、Haze、`material-icons-extended` 与 `zxing-android-embedded` 等重型 UI 依赖）：
 
-- 📸 **零相册全权打扰**：调用 Android 系统 **Photo Picker**，仅授权你选中的那一张照片，无需授予完整相册读取权限。
-- 🧊 **离线预模糊 + Haze 液态玻璃**：在后台线程通过纯 Kotlin 双通道盒式算法预模糊并缓存壁纸，前景 Bento 卡片与悬浮胶囊底栏呈现通透的液态毛玻璃折射效果，滑动依旧满帧丝滑。
-- 🎛️ **精细自由调参**：支持独立调节**壁纸模糊半径、暗角遮罩、卡片毛玻璃强度与不透明度**，并自动遵循 WCAG 对比度守护，深浅色文字始终清晰易读。
-- ⚡ **三档渲染性能模式**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，兼顾旗舰颜值与轻量化续航。
+- 🧊 **原生液态玻璃与 G2 连续圆角**：根导航栈 `MochiNavHost`、居中紧凑 `MochiTabBar` 悬浮胶囊与分组列表卡片统一采用 Mochi 材质与无描边高对比层级，支持 **Material You 动态取色**、**AMOLED 纯黑模式**与圆形揭示主题切换。
+- 📷 **自研 Camera2 + ZXing-Core 扫码引擎**：无需第三方扫码视图库，支持 U 净设备码、课堂签到码、图书馆座位签到码与快递运单条形码极速识别。
+- ⚡ **三档渲染性能模式**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、阴影与减弱动态效果，兼顾旗舰颜值与轻量化续航。
 
 ---
 
@@ -109,13 +108,13 @@
 
 | 模块 | 亮点能力 |
 | :--- | :--- |
-| ☀️ **今日工作台 (`Today`)** | 可自由拖拽排序与切换样式的 Bento 2.0 磁贴（下节课倒计时、一卡通余额/电费、学业绩点、学习通 DDL、U 净洗衣倒计时、快递待取码、三列快捷操作坞），配套 **Glance 桌面课表微件** |
+| ☀️ **今日工作台 (`Today`)** | 情境优先三段式信息流（智能动态焦点舞台、动态「此刻待办」、可自定义排序显隐的单色符号校园资产列表与速览抽屉），配套 **Glance 桌面课表微件** |
 | 📚 **教务系统 (`:connector:jwxs`)** | 新 URP 课表同步与离线本地微调、成绩与培养方案学分统计、**分段隔离的考试中心**（教务官方考试 / 学习通考试独立提醒）、东/西/北区空教室实时查询 |
 | 💳 **校园一卡通 (`:connector:wxykt`)** | 实时余额与过渡余额秒刷新、消费流水与零依赖原生 Canvas 统计图表、默认防截屏付款码与系统快捷磁贴、**宿舍电费原生缴费**、支付宝一键充值增量过桥、可选指纹/面容快捷支付 |
 | 🫧 **U 净校园生活 (`:connector:ujing`)** | **洗烘 / 饮水 / 洗浴 / 吹风** 四合一，自动合并天工大全校三运营主体雷达与楼栋快筛、扫码直达、离线 BLE 蓝牙控制与运行完成倒计时提醒 |
 | 🎓 **超星学习通 (`:connector:chaoxing`)** | 待办 DDL 聚合看板、**原生分页作业引擎**（作答 / 云端暂存 / 重做 / 公式图与视频 PDF 预览）、课堂签到（二维码/手势/签到码/真实定位手动签到）、课程章节树、**天工大图书馆原生选座**与防违约提醒 |
 | 📦 **快递聚合 (`:connector:parcel`)** | **淘宝校园 / 拼多多 / 京东校园** 三平台内嵌活码舞台与待取码看板、可选端侧通知自动识别取件码、多承运商运单原生时间轴追踪 |
-| 🎨 **视觉与体验细节** | 完整支持 Material You 系统动态取色、Haze 液态玻璃与 **三档渲染性能模式**（`HIGH` / `BALANCED` / `LITE`）、Android 16 实时进展通知（Live Updates）、国产 ROM 后台权限自检引导 |
+| 🎨 **视觉与体验细节** | 完整支持 Material You 系统动态取色、AMOLED 纯黑模式、Mochi 液态玻璃与物理弹簧引擎、**三档渲染性能模式**（`HIGH` / `BALANCED` / `LITE`）、Android 16 实时进展通知（Live Updates）、国产 ROM 后台权限自检引导 |
 
 ---
 
@@ -136,7 +135,7 @@
 ```mermaid
 flowchart TB
   App[":app\nCompose UI · Delegates · Widgets · System"]
-  DS[":core:designsystem\nTguTheme · Haze Glass · Native Canvas Charts"]
+  DS[":core:designsystem\nTguMochiRoot · Mochi Motion · Lucide Icons · Charts"]
   C1[":connector:jwxs\n教务"]
   C2[":connector:wxykt\n一卡通"]
   C3[":connector:ujing\nU 净"]
@@ -203,7 +202,7 @@ sha256sum -c ToGoUni-aries-1-release.apk.sha256
 本项目基于 **[Apache License 2.0](LICENSE)** 协议开源，完整第三方依赖与闭源支付组件边界声明见 [NOTICE](NOTICE)。
 
 特别感谢以下优秀开源项目与社区思路的启发与滋养：
-- Android Jetpack · Kotlin · OkHttp · Google Tink · Haze · ZXing · Jsoup
+- Android Jetpack · Kotlin · Mochi Compose · OkHttp · Google Tink · ZXing Core · Jsoup
 - [**Alansmaolt/SchedR**](https://github.com/Alansmaolt/SchedR) · [**baijuqi/ujing-mini**](https://github.com/baijuqi/ujing-mini) · [**xianhe51920/handycode**](https://github.com/xianhe51920/handycode)
 
 ---

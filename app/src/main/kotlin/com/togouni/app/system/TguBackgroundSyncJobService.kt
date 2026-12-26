@@ -146,7 +146,7 @@ class TguBackgroundSyncJobService : JobService() {
           chaoxingNotices = notices,
           libraryReservations = libReservations,
         )
-        runSuspendCatching { TodayScheduleWidget().updateAll(this@TguBackgroundSyncJobService) }
+        runSuspendCatching { TodayScheduleWidget.updateIfChanged(this@TguBackgroundSyncJobService) }
         runSuspendCatching {
           val courses = container.repository.getEffectiveCoursesOnce()
           if (updatedPrefs.classReminderEnabled && courses.isNotEmpty()) {

@@ -15,32 +15,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Cookie
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,13 +39,27 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.togouni.connector.jwxs.JwxsClient
 import com.togouni.connector.jwxs.JwxsLoginChallenge
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListCard
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 fun JwxsLoginSheetContent(
@@ -103,76 +98,57 @@ fun JwxsLoginSheetContent(
     if (loginMode == 0 && challenge == null && !isLoading) onRefreshCaptcha()
   }
 
-  // Clear stale captcha input automatically whenever a fresh challenge/image arrives.
   LaunchedEffect(challenge?.tokenValue) {
     captcha = ""
   }
 
   Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .verticalScroll(rememberScrollState())
-      .padding(horizontal = 20.dp)
-      .padding(bottom = 28.dp),
+    modifier = Modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Column {
-      Text(
-        text = "登录天工大教务同步课表与考试",
-        style = MaterialTheme.typography.titleLarge,
-      )
-      Text(
-        text = if (developerModeEnabled) {
-          "支持教务账号或开发者 Cookie 登录，自动同步本学期课表与考试"
-        } else {
-          "使用天工大教务账号登录，自动同步本学期课表与考试"
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
+    Text(
+      text = if (developerModeEnabled) {
+        "支持教务账号或开发者 Cookie 登录，自动同步本学期课表与考试"
+      } else {
+        "使用天工大教务账号登录，自动同步本学期课表与考试"
+      },
+      style = MochiTheme.textStyles.bodySmall,
+      color = MochiTheme.colorScheme.onSurfaceVariant,
+    )
 
     if (developerModeEnabled) {
-      Row(
+      MochiSegmentedControl(
+        selectedIndex = loginMode,
+        onSelect = { loginMode = it },
+        items = persistentListOf("账号登录", "Cookie 登录"),
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        FilterChip(
-          selected = loginMode == 0,
-          onClick = { loginMode = 0 },
-          label = { Text("账号登录") },
-          leadingIcon = { Icon(Icons.Rounded.Password, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-        FilterChip(
-          selected = loginMode == 1,
-          onClick = { loginMode = 1 },
-          label = { Text("Cookie 登录") },
-          leadingIcon = { Icon(Icons.Rounded.Cookie, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-      }
+      )
     }
 
     if (!errorMessage.isNullOrBlank()) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+      MochiSurface(
+        shape = MochiRoundedRectangle(14.dp),
+        color = MochiTheme.colorScheme.errorContainer,
+        contentColor = MochiTheme.colorScheme.onErrorContainer,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Rounded.ErrorOutline,
+          TguIcon(
+            name = TguIconNames.ERROR,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.size(18.dp),
+            tint = MochiTheme.colorScheme.onErrorContainer,
+            size = 18.dp,
           )
           Text(
             text = errorMessage,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MochiTheme.textStyles.bodyMedium,
+            color = MochiTheme.colorScheme.onErrorContainer,
             modifier = Modifier.weight(1f),
           )
         }
@@ -180,24 +156,22 @@ fun JwxsLoginSheetContent(
     }
 
     if (loginMode == 0) {
-      OutlinedTextField(
+      MochiTextField(
         value = studentId,
         onValueChange = { studentId = it },
-        label = { Text("学号") },
+        placeholder = "学号",
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
       )
 
-      OutlinedTextField(
+      MochiTextField(
         value = password,
         onValueChange = { password = it },
-        label = { Text("教务密码") },
+        placeholder = "教务密码",
         singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
+        secure = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
       )
 
       Row(
@@ -205,13 +179,12 @@ fun JwxsLoginSheetContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        OutlinedTextField(
+        MochiTextField(
           value = captcha,
           onValueChange = { if (it.length <= 6) captcha = it },
-          label = { Text("验证码") },
+          placeholder = "验证码",
           singleLine = true,
           modifier = Modifier.weight(1f),
-          shape = MaterialTheme.shapes.medium,
         )
 
         val captchaBytes = challenge?.captchaBytes
@@ -226,33 +199,42 @@ fun JwxsLoginSheetContent(
         }
         val decodedBitmap = bitmapState
 
-        Box(
-          modifier = Modifier
-            .width(124.dp)
-            .height(54.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(enabled = !isLoading) {
+        MochiSurface(
+          shape = MochiRoundedRectangle(14.dp),
+          color = MochiTheme.colorScheme.surfaceContainerHighest,
+          contentColor = MochiTheme.colorScheme.onSurfaceVariant,
+          onClick = if (!isLoading) {
+            {
               captcha = ""
               onRefreshCaptcha()
-            },
-          contentAlignment = Alignment.Center,
-        ) {
-          if ((isLoading || captchaBytes != null) && decodedBitmap == null) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-          } else if (decodedBitmap != null) {
-            Image(
-              bitmap = decodedBitmap,
-              contentDescription = "点击刷新验证码",
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.matchParentSize(),
-            )
+            }
           } else {
-            Icon(
-              imageVector = Icons.Rounded.Refresh,
-              contentDescription = "刷新验证码",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            null
+          },
+          modifier = Modifier
+            .width(124.dp)
+            .height(50.dp),
+        ) {
+          Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+          ) {
+            if ((isLoading || captchaBytes != null) && decodedBitmap == null) {
+              MochiProgressRing(progress = null, size = 20.dp, strokeWidth = 2.dp)
+            } else if (decodedBitmap != null) {
+              Image(
+                bitmap = decodedBitmap,
+                contentDescription = "点击刷新验证码",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.matchParentSize(),
+              )
+            } else {
+              TguIcon(
+                name = TguIconNames.REFRESH,
+                contentDescription = "刷新验证码",
+                tint = MochiTheme.colorScheme.onSurfaceVariant,
+              )
+            }
           }
         }
       }
@@ -261,24 +243,27 @@ fun JwxsLoginSheetContent(
         val maskedPreview = remember(savedCookieHeader) {
           JwxsClient.maskCookieHeader(savedCookieHeader)
         }
-        Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+        MochiSurface(
+          shape = MochiRoundedRectangle(14.dp),
+          color = MochiTheme.colorScheme.secondaryContainer,
+          contentColor = MochiTheme.colorScheme.onSecondaryContainer,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(
               text = "已自动获取本机教务 Cookie",
-              style = MaterialTheme.typography.labelLarge,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              style = MochiTheme.textStyles.labelLarge,
+              color = MochiTheme.colorScheme.onSecondaryContainer,
             )
             Text(
               text = maskedPreview.ifBlank { "JSESSIONID=****" },
-              style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-              color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+              style = MochiTheme.textStyles.bodySmall.copy(fontFamily = FontFamily.Monospace),
+              color = MochiTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
@@ -286,13 +271,14 @@ fun JwxsLoginSheetContent(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              FilledTonalButton(
+              MochiButton(
                 onClick = { rawCookie = savedCookieHeader },
+                style = MochiButtonStyle.Tonal,
                 modifier = Modifier.weight(1f),
               ) {
                 Text("一键填入", maxLines = 1)
               }
-              OutlinedButton(
+              MochiButton(
                 onClick = {
                   val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                   val clip = ClipData.newPlainText("jwxs_cookie", savedCookieHeader).apply {
@@ -305,88 +291,50 @@ fun JwxsLoginSheetContent(
                   cm.setPrimaryClip(clip)
                   cookieCopied = true
                 },
+                style = MochiButtonStyle.Tonal,
                 modifier = Modifier.weight(1f),
               ) {
-                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(if (cookieCopied) "已复制" else "复制 Cookie", maxLines = 1)
+                Text(if (cookieCopied) "已复制" else "复制 Cookie", maxLines = 1, softWrap = false)
               }
             }
           }
         }
       }
-      OutlinedTextField(
+      MochiTextField(
         value = rawCookie,
         onValueChange = { rawCookie = it },
-        label = { Text("教务 Cookie（账号登录会自动回填，也可手动粘贴）") },
-        placeholder = { Text("例如 JSESSIONID=...；使用「账号登录」成功后将自动提取保存") },
-        minLines = 3,
+        placeholder = "教务 Cookie（例如 JSESSIONID=...）",
+        singleLine = false,
         maxLines = 5,
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
       )
     }
 
-    Surface(
-      shape = RoundedCornerShape(14.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-      contentColor = MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("保持登录状态（Cookie 续期）", style = MaterialTheme.typography.labelLarge)
-          Text(
-            text = "在本机加密保存教务 Cookie 并自动续期，减少会话过期",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Switch(checked = keepAliveEnabled, onCheckedChange = onToggleKeepAlive)
-      }
-    }
-
-    if (loginMode == 0) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text("本机加密记住学号与密码", style = MaterialTheme.typography.labelLarge)
-            Text(
-              text = "默认关闭；开启后以 Android Keystore 加密存本机，下次验证码登录免重输密码（关闭即刻销毁）",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+    TguMochiListCard(showDividers = false) {
+      TguMochiListRow(
+        title = "保持登录状态（Cookie 续期）",
+        subtitle = "在本机加密保存教务 Cookie 并自动续期，减少会话过期",
+        trailing = {
+          MochiSwitch(checked = keepAliveEnabled, onCheckedChange = onToggleKeepAlive)
+        },
+      )
+      if (loginMode == 0) {
+        TguMochiListRow(
+          title = "本机加密记住学号与密码",
+          subtitle = "默认关闭；开启后以 Android Keystore 加密存本机（关闭即刻销毁）",
+          trailing = {
+            MochiSwitch(
+              checked = rememberCredentialsEnabled,
+              onCheckedChange = onToggleRememberCredentials,
             )
-          }
-          Spacer(modifier = Modifier.width(10.dp))
-          Switch(
-            checked = rememberCredentialsEnabled,
-            onCheckedChange = onToggleRememberCredentials,
-          )
-        }
+          },
+        )
       }
     }
 
     Spacer(modifier = Modifier.height(2.dp))
 
-    Button(
+    MochiButton(
       onClick = {
         if (loginMode == 0) {
           onSubmitLogin(studentId, password, captcha)
@@ -399,17 +347,10 @@ fun JwxsLoginSheetContent(
       } else {
         rawCookie.contains('=')
       },
-      modifier = Modifier
-        .fillMaxWidth()
-        .height(50.dp),
-      shape = MaterialTheme.shapes.medium,
+      modifier = Modifier.fillMaxWidth(),
     ) {
       if (isLoading) {
-        CircularProgressIndicator(
-          modifier = Modifier.size(20.dp),
-          strokeWidth = 2.dp,
-          color = MaterialTheme.colorScheme.onPrimary,
-        )
+        MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
         Spacer(modifier = Modifier.width(8.dp))
         Text("正在处理…")
       } else {

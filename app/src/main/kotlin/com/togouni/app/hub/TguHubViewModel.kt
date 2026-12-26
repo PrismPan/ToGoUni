@@ -108,10 +108,9 @@ class TguHubViewModel(
   parcelWaybillsFlow: Flow<List<ParcelWaybill>> = flowOf(emptyList()),
   preferencesFlow: Flow<TguAppPreferences> = flowOf(TguAppPreferences()),
   private val persistThemeMode: suspend (String) -> Unit = {},
+  private val persistPureBlackDark: suspend (Boolean) -> Unit = {},
   private val persistLayoutMode: suspend (String) -> Unit = {},
   private val persistVisualPerformanceTier: suspend (String) -> Unit = {},
-  private val persistCustomWallpaperPath: suspend (String?) -> Unit = {},
-  private val persistWallpaperEffects: suspend (Float, Float, Float, Float) -> Unit = { _, _, _, _ -> },
   private val persistJwxsKeepAlive: suspend (Boolean) -> Unit = {},
   private val persistJwxsRememberCredentials: suspend (Boolean) -> Unit = {},
   private val persistJwxsLastSection: suspend (Int) -> Unit = {},
@@ -174,7 +173,6 @@ class TguHubViewModel(
   private val statusBanner = MutableStateFlow<String?>(null)
 
   private val cardModal = MutableStateFlow(CardModalState())
-  private var wallpaperEffectsPersistJob: Job? = null
   private val widgetPersistMutex = Mutex()
   private val cardModePersistMutex = Mutex()
   private var lastAutoRefreshMs: Long = 0L
@@ -436,13 +434,9 @@ class TguHubViewModel(
       totalWeeks = effectiveTotalWeeks,
       effectiveWeekOneMondayIso = effectiveWeekOneIso,
       themeMode = resolvedTheme,
+      pureBlackDark = nav.overrides.pureBlackDark ?: prefs.pureBlackDark,
       layoutMode = resolvedLayout,
       visualPerformanceTier = resolvedPerformanceTier,
-      customWallpaperPath = nav.overrides.customWallpaperPathOverride?.path ?: prefs.customWallpaperPath,
-      wallpaperBlurDp = nav.overrides.wallpaperBlurDp ?: prefs.wallpaperBlurDp,
-      wallpaperScrimAlpha = nav.overrides.wallpaperScrimAlpha ?: prefs.wallpaperScrimAlpha,
-      cardBlurDp = nav.overrides.cardBlurDp ?: prefs.cardBlurDp,
-      cardOpacity = nav.overrides.cardOpacity ?: prefs.cardOpacity,
       isPersonalizationOpen = overlay.shell.personalizationOpen,
       isNotificationSettingsOpen = overlay.shell.notificationSettingsOpen,
       jwxsKeepAliveEnabled = nav.overrides.jwxsKeepAliveEnabled ?: prefs.jwxsKeepAliveEnabled,
@@ -712,31 +706,11 @@ class TguHubViewModel(
     viewModelScope.launch(ioDispatcher) { runCatching { persistChaoxingLastSection(clamped) } }
   }
 
-  fun setCustomWallpaperPath(path: String?) {
-    localOverrides.value = localOverrides.value.copy(customWallpaperPathOverride = NullablePathOverride(path))
+  fun setPureBlackDark(enabled: Boolean) {
+    localOverrides.update { it.copy(pureBlackDark = enabled) }
     viewModelScope.launch {
-      runCatching { persistCustomWallpaperPath(path) }
-      statusBanner.value = if (path.isNullOrBlank()) "已恢复默认背景" else "自定义壁纸已应用"
-    }
-  }
-
-  fun updateWallpaperEffects(
-    wallpaperBlurDp: Float,
-    wallpaperScrimAlpha: Float,
-    cardBlurDp: Float,
-    cardOpacity: Float,
-  ) {
-    localOverrides.update {
-      it.copy(
-        wallpaperBlurDp = wallpaperBlurDp,
-        wallpaperScrimAlpha = wallpaperScrimAlpha,
-        cardBlurDp = cardBlurDp,
-        cardOpacity = cardOpacity,
-      )
-    }
-    wallpaperEffectsPersistJob?.cancel()
-    wallpaperEffectsPersistJob = viewModelScope.launch {
-      runCatching { persistWallpaperEffects(wallpaperBlurDp, wallpaperScrimAlpha, cardBlurDp, cardOpacity) }
+      runCatching { persistPureBlackDark(enabled) }
+      statusBanner.value = if (enabled) "已启用纯黑深色画布" else "已切回标准深色层次"
     }
   }
 
@@ -1329,17 +1303,11 @@ class TguHubViewModel(
 
   fun dismissChaoxingDiagReport() = chaoxingExpansionDelegate.dismissDiagReport()
 
-  private data class NullablePathOverride(val path: String?)
-
   private data class LocalPrefsOverride(
     val theme: TguThemeMode? = null,
+    val pureBlackDark: Boolean? = null,
     val layout: TguLayoutMode? = null,
     val visualPerformanceTier: VisualPerformanceTier? = null,
-    val customWallpaperPathOverride: NullablePathOverride? = null,
-    val wallpaperBlurDp: Float? = null,
-    val wallpaperScrimAlpha: Float? = null,
-    val cardBlurDp: Float? = null,
-    val cardOpacity: Float? = null,
     val jwxsKeepAliveEnabled: Boolean? = null,
     val jwxsRememberCredentials: Boolean? = null,
     val jwxsLastSection: Int? = null,
@@ -1449,10 +1417,9 @@ class TguHubViewModel(
             parcelWaybillsFlow = container.repository.observeParcelWaybills(),
             preferencesFlow = container.preferencesStore.preferences,
             persistThemeMode = { container.preferencesStore.setThemeModeKey(it) },
+            persistPureBlackDark = { container.preferencesStore.setPureBlackDark(it) },
             persistLayoutMode = { container.preferencesStore.setLayoutModeKey(it) },
             persistVisualPerformanceTier = { container.preferencesStore.setVisualPerformanceTierKey(it) },
-            persistCustomWallpaperPath = { container.preferencesStore.setCustomWallpaperPath(it) },
-            persistWallpaperEffects = { wb, ws, cb, co -> container.preferencesStore.setWallpaperEffects(wb, ws, cb, co) },
             persistJwxsKeepAlive = { container.preferencesStore.setJwxsKeepAliveEnabled(it) },
             persistJwxsRememberCredentials = { container.preferencesStore.setJwxsRememberCredentials(it) },
             persistJwxsLastSection = { container.preferencesStore.setJwxsLastSection(it) },

@@ -9,16 +9,13 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,48 +25,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.automirrored.rounded.FactCheck
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -79,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,16 +54,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.ChaoxingExpansionState
 import com.togouni.app.hub.TguChaoxingActions
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguStatusPill
+import com.togouni.core.designsystem.components.TguMochiConfirmDialog
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiExpandable
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.ChaoxingTodoItem
 import com.togouni.core.model.ChaoxingWorkAttachment
-import com.togouni.core.model.ChaoxingWorkDetail
-import com.togouni.core.model.ChaoxingWorkOption
-import com.togouni.core.model.ChaoxingWorkQuestion
 import com.togouni.core.model.ChaoxingWorkQuestionType
+import kotlinx.coroutines.launch
 import org.json.JSONObject
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.glow.mochiPressIndication
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiTheme
 
 // ============================================================================
 // Level-3 Native Homework Answering, Cloud Save & Manual Submit Screen
@@ -180,7 +163,7 @@ internal fun ChaoxingWorkDetailView(
 ) {
   val context = LocalContext.current
   val view = LocalView.current
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
 
   val detail = expansion.selectedWorkDetail?.takeIf { it.workId == todo.id }
   val loading = expansion.workDetailLoading
@@ -193,7 +176,6 @@ internal fun ChaoxingWorkDetailView(
   val effectiveUrl = detail?.detailUrl?.takeIf(String::isNotBlank) ?: todo.detailUrl
   val canNativeSubmit = detail?.canNativeSubmit == true
 
-  // Interactive native answer map keyed by questionId
   val answerMap = remember(todo.id) { mutableStateMapOf<String, String>() }
   var lastSyncedDetailAt by remember(todo.id) { mutableStateOf(0L) }
   var localDraftApplied by remember(todo.id) { mutableStateOf(false) }
@@ -282,7 +264,7 @@ internal fun ChaoxingWorkDetailView(
   val showQuestionNav = displayedQuestions.size > 1
   val questionListStartIndex = 1 +
     (if (hasBannerItem) 1 else 0) +
-    (if (hasAttachmentsSection) 2 else 0) +
+    (if (hasAttachmentsSection) 1 else 0) +
     1 +
     (if (showQuestionNav) 1 else 0)
   val activeQuestionIdx by remember(questionListStartIndex, displayedQuestions.size) {
@@ -304,133 +286,76 @@ internal fun ChaoxingWorkDetailView(
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(bottom = 108.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+      flingBehavior = MochiScrollDefaults.flingBehavior(),
     ) {
-
-      // 1. Homework Summary & Score/Comment Hero Card
+      // 1. Homework Summary & Score/Comment Unboxed Hero Stage
       item(key = "work_hero") {
-        val statusColor = when {
-          todo.isCompleted -> semantic.success
-          todo.isOverdueUnsubmitted -> MaterialTheme.colorScheme.error
-          else -> semantic.warning
+        val statusTone = when {
+          todo.isCompleted -> TguMochiTone.SUCCESS
+          todo.isOverdueUnsubmitted -> TguMochiTone.ERROR
+          else -> TguMochiTone.WARNING
         }
-        TguBentoCard(
-          containerColor = if (detail?.scoreText?.isNotBlank() == true) {
-            semantic.successContainer.copy(alpha = 0.55f)
-          } else {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-          },
-          contentPadding = 16.dp,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-              TguStatusPill(
-                label = todo.displayStatusLabel.ifBlank { if (todo.isCompleted) "已完成" else "待完成" },
-                dotColor = statusColor,
-              )
-              if (canNativeSubmit) {
-                TguStatusPill(
-                  label = "原生作答 · $answeredCount/$totalEditableQuestions",
-                  dotColor = MaterialTheme.colorScheme.primary,
-                  containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                  contentColor = MaterialTheme.colorScheme.primary,
-                )
-              }
-            }
-            if (detail?.scoreText?.isNotBlank() == true) {
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = semantic.successContainer,
-                contentColor = semantic.onSuccessContainer,
-              ) {
-                Text(
-                  text = "总分 ${detail.scoreText}",
-                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-              }
-            }
-          }
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = detail?.title?.ifBlank { todo.title } ?: todo.title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
+        val liveDeadline = formatChaoxingLiveDeadline(
+          deadlineText = detail?.deadlineText?.ifBlank { todo.deadlineText } ?: todo.deadlineText,
+          deadlineEpochMs = todo.deadlineEpochMs,
+          isOverdue = todo.isOverdue,
+        )
+        val deadlineMeta = when {
+          liveDeadline == "已截止" -> "已过截止时间"
+          liveDeadline.isNotBlank() -> "截止 · $liveDeadline"
+          else -> "未标明截止时间"
+        }
+        val reviewMeta = if (todo.isCompleted && allQuestions.isNotEmpty()) {
+          listOfNotNull(
+            "共 ${allQuestions.size} 题",
+            if (correctCount > 0) "答对 $correctCount" else null,
+            if (wrongCount > 0) "错题 $wrongCount" else null,
+          ).joinToString(" · ")
+        } else {
+          null
+        }
+        val scoreHeadline = detail?.scoreText?.takeIf(String::isNotBlank)?.let { "总分 $it" }
+        val progressHeadline = if (canNativeSubmit && totalEditableQuestions > 0) {
+          "已答 $answeredCount/$totalEditableQuestions"
+        } else {
+          null
+        }
+        val effectiveHeadline = scoreHeadline ?: progressHeadline ?: detail?.title?.ifBlank { todo.title } ?: todo.title
+        val effectiveSubtitle = if (scoreHeadline != null || progressHeadline != null) {
+          listOfNotNull(
+            detail?.title?.ifBlank { todo.title } ?: todo.title,
+            todo.courseName.takeIf(String::isNotBlank),
+          ).joinToString(" · ")
+        } else {
+          todo.courseName.takeIf(String::isNotBlank)
+        }
+        val effectiveMeta = listOfNotNull(deadlineMeta, reviewMeta).joinToString(" · ")
+        val answerProgress = if (canNativeSubmit && totalEditableQuestions > 0) {
+          (answeredCount.toFloat() / totalEditableQuestions.toFloat()).coerceIn(0f, 1f)
+        } else {
+          null
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          TguMochiHeroStage(
+            eyebrow = todo.displayStatusLabel.ifBlank { if (todo.isCompleted) "已完成" else "待完成" },
+            eyebrowTone = statusTone,
+            headline = effectiveHeadline,
+            subtitle = effectiveSubtitle,
+            meta = effectiveMeta,
+            progress = answerProgress,
           )
-          if (todo.courseName.isNotBlank()) {
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-              text = todo.courseName,
-              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-              color = MaterialTheme.colorScheme.primary,
-            )
-          }
-          Spacer(modifier = Modifier.height(6.dp))
-          val liveDeadline = formatChaoxingLiveDeadline(
-            deadlineText = detail?.deadlineText?.ifBlank { todo.deadlineText } ?: todo.deadlineText,
-            deadlineEpochMs = todo.deadlineEpochMs,
-            isOverdue = todo.isOverdue,
-          )
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            Icon(
-              imageVector = if (todo.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
-              contentDescription = null,
-              modifier = Modifier.size(14.dp),
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              text = when {
-                liveDeadline == "已截止" -> "已过截止时间"
-                liveDeadline.isNotBlank() -> "截止：$liveDeadline"
-                else -> "未标明截止时间"
-              },
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          if (todo.isCompleted && allQuestions.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-              TguStatusPill(
-                label = "共 ${allQuestions.size} 题",
-                dotColor = MaterialTheme.colorScheme.primary,
-              )
-              if (correctCount > 0) {
-                TguStatusPill(
-                  label = "答对 $correctCount",
-                  dotColor = semantic.success,
-                  containerColor = semantic.successContainer.copy(alpha = 0.7f),
-                  contentColor = semantic.onSuccessContainer,
-                )
-              }
-              if (wrongCount > 0) {
-                TguStatusPill(
-                  label = "错题 $wrongCount",
-                  dotColor = MaterialTheme.colorScheme.error,
-                  containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-                  contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                )
-              }
-            }
-          }
           if (detail?.teacherComment?.isNotBlank() == true) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-              contentColor = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
+            TguMochiListSection(header = "教师评语") {
               Text(
-                text = "教师评语：${detail.teacherComment}",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                text = detail.teacherComment,
+                style = MochiTheme.textStyles.bodySmall,
+                color = MochiTheme.colorScheme.onSurface,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(16.dp),
               )
             }
           }
@@ -440,36 +365,40 @@ internal fun ChaoxingWorkDetailView(
       // 2. Error or Non-Blocking Advisory / Fallback Hint Banner
       if (!errorText.isNullOrBlank()) {
         item(key = "work_error") {
-          Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+          MochiSurface(
+            shape = MochiRoundedRectangle(14.dp),
+            color = MochiTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+            contentColor = MochiTheme.colorScheme.onErrorContainer,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
               text = errorText,
-              style = MaterialTheme.typography.bodySmall,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              style = MochiTheme.textStyles.bodySmall,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             )
           }
         }
       } else if (detail != null && detail.nativeFallbackReason.isNotBlank()) {
         item(key = "work_advisory_hint") {
-          Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+          MochiSurface(
+            shape = MochiRoundedRectangle(14.dp),
+            color = MochiTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+            contentColor = MochiTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp))
+              TguIcon(name = TguIconNames.INFO, contentDescription = null, size = 16.dp)
               Text(
                 text = detail.nativeFallbackReason,
-                style = MaterialTheme.typography.bodySmall,
+                style = MochiTheme.textStyles.bodySmall,
               )
             }
           }
@@ -479,35 +408,26 @@ internal fun ChaoxingWorkDetailView(
       // 3. Page-Level Attachments
       val pageAttachments = detail?.attachments.orEmpty()
       if (pageAttachments.isNotEmpty()) {
-        item(key = "work_attach_header") {
-          ChaoxingSectionLabel(title = "作业附件", count = pageAttachments.size)
-        }
-        item(key = "work_attach_list") {
-          TguBentoCard(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentPadding = 12.dp,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              pageAttachments.forEach { att ->
-                WorkAttachmentRow(
-                  attachment = att,
-                  onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    if (canPreviewAttachmentNatively(att)) {
-                      previewAttachment = att
-                    } else {
-                      actions.onOpenAuthenticatedWeb(att.url, att.name, "学习通作业附件")
-                    }
-                  },
-                )
-              }
+        item(key = "work_attach_section") {
+          TguMochiListSection(header = "作业附件 · ${pageAttachments.size}") {
+            pageAttachments.forEach { att ->
+              WorkAttachmentRow(
+                attachment = att,
+                onClick = {
+                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                  if (canPreviewAttachmentNatively(att)) {
+                    previewAttachment = att
+                  } else {
+                    actions.onOpenAuthenticatedWeb(att.url, att.name, "学习通作业附件")
+                  }
+                },
+              )
             }
           }
         }
       }
 
-      // 4. Structured Questions (Interactive when canNativeSubmit, Native Graded Review otherwise)
+      // 4. Structured Questions
       if (allQuestions.isNotEmpty()) {
         item(key = "work_q_header") {
           Row(
@@ -526,15 +446,15 @@ internal fun ChaoxingWorkDetailView(
             )
             if (todo.isCompleted && wrongCount > 0) {
               Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(
+                MochiChip(
+                  label = "全部",
                   selected = !onlyWrongFilter,
                   onClick = { onlyWrongFilter = false },
-                  label = { Text("全部", style = MaterialTheme.typography.labelSmall) },
                 )
-                FilterChip(
+                MochiChip(
+                  label = "仅错题 ($wrongCount)",
                   selected = onlyWrongFilter,
                   onClick = { onlyWrongFilter = true },
-                  label = { Text("仅错题 ($wrongCount)", style = MaterialTheme.typography.labelSmall) },
                 )
               }
             }
@@ -542,104 +462,124 @@ internal fun ChaoxingWorkDetailView(
         }
         if (showQuestionNav) {
           item(key = "work_q_nav") {
-            TguBentoCard(
-              containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-              contentPadding = 10.dp,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TguMochiListCard(showDividers = false) {
+              Column(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
                 Row(
                   modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   val navSummary = when {
-                    canNativeSubmit -> "第 ${activeQuestionIdx + 1}/${displayedQuestions.size} 题 · 已填 $answeredCount"
-                    correctCount > 0 || wrongCount > 0 -> "第 ${activeQuestionIdx + 1}/${displayedQuestions.size} 题 · 对$correctCount 错$wrongCount"
-                    else -> "第 ${activeQuestionIdx + 1}/${displayedQuestions.size} 题"
+                    canNativeSubmit -> "第 ${activeQuestionIdx + 1} / ${displayedQuestions.size} 题 · 已填 $answeredCount"
+                    correctCount > 0 || wrongCount > 0 -> "第 ${activeQuestionIdx + 1} / ${displayedQuestions.size} 题 · 对 $correctCount 错 $wrongCount"
+                    else -> "第 ${activeQuestionIdx + 1} / ${displayedQuestions.size} 题"
                   }
                   Text(
                     text = navSummary,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MochiTheme.textStyles.labelMedium.copy(
+                      fontWeight = FontWeight.SemiBold,
+                      fontFeatureSettings = "tnum",
+                    ),
+                    color = MochiTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                   )
-                  Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    MochiIconButton(
                       onClick = { scrollToQuestion(activeQuestionIdx - 1) },
                       enabled = activeQuestionIdx > 0,
-                      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                      modifier = Modifier.height(30.dp),
+                      style = MochiButtonStyle.Tonal,
+                      size = MochiButtonDefaults.IconSizeSmall,
                     ) {
-                      Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一题", modifier = Modifier.size(16.dp))
-                      Text("上一题", style = MaterialTheme.typography.labelSmall)
+                      TguIcon(name = TguIconNames.BACK, contentDescription = "上一题", size = 15.dp)
                     }
-                    OutlinedButton(
+                    MochiIconButton(
                       onClick = { scrollToQuestion(activeQuestionIdx + 1) },
                       enabled = activeQuestionIdx < displayedQuestions.lastIndex,
-                      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                      modifier = Modifier.height(30.dp),
+                      style = MochiButtonStyle.Tonal,
+                      size = MochiButtonDefaults.IconSizeSmall,
                     ) {
-                      Text("下一题", style = MaterialTheme.typography.labelSmall)
-                      Icon(Icons.Rounded.ChevronRight, contentDescription = "下一题", modifier = Modifier.size(16.dp))
+                      TguIcon(name = TguIconNames.CHEVRON_RIGHT, contentDescription = "下一题", size = 15.dp)
                     }
                   }
                 }
                 LazyRow(
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
                   itemsIndexed(displayedQuestions, key = { idx, item -> "nav_${idx}_${item.questionId}" }) { idx, item ->
                     val isSelected = idx == activeQuestionIdx
                     val isReviewMode = !canNativeSubmit
                     val isAnswered = item.questionId.isNotBlank() && !answerMap[item.questionId].isNullOrBlank()
-                    val (chipBg, chipFg, chipBorder) = if (isReviewMode) {
-                      val bg = when (item.isCorrect) {
-                        true -> semantic.successContainer.copy(alpha = 0.85f)
-                        false -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
-                        null -> MaterialTheme.colorScheme.surfaceContainerHigh
-                      }
-                      val fg = when (item.isCorrect) {
-                        true -> semantic.onSuccessContainer
-                        false -> MaterialTheme.colorScheme.onErrorContainer
-                        null -> MaterialTheme.colorScheme.onSurfaceVariant
-                      }
-                      val border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
-                      Triple(bg, fg, border)
-                    } else {
+                    val (chipBg, chipFg) = if (isReviewMode) {
                       val bg = when {
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        isAnswered -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        isSelected -> MochiTheme.colorScheme.primary
+                        item.isCorrect == true -> semantic.successContainer.copy(alpha = 0.85f)
+                        item.isCorrect == false -> MochiTheme.colorScheme.errorContainer.copy(alpha = 0.85f)
+                        else -> MochiTheme.colorScheme.surfaceContainerHigh
                       }
                       val fg = when {
-                        isSelected -> MaterialTheme.colorScheme.onPrimary
-                        isAnswered -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isSelected -> MochiTheme.colorScheme.onPrimary
+                        item.isCorrect == true -> semantic.onSuccessContainer
+                        item.isCorrect == false -> MochiTheme.colorScheme.onErrorContainer
+                        else -> MochiTheme.colorScheme.onSurfaceVariant
                       }
-                      Triple(bg, fg, null)
+                      bg to fg
+                    } else {
+                      val bg = when {
+                        isSelected -> MochiTheme.colorScheme.primary
+                        isAnswered -> MochiTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                        else -> MochiTheme.colorScheme.surfaceContainerHigh
+                      }
+                      val fg = when {
+                        isSelected -> MochiTheme.colorScheme.onPrimary
+                        isAnswered -> MochiTheme.colorScheme.onPrimaryContainer
+                        else -> MochiTheme.colorScheme.onSurfaceVariant
+                      }
+                      bg to fg
                     }
-                    Surface(
-                      shape = CircleShape,
-                      color = chipBg,
-                      contentColor = chipFg,
-                      border = chipBorder,
+                    val interaction = remember { MutableInteractionSource() }
+                    Box(
                       modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable { scrollToQuestion(idx) },
+                        .height(34.dp)
+                        .widthIn(min = 34.dp)
+                        .clip(MochiCapsule)
+                        .background(chipBg)
+                        .clickable(
+                          interactionSource = interaction,
+                          indication = mochiPressIndication(shape = MochiCapsule),
+                          onClick = { scrollToQuestion(idx) },
+                        )
+                        .padding(horizontal = 10.dp),
+                      contentAlignment = Alignment.Center,
                     ) {
                       Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                       ) {
                         Text(
                           text = "${idx + 1}",
-                          style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                          style = MochiTheme.textStyles.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                          ),
+                          color = chipFg,
+                          maxLines = 1,
+                          softWrap = false,
                         )
                         if (isReviewMode) {
                           when (item.isCorrect) {
-                            true -> Icon(Icons.Rounded.Check, contentDescription = "答对", modifier = Modifier.size(12.dp))
-                            false -> Icon(Icons.Rounded.Close, contentDescription = "答错", modifier = Modifier.size(12.dp))
+                            true -> TguIcon(name = TguIconNames.CHECK, contentDescription = "答对", size = 12.dp, tint = chipFg)
+                            false -> TguIcon(name = TguIconNames.CLOSE, contentDescription = "答错", size = 12.dp, tint = chipFg)
                             null -> Unit
                           }
                         } else if (isAnswered && !isSelected) {
@@ -647,7 +587,7 @@ internal fun ChaoxingWorkDetailView(
                             modifier = Modifier
                               .size(5.dp)
                               .clip(CircleShape)
-                              .background(MaterialTheme.colorScheme.primary),
+                              .background(MochiTheme.colorScheme.primary),
                           )
                         }
                       }
@@ -700,26 +640,26 @@ internal fun ChaoxingWorkDetailView(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                TextButton(
+                MochiButton(
                   onClick = { scrollToQuestion(idx - 1) },
                   enabled = idx > 0,
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  style = MochiButtonStyle.Text,
                 ) {
-                  Icon(Icons.Rounded.ChevronLeft, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Text("上一题", style = MaterialTheme.typography.labelMedium)
+                  TguIcon(name = TguIconNames.BACK, contentDescription = null, size = 15.dp)
+                  Text("上一题", style = MochiTheme.textStyles.labelMedium)
                 }
                 Text(
                   text = "第 ${idx + 1} / ${displayedQuestions.size} 题",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  style = MochiTheme.textStyles.labelSmall,
+                  color = MochiTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(
+                MochiButton(
                   onClick = { scrollToQuestion(idx + 1) },
                   enabled = idx < displayedQuestions.lastIndex,
-                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  style = MochiButtonStyle.Text,
                 ) {
-                  Text("下一题", style = MaterialTheme.typography.labelMedium)
-                  Icon(Icons.Rounded.ChevronRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Text("下一题", style = MochiTheme.textStyles.labelMedium)
+                  TguIcon(name = TguIconNames.CHEVRON_RIGHT, contentDescription = null, size = 15.dp)
                 }
               }
             }
@@ -727,87 +667,73 @@ internal fun ChaoxingWorkDetailView(
         }
       } else if (todo.isCompleted && !loading && detail != null) {
         item(key = "work_graded_summary") {
-          TguBentoCard(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentPadding = 16.dp,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = semantic.success,
-              )
-              Text(
-                text = "原生批阅状态",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
+          TguMochiListSection(header = "原生批阅状态") {
             Text(
               text = detail.reportSummary.ifBlank { "作业已提交，暂未解析到逐题批阅明细，可点击下方「官方页」查看原始回执。" },
-              style = MaterialTheme.typography.bodyMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              style = MochiTheme.textStyles.body,
+              color = MochiTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             )
           }
         }
       }
 
-      // 5. Offline Plain-Text Draft Editor (shown only for pending works without native form)
+      // 5. Offline Plain-Text Draft Editor
       if (!canNativeSubmit && !todo.isCompleted) {
         item(key = "work_draft_card") {
-          TguBentoCard(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentPadding = 14.dp,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            ChaoxingWorkDraftEditorBlock(
-              todo = todo,
-              existingDraft = existingDraft?.takeUnless { it.answerText.contains("tguWorkDraftV2") },
-              onSaveDraft = { text ->
-                actions.onSaveWorkDraft(
-                  todo.id,
-                  todo.courseId,
-                  todo.courseName,
-                  todo.title,
-                  text,
-                  effectiveUrl,
-                )
-              },
-              onDeleteDraft = { actions.onDeleteWorkDraft(todo.id) },
-            )
+          TguMochiListCard(showDividers = false) {
+            Box(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            ) {
+              ChaoxingWorkDraftEditorBlock(
+                todo = todo,
+                existingDraft = existingDraft?.takeUnless { it.answerText.contains("tguWorkDraftV2") },
+                onSaveDraft = { text ->
+                  actions.onSaveWorkDraft(
+                    todo.id,
+                    todo.courseId,
+                    todo.courseName,
+                    todo.title,
+                    text,
+                    effectiveUrl,
+                  )
+                },
+                onDeleteDraft = { actions.onDeleteWorkDraft(todo.id) },
+              )
+            }
           }
         }
       }
     }
 
-    // 6. Sticky Bottom Action Bar
-    AnimatedVisibility(
+    // 6. Progress & Sticky Bottom Action Bar
+    TguMochiExpandable(
       visible = loading || submitBusy || uploadBusy,
-      enter = expandVertically() + fadeIn(),
-      exit = shrinkVertically() + fadeOut(),
+      label = "work_detail_progress_bar",
       modifier = Modifier
         .align(Alignment.TopCenter)
         .fillMaxWidth(),
     ) {
-      LinearProgressIndicator(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(2.5.dp)
-          .clip(RoundedCornerShape(2.dp)),
+      MochiWavyProgressBar(
+        progress = null,
+        active = true,
+        strokeWidth = 2.5.dp,
+        modifier = Modifier.fillMaxWidth(),
       )
     }
 
-    Surface(
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      contentColor = MaterialTheme.colorScheme.onSurface,
-      shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-      shadowElevation = 6.dp,
+    TguMochiListCard(
+      showDividers = false,
       modifier = Modifier
         .align(Alignment.BottomCenter)
-        .fillMaxWidth(),
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 16.dp)
+        .padding(bottom = 8.dp),
     ) {
       val activeDetail = detail
       if (activeDetail != null && activeDetail.canNativeSubmit) {
@@ -840,7 +766,7 @@ internal fun ChaoxingWorkDetailView(
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             persistLocalStructuredDraft()
             if (effectiveUrl.isNotBlank()) {
-              actions.onOpenAuthenticatedWeb(effectiveUrl, todo.title, "已复用学习通登录态 · 官方作答页")
+              actions.onOpenAuthenticatedWeb(effectiveUrl, todo.title, "已复用学习通登录态，官方作答页")
             } else {
               onOpenExternalApp(effectiveUrl)
             }
@@ -894,107 +820,81 @@ internal fun ChaoxingWorkDetailView(
     }
   }
 
-  // Secondary Confirmation Dialog for Native Final Submission
-  if (showNativeSubmitConfirm && detail != null) {
-    val unanswered = (totalEditableQuestions - answeredCount).coerceAtLeast(0)
-    AlertDialog(
-      onDismissRequest = { showNativeSubmitConfirm = false },
-      title = { Text("确认提交作业？") },
-      text = {
-        Text(
-          text = buildString {
-            append("作业：${detail.title}\n")
-            append("已完成：$answeredCount / $totalEditableQuestions 题")
-            if (unanswered > 0) {
-              append("\n\n注意：仍有 $unanswered 题尚未作答，建议核对后再提交。")
-            }
-            if (detail.nativeFallbackReason.isNotBlank()) {
-              append("\n\n${detail.nativeFallbackReason}")
-            }
-            append("\n\n提交后将直接同步至学习通服务器，若教师未开启重做权限将无法修改。")
-          },
-          style = MaterialTheme.typography.bodyMedium,
-        )
-      },
-      confirmButton = {
-        Button(
-          enabled = !submitBusy,
-          onClick = {
-            showNativeSubmitConfirm = false
-            actions.onSubmitWork(
-              todo,
-              detail,
-              answerMap.toMap(),
-              false,
-              { fallbackUrl, hint ->
-                if (fallbackUrl.isNotBlank()) {
-                  actions.onOpenAuthenticatedWeb(fallbackUrl, todo.title, hint)
-                }
-              },
-              { actions.onClearWorkDetail() },
-            )
-          },
-        ) {
-          Text("确认提交")
+  val submitDetail = detail
+  val unanswered = (totalEditableQuestions - answeredCount).coerceAtLeast(0)
+  TguMochiConfirmDialog(
+    visible = showNativeSubmitConfirm && submitDetail != null,
+    onDismissRequest = { showNativeSubmitConfirm = false },
+    title = "确认提交作业？",
+    message = submitDetail?.let { d ->
+      buildString {
+        append("作业：${d.title}\n")
+        append("已完成：$answeredCount / $totalEditableQuestions 题")
+        if (unanswered > 0) {
+          append("\n\n注意：仍有 $unanswered 题尚未作答，建议核对后再提交。")
         }
-      },
-      dismissButton = {
-        TextButton(onClick = { showNativeSubmitConfirm = false }) { Text("再检查一下") }
-      },
-    )
-  }
+        if (d.nativeFallbackReason.isNotBlank()) {
+          append("\n\n${d.nativeFallbackReason}")
+        }
+        append("\n\n提交后将直接同步至学习通服务器，若教师未开启重做权限将无法修改。")
+      }
+    },
+    confirmLabel = "确认提交",
+    cancelLabel = "再检查一下",
+    onConfirm = {
+      val d = submitDetail ?: return@TguMochiConfirmDialog
+      showNativeSubmitConfirm = false
+      actions.onSubmitWork(
+        todo,
+        d,
+        answerMap.toMap(),
+        false,
+        { fallbackUrl, hint ->
+          if (fallbackUrl.isNotBlank()) {
+            actions.onOpenAuthenticatedWeb(fallbackUrl, todo.title, hint)
+          }
+        },
+        { actions.onClearWorkDetail() },
+      )
+    },
+  )
 
-  // Secondary Confirmation Dialog before entering official WebView submission / redo page
-  if (showWebConfirm) {
-    val plainDraft = existingDraft?.answerText?.takeUnless { it.contains("tguWorkDraftV2") }.orEmpty()
-    val hasDraft = plainDraft.isNotBlank()
-    AlertDialog(
-      onDismissRequest = { showWebConfirm = false },
-      title = { Text(if (todo.isCompleted) "前往修改 / 重做作业" else "前往提交作业") },
-      text = {
-        Text(
-          text = buildString {
-            append("将在应用内打开已复用登录态的学习通官方作业页，由你本人核对内容后手动提交。")
-            if (hasDraft) {
-              append("\n\n检测到你已保存本地离线草稿，确认后将自动复制到剪贴板，进入页面即可直接粘贴。")
-            }
-          },
-          style = MaterialTheme.typography.bodyMedium,
+  val plainDraft = existingDraft?.answerText?.takeUnless { it.contains("tguWorkDraftV2") }.orEmpty()
+  val hasDraft = plainDraft.isNotBlank()
+  TguMochiConfirmDialog(
+    visible = showWebConfirm,
+    onDismissRequest = { showWebConfirm = false },
+    title = if (todo.isCompleted) "前往修改 / 重做作业" else "前往提交作业",
+    message = buildString {
+      append("将在应用内打开已复用登录态的学习通官方作业页，由你本人核对内容后手动提交。")
+      if (hasDraft) {
+        append("\n\n检测到你已保存本地离线草稿，确认后将自动复制到剪贴板，进入页面即可直接粘贴。")
+      }
+    },
+    confirmLabel = if (hasDraft) "复制草稿并打开" else "确认打开",
+    onConfirm = {
+      showWebConfirm = false
+      if (hasDraft) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("chaoxing_work_draft", plainDraft))
+      }
+      val targetUrl = if (todo.isCompleted) {
+        detail?.hiddenFormFields?.get("_redoUrl")?.takeIf { it.isNotBlank() }
+          ?: todo.detailUrl.ifBlank { effectiveUrl }
+      } else {
+        effectiveUrl
+      }
+      if (targetUrl.isNotBlank()) {
+        actions.onOpenAuthenticatedWeb(
+          targetUrl,
+          todo.title,
+          if (hasDraft) "本地草稿已复制到剪贴板，可直接粘贴" else "已复用学习通登录态，手动核对提交",
         )
-      },
-      confirmButton = {
-        Button(
-          onClick = {
-            showWebConfirm = false
-            if (hasDraft) {
-              val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-              cm?.setPrimaryClip(ClipData.newPlainText("chaoxing_work_draft", plainDraft))
-            }
-            val targetUrl = if (todo.isCompleted) {
-              detail?.hiddenFormFields?.get("_redoUrl")?.takeIf { it.isNotBlank() }
-                ?: todo.detailUrl.ifBlank { effectiveUrl }
-            } else {
-              effectiveUrl
-            }
-            if (targetUrl.isNotBlank()) {
-              actions.onOpenAuthenticatedWeb(
-                targetUrl,
-                todo.title,
-                if (hasDraft) "本地草稿已复制到剪贴板 · 可直接粘贴" else "已复用学习通登录态 · 手动核对提交",
-              )
-            } else {
-              onOpenExternalApp(targetUrl)
-            }
-          },
-        ) {
-          Text(if (hasDraft) "复制草稿并打开" else "确认打开")
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showWebConfirm = false }) { Text("取消") }
-      },
-    )
-  }
+      } else {
+        onOpenExternalApp(targetUrl)
+      }
+    },
+  )
 
   previewAttachment?.let { att ->
     WorkNativeAttachmentPreviewDialog(
@@ -1020,55 +920,53 @@ private fun NativeSubmitBottomBar(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 14.dp, vertical = 12.dp),
+      .padding(horizontal = 12.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Button(
+    MochiButton(
       enabled = !busy,
       onClick = onRequestSubmit,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-      modifier = Modifier
-        .weight(1f)
-        .height(48.dp),
+      style = MochiButtonStyle.Filled,
+      modifier = Modifier.weight(1f),
     ) {
       if (busy) {
-        CircularProgressIndicator(
-          modifier = Modifier.size(16.dp),
-          strokeWidth = 2.dp,
-          color = MaterialTheme.colorScheme.onPrimary,
-        )
+        MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp, color = MochiTheme.colorScheme.onPrimary)
+        Spacer(modifier = Modifier.width(6.dp))
       } else {
-        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, modifier = Modifier.size(17.dp))
+        TguIcon(name = TguIconNames.SEND, contentDescription = null, size = 15.dp, tint = MochiTheme.colorScheme.onPrimary)
+        Spacer(modifier = Modifier.width(6.dp))
       }
-      Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = "提交作业 ($answeredCount/$totalCount)",
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        text = "提交作业 $answeredCount/$totalCount",
+        style = MochiTheme.textStyles.labelLarge.copy(
+          fontWeight = FontWeight.SemiBold,
+          fontFeatureSettings = "tnum",
+        ),
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
       )
     }
-    FilledTonalButton(
+    MochiButton(
       enabled = !busy,
       onClick = onCloudSave,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-      modifier = Modifier.height(48.dp),
+      style = MochiButtonStyle.Tonal,
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-      Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-      Spacer(modifier = Modifier.width(4.dp))
-      Text("暂存", style = MaterialTheme.typography.labelMedium, softWrap = false)
+      Text(
+        text = "暂存",
+        style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        softWrap = false,
+      )
     }
-    OutlinedButton(
+    MochiIconButton(
       enabled = !busy,
       onClick = onOpenWeb,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-      modifier = Modifier.height(48.dp),
+      style = MochiButtonStyle.Tonal,
     ) {
-      Icon(Icons.Rounded.Language, contentDescription = "应用内官方页", modifier = Modifier.size(16.dp))
+      TguIcon(name = TguIconNames.GLOBE, contentDescription = "应用内官方页", size = 18.dp)
     }
   }
 }
@@ -1084,47 +982,47 @@ private fun GradedReviewBottomBar(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 14.dp, vertical = 12.dp),
+      .padding(horizontal = 12.dp, vertical = 10.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Button(
+    MochiButton(
       enabled = !loading,
       onClick = onRefreshOrRedo,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-      modifier = Modifier
-        .weight(1f)
-        .height(48.dp),
+      style = MochiButtonStyle.Filled,
+      modifier = Modifier.weight(1f),
     ) {
-      Icon(
-        imageVector = if (canRedo) Icons.Rounded.EditNote else Icons.Rounded.Refresh,
+      TguIcon(
+        name = if (canRedo) TguIconNames.EDIT else TguIconNames.REFRESH,
         contentDescription = null,
-        modifier = Modifier.size(17.dp),
+        size = 15.dp,
+        tint = MochiTheme.colorScheme.onPrimary,
       )
       Spacer(modifier = Modifier.width(6.dp))
       Text(
-        text = if (canRedo) "修改 / 重做" else "刷新原生批阅",
-        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        text = if (canRedo) "修改 / 重做" else "刷新批阅",
+        style = MochiTheme.textStyles.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        softWrap = false,
       )
     }
-    FilledTonalButton(
+    MochiButton(
       onClick = onOpenWeb,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-      modifier = Modifier.height(48.dp),
+      style = MochiButtonStyle.Tonal,
+      contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
-      Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
-      Spacer(modifier = Modifier.width(4.dp))
-      Text("官方页", style = MaterialTheme.typography.labelMedium, softWrap = false)
+      Text(
+        text = "官方页",
+        style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        softWrap = false,
+      )
     }
-    OutlinedButton(
+    MochiIconButton(
       onClick = onExternalClick,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp),
-      modifier = Modifier.height(48.dp),
+      style = MochiButtonStyle.Tonal,
     ) {
-      Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "外部App", modifier = Modifier.size(16.dp))
+      TguIcon(name = TguIconNames.EXTERNAL_LINK, contentDescription = "外部App", size = 18.dp)
     }
   }
 }
@@ -1139,8 +1037,8 @@ private fun FallbackBottomBar(
   Row(
     modifier = Modifier
       .fillMaxWidth()
-      .padding(horizontal = 16.dp, vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+      .padding(horizontal = 12.dp, vertical = 10.dp),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     val ctaLabel = when {
@@ -1148,28 +1046,26 @@ private fun FallbackBottomBar(
       canRedo -> "应用内查看 / 重做"
       else -> "应用内查看批阅"
     }
-    Button(
+    MochiButton(
       onClick = onPrimaryClick,
-      shape = RoundedCornerShape(14.dp),
-      modifier = Modifier
-        .weight(1f)
-        .height(48.dp),
+      style = MochiButtonStyle.Filled,
+      modifier = Modifier.weight(1f),
     ) {
-      Icon(Icons.Rounded.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
+      TguIcon(name = TguIconNames.EDIT, contentDescription = null, size = 15.dp, tint = MochiTheme.colorScheme.onPrimary)
       Spacer(modifier = Modifier.width(6.dp))
-      Text(ctaLabel, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+      Text(
+        text = ctaLabel,
+        style = MochiTheme.textStyles.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
-    FilledTonalButton(
+    MochiIconButton(
       onClick = onExternalClick,
-      shape = RoundedCornerShape(14.dp),
-      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-      modifier = Modifier.height(48.dp),
+      style = MochiButtonStyle.Tonal,
     ) {
-      Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-      Spacer(modifier = Modifier.width(4.dp))
-      Text("外部App", style = MaterialTheme.typography.labelMedium, softWrap = false)
+      TguIcon(name = TguIconNames.EXTERNAL_LINK, contentDescription = "外部App", size = 18.dp)
     }
   }
 }
-
-

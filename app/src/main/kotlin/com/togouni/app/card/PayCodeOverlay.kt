@@ -6,8 +6,11 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,26 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +53,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -77,21 +62,39 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.togouni.app.system.BarcodeBitmaps
 import com.togouni.connector.wxykt.PayCodeReceipt
 import com.togouni.connector.wxykt.PayCodeSocketClient
-import com.togouni.core.designsystem.motion.TguMotion
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiExpandable
+import com.togouni.core.designsystem.motion.TguMochiMotion
+import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
+import com.togouni.core.designsystem.motion.tguMochiBounce
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.CampusCodeMode
 import com.togouni.core.model.PayCodeBatch
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 
 /**
- * In-window full-screen PayCode overlay (avoids separate Dialog window & mandatory FLAG_SECURE
- * blackouts during mirroring/casting). Applies max screen brightness while open, opt-in
- * FLAG_SECURE when enabled in Settings, background ZXing rendering, and single-socket POS push.
+ * In-window full-screen PayCode overlay sitting strictly above MochiNavHost.
+ * Applies max screen brightness while foreground-active, opt-in FLAG_SECURE when enabled
+ * in Settings, off-main-thread ZXing rendering, and single-socket POS settlement push.
  */
 @Composable
 fun PayCodeOverlay(
@@ -109,11 +112,20 @@ fun PayCodeOverlay(
   onDismiss: () -> Unit,
 ) {
   BackHandler(enabled = visible, onBack = onDismiss)
+  val policy = rememberTguMotionPolicy()
 
   AnimatedVisibility(
     visible = visible,
-    enter = TguMotion.overlayEnter(),
-    exit = TguMotion.overlayExit(),
+    enter = if (policy.enablePageMotion) {
+      fadeIn(TguMochiMotion.fadeIn) + scaleIn(TguMochiMotion.present, initialScale = 0.94f)
+    } else {
+      fadeIn(snap())
+    },
+    exit = if (policy.enablePageMotion) {
+      fadeOut(TguMochiMotion.fadeOut) + scaleOut(TguMochiMotion.quickSettle, targetScale = 0.96f)
+    } else {
+      fadeOut(snap())
+    },
   ) {
     val socketClient = remember(socketClientProvider) { socketClientProvider() }
     PayCodeOverlayContent(
@@ -152,6 +164,7 @@ private fun PayCodeOverlayContent(
   val latestOnPaymentSuccess by rememberUpdatedState(onPaymentSuccess)
   val latestOnForceRefreshBatch by rememberUpdatedState(onForceRefreshBatch)
   val modeOrder = remember { listOf(CampusCodeMode.PAY_CODE, CampusCodeMode.AUTH_CODE) }
+  val modeLabels = remember { persistentListOf("付款码", "身份码") }
   val modePagerState = rememberPagerState(
     initialPage = modeOrder.indexOf(mode).coerceAtLeast(0),
     pageCount = { modeOrder.size },
@@ -168,7 +181,7 @@ private fun PayCodeOverlayContent(
     if (mode != targetMode) onSelectMode(targetMode)
     modeScrollJob?.cancel()
     modeScrollJob = scope.launch {
-      modePagerState.animateScrollToPage(targetPage, animationSpec = tween(200, easing = FastOutSlowInEasing))
+      modePagerState.animateScrollToPage(targetPage, animationSpec = TguMochiMotion.page)
     }
   }
 
@@ -191,6 +204,7 @@ private fun PayCodeOverlayContent(
       navigateToMode(mode)
     }
   }
+
   var isForegroundActive by remember {
     mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
   }
@@ -225,14 +239,12 @@ private fun PayCodeOverlayContent(
     if (clearReceipt) latestReceipt = null
   }
 
-  // Re-evaluate active code whenever returning to foreground.
   LaunchedEffect(isForegroundActive) {
     if (isForegroundActive) {
       slotEvalEpochMs = System.currentTimeMillis()
     }
   }
 
-  // Close WebSocket cleanly when overlay exits.
   DisposableEffect(socketClient) {
     onDispose {
       socketConnected = false
@@ -283,7 +295,6 @@ private fun PayCodeOverlayContent(
     rotationAnchorEpochMs = slotAnchorEpochMs,
   )
 
-  // Auto-refresh once when an active batch is exhausted/expired while in foreground.
   LaunchedEffect(isForegroundActive, mode, batch?.fetchedAtEpochMs, activeBarcode, isLoading, errorMessage) {
     val fetchedAt = batch?.fetchedAtEpochMs ?: return@LaunchedEffect
     if (isForegroundActive && activeBarcode == null && !isLoading && errorMessage.isNullOrBlank() && autoRefreshedBatchKey != fetchedAt) {
@@ -292,8 +303,7 @@ private fun PayCodeOverlayContent(
     }
   }
 
-  // Render QR + Code128 off the main thread while retaining the previous valid bitmap for this mode
-  // so barcode rotation never flashes a loading spinner.
+  // Render QR + Code128 off main thread while retaining previous bitmap for smooth rotation.
   var renderedBitmaps by remember(mode) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
   LaunchedEffect(mode, activeBarcode) {
     val code = activeBarcode
@@ -312,7 +322,7 @@ private fun PayCodeOverlayContent(
     }
   }
 
-  // Connect WebSocket ONLY in foreground PAY_CODE mode; disconnect cleanly when paused/backgrounded.
+  // Connect WebSocket ONLY in foreground PAY_CODE mode.
   LaunchedEffect(isForegroundActive, mode, activeBarcode) {
     if (!isForegroundActive || mode != CampusCodeMode.PAY_CODE) {
       if (socketConnected) {
@@ -330,7 +340,6 @@ private fun PayCodeOverlayContent(
     }
   }
 
-  // Collect real-time POS settlement push -> display receipt, invalidate spent barcode, refresh wallet balance.
   LaunchedEffect(socketClient) {
     socketClient.receipts.collect { receipt ->
       latestReceipt = receipt
@@ -354,7 +363,7 @@ private fun PayCodeOverlayContent(
       ),
     contentAlignment = Alignment.Center,
   ) {
-    Surface(
+    MochiSurface(
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp, vertical = 16.dp)
@@ -363,9 +372,9 @@ private fun PayCodeOverlayContent(
           indication = null,
           onClick = {},
         ),
-      shape = MaterialTheme.shapes.extraLarge,
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      tonalElevation = 6.dp,
+      shape = MochiRoundedRectangle(28.dp),
+      color = MochiTheme.colorScheme.surfaceContainerLow,
+      contentColor = MochiTheme.colorScheme.onSurface,
     ) {
       Column(
         modifier = Modifier
@@ -379,70 +388,78 @@ private fun PayCodeOverlayContent(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column {
+          Column(modifier = Modifier.weight(1f)) {
             Text(
               text = if (visualMode == CampusCodeMode.PAY_CODE) "校园付款码" else "校园身份码",
-              style = MaterialTheme.typography.titleLarge,
+              style = MochiTheme.textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
+              color = MochiTheme.colorScheme.onSurface,
             )
             Text(
-              text = if (visualMode == CampusCodeMode.PAY_CODE) "食堂 · 商超 POS 扫码消费" else "门禁 · 图书馆 · 校内身份核验",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              text = if (visualMode == CampusCodeMode.PAY_CODE) {
+                "食堂与商超 POS 扫码消费"
+              } else {
+                "门禁、图书馆与校内身份核验"
+              },
+              style = MochiTheme.textStyles.labelSmall,
+              color = MochiTheme.colorScheme.onSurfaceVariant,
             )
           }
-          IconButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = "关闭校园码")
+          MochiIconButton(
+            onClick = onDismiss,
+            size = MochiButtonDefaults.IconSizeSmall,
+            style = MochiButtonStyle.Tonal,
+          ) {
+            TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭校园码", size = 18.dp)
           }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
+        MochiSegmentedControl(
+          selectedIndex = modeOrder.indexOf(visualMode).coerceAtLeast(0),
+          onSelect = { idx -> navigateToMode(modeOrder[idx]) },
+          items = modeLabels,
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          FilterChip(
-            selected = visualMode == CampusCodeMode.PAY_CODE,
-            onClick = { navigateToMode(CampusCodeMode.PAY_CODE) },
-            label = { Text("付款码") },
-            leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            modifier = Modifier.weight(1f),
-          )
-          FilterChip(
-            selected = visualMode == CampusCodeMode.AUTH_CODE,
-            onClick = { navigateToMode(CampusCodeMode.AUTH_CODE) },
-            label = { Text("身份码") },
-            leadingIcon = { Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            modifier = Modifier.weight(1f),
-          )
-        }
+        )
 
-        if (mode == CampusCodeMode.PAY_CODE && latestReceipt != null) {
-          val r = latestReceipt!!
-          val semantic = MaterialTheme.tguSemanticColors
-          Surface(
+        TguMochiExpandable(
+          visible = mode == CampusCodeMode.PAY_CODE && latestReceipt != null,
+          label = "pay_code_receipt",
+        ) {
+          val r = latestReceipt ?: return@TguMochiExpandable
+          val semantic = MochiTheme.tguSemanticColors
+          MochiSurface(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(vertical = 8.dp),
-            shape = MaterialTheme.shapes.medium,
+              .padding(top = 10.dp)
+              .tguMochiBounce(trigger = r),
+            shape = MochiRoundedRectangle(14.dp),
             color = semantic.successContainer,
+            contentColor = semantic.onSuccessContainer,
           ) {
             Row(
-              modifier = Modifier.padding(12.dp),
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = semantic.onSuccessContainer)
+              TguIcon(
+                name = TguIconNames.CHECK_CIRCLE,
+                contentDescription = null,
+                tint = semantic.onSuccessContainer,
+                size = 18.dp,
+              )
               Spacer(modifier = Modifier.width(8.dp))
               Text(
-                text = "支付成功 ${r.amount.formatYuan()} · ${r.payName}",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                text = "支付成功 ${r.amount.formatYuan()}（${r.payName}）",
+                style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = semantic.onSuccessContainer,
               )
             }
           }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         HorizontalPager(
           state = modePagerState,
@@ -457,145 +474,141 @@ private fun PayCodeOverlayContent(
           ) {
             if (pageMode != mode) {
               Box(modifier = Modifier.height(260.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                MochiProgressRing(progress = null, size = 28.dp, strokeWidth = 2.5.dp)
               }
-            } else when {
-          isLoading && activeBarcode == null -> {
-            Box(modifier = Modifier.height(260.dp), contentAlignment = Alignment.Center) {
-              CircularProgressIndicator()
-            }
-          }
-          activeBarcode != null -> {
-            Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White)
-                .padding(16.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              val bitmaps = renderedBitmaps
-              if (bitmaps == null) {
-                Box(modifier = Modifier.height(296.dp), contentAlignment = Alignment.Center) {
-                  CircularProgressIndicator()
+            } else {
+              when {
+                isLoading && activeBarcode == null -> {
+                  Box(modifier = Modifier.height(260.dp), contentAlignment = Alignment.Center) {
+                    MochiProgressRing(progress = null, size = 32.dp, strokeWidth = 3.dp)
+                  }
                 }
-              } else {
-                Image(
-                  bitmap = bitmaps.first,
-                  contentDescription = "一卡通条形码",
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .height(68.dp),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Image(
-                  bitmap = bitmaps.second,
-                  contentDescription = "一卡通二维码",
-                  modifier = Modifier.size(216.dp),
-                )
-              }
-              Spacer(modifier = Modifier.height(8.dp))
-              Text(
-                text = activeBarcode.chunked(4).joinToString(" "),
-                style = MaterialTheme.typography.labelLarge,
-                color = Color(0xFF1A1C1E),
-              )
-            }
+                activeBarcode != null -> {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .clip(MochiRoundedRectangle(20.dp))
+                      .background(Color.White)
+                      .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                  ) {
+                    val bitmaps = renderedBitmaps
+                    if (bitmaps == null) {
+                      Box(modifier = Modifier.height(296.dp), contentAlignment = Alignment.Center) {
+                        MochiProgressRing(progress = null, size = 30.dp, strokeWidth = 3.dp)
+                      }
+                    } else {
+                      Image(
+                        bitmap = bitmaps.first,
+                        contentDescription = "一卡通条形码",
+                        modifier = Modifier
+                          .fillMaxWidth()
+                          .height(68.dp),
+                      )
+                      Spacer(modifier = Modifier.height(12.dp))
+                      Image(
+                        bitmap = bitmaps.second,
+                        contentDescription = "一卡通二维码",
+                        modifier = Modifier.size(216.dp),
+                      )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                      text = activeBarcode.chunked(4).joinToString(" "),
+                      style = MochiTheme.textStyles.labelLarge.copy(fontFeatureSettings = "tnum"),
+                      color = Color(0xFF1A1C1E),
+                    )
+                  }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            PayCodeCountdownSection(
-              batch = batch,
-              slotAnchorEpochMs = slotAnchorEpochMs,
-              isForegroundActive = isForegroundActive,
-              antiScreenshotEnabled = antiScreenshotEnabled,
-              onSlotBoundaryCrossed = { nowMs -> slotEvalEpochMs = nowMs },
-            )
-            if (!errorMessage.isNullOrBlank()) {
-              Spacer(modifier = Modifier.height(6.dp))
-              Text(
-                text = errorMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-              )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              FilledTonalButton(
-                onClick = { advanceToNextCode(clearReceipt = true) },
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                modifier = Modifier.weight(1f),
-              ) {
-                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("换一个码", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              }
-              FilledTonalButton(
-                onClick = {
-                  latestReceipt = null
-                  onForceRefreshBatch()
-                },
-                enabled = !isLoading,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                modifier = Modifier.weight(1f),
-              ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("拉取新批次", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-              }
-            }
-          }
-          batch != null && errorMessage.isNullOrBlank() -> {
-            Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 24.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Text(
-                text = "当前批次离线码已用完或过期",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Button(onClick = onForceRefreshBatch, enabled = !isLoading) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(if (mode == CampusCodeMode.PAY_CODE) "拉取新批次付款码" else "拉取新批次身份码")
-              }
-            }
-          }
-          else -> {
-            Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 24.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Text(
-                text = errorMessage ?: if (mode == CampusCodeMode.PAY_CODE) "尚未绑定校园一卡通，无法生成付款码" else "尚未绑定校园一卡通，无法生成身份码",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                OutlinedButton(onClick = onForceRefreshBatch, enabled = !isLoading) {
-                  Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text("重试")
+                  Spacer(modifier = Modifier.height(12.dp))
+                  PayCodeCountdownSection(
+                    batch = batch,
+                    slotAnchorEpochMs = slotAnchorEpochMs,
+                    isForegroundActive = isForegroundActive,
+                    antiScreenshotEnabled = antiScreenshotEnabled,
+                    onSlotBoundaryCrossed = { nowMs -> slotEvalEpochMs = nowMs },
+                  )
+                  if (!errorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                      text = errorMessage,
+                      style = MochiTheme.textStyles.bodySmall,
+                      color = MochiTheme.colorScheme.error,
+                    )
+                  }
+                  Spacer(modifier = Modifier.height(14.dp))
+                  MochiButtonGroup(modifier = Modifier.fillMaxWidth()) {
+                    MochiButton(
+                      onClick = { advanceToNextCode(clearReceipt = true) },
+                      style = MochiButtonStyle.Tonal,
+                      modifier = Modifier.weight(1f),
+                    ) {
+                      Text("换一个码", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                    MochiButton(
+                      onClick = {
+                        latestReceipt = null
+                        onForceRefreshBatch()
+                      },
+                      enabled = !isLoading,
+                      style = MochiButtonStyle.Tonal,
+                      modifier = Modifier.weight(1f),
+                    ) {
+                      Text("拉取新批次", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                  }
                 }
-                Button(onClick = onOpenCardLogin) {
-                  Text("去登录校园一卡通")
+                batch != null && errorMessage.isNullOrBlank() -> {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    Text(
+                      text = "当前批次离线码已用完或过期",
+                      style = MochiTheme.textStyles.bodyMedium.copy(textAlign = TextAlign.Center),
+                      color = MochiTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MochiButton(onClick = onForceRefreshBatch, enabled = !isLoading) {
+                      Text(if (mode == CampusCodeMode.PAY_CODE) "拉取新批次付款码" else "拉取新批次身份码")
+                    }
+                  }
+                }
+                else -> {
+                  Column(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    Text(
+                      text = errorMessage ?: if (mode == CampusCodeMode.PAY_CODE) {
+                        "尚未绑定校园一卡通，无法生成付款码"
+                      } else {
+                        "尚未绑定校园一卡通，无法生成身份码"
+                      },
+                      style = MochiTheme.textStyles.bodyMedium.copy(textAlign = TextAlign.Center),
+                      color = MochiTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MochiButtonGroup {
+                      MochiButton(
+                        onClick = onForceRefreshBatch,
+                        enabled = !isLoading,
+                        style = MochiButtonStyle.Tonal,
+                      ) {
+                        Text("重试", maxLines = 1, softWrap = false)
+                      }
+                      MochiButton(onClick = onOpenCardLogin) {
+                        Text("去登录一卡通", maxLines = 1, softWrap = false)
+                      }
+                    }
+                  }
                 }
               }
             }
-          }
-        }
           }
         }
       }
@@ -638,21 +651,21 @@ private fun PayCodeCountdownSection(
   val secondsRemaining = interval - (elapsedSec % interval)
   val intervalFloat = interval.toFloat()
 
-  LinearProgressIndicator(
-    progress = { (secondsRemaining / intervalFloat).coerceIn(0f, 1f) },
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(4.dp)),
+  MochiWavyProgressBar(
+    progress = (secondsRemaining / intervalFloat).coerceIn(0f, 1f),
+    active = false,
+    amplitude = 0.dp,
+    modifier = Modifier.fillMaxWidth(),
   )
   Spacer(modifier = Modifier.height(6.dp))
   Text(
     text = if (antiScreenshotEnabled) {
-      "${secondsRemaining}s 后自动换码 · 已开启防截屏与高亮模式"
+      "${secondsRemaining}s 后自动换码，已开启防截屏与高亮模式"
     } else {
-      "${secondsRemaining}s 后自动换码 · 高亮模式（防截屏可在设置开启）"
+      "${secondsRemaining}s 后自动换码，高亮模式（防截屏可在设置开启）"
     },
-    style = MaterialTheme.typography.labelMedium,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    style = MochiTheme.textStyles.labelSmall.copy(textAlign = TextAlign.Center),
+    color = MochiTheme.colorScheme.onSurfaceVariant,
   )
 }
 

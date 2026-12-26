@@ -36,12 +36,10 @@ dependencies {
   api(libs.androidx.compose.ui)
   api(libs.androidx.compose.ui.graphics)
   api(libs.androidx.compose.foundation)
-  api(libs.androidx.compose.material3)
-  api(libs.androidx.compose.material.icons.extended)
   api(libs.androidx.compose.ui.tooling.preview)
   debugImplementation(libs.androidx.compose.ui.tooling)
 
-  api(libs.haze)
-  api(libs.haze.blur)
-  api(libs.haze.glass)
+  api(libs.mochi.compose)
+  api(libs.mochi.icons)
+  api(libs.kotlinx.collections.immutable)
 }

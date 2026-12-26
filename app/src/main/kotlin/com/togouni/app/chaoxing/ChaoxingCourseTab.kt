@@ -2,46 +2,20 @@ package com.togouni.app.chaoxing
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,25 +24,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.ChaoxingExpansionState
 import com.togouni.app.hub.TguChaoxingActions
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguStatusPill
+import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiSubPageTransition
 import com.togouni.core.model.ChaoxingChapterNode
 import com.togouni.core.model.ChaoxingCourse
 import com.togouni.core.model.ChaoxingNotice
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSearchBar
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.theme.MochiTheme
 
 // ============================================================================
-// Tab 2: 课程与章节 (2-Column Bento Grid + Unified Level-3 Accordion Tree)
+// Tab 2: 课程与章节 (Unified Mochi Course Directory + Level-3 Accordion Tree)
 // ============================================================================
 
 private data class ChapterAccordionGroup(
@@ -95,7 +77,6 @@ internal fun ChaoxingCourseChaptersTab(
     courses.firstOrNull { it.courseId == expansion.selectedCourseId }
   }
   val activeDetailCourse = if (viewingCourseDetail) selectedCourse else null
-  val courseRows = remember(courses) { courses.chunked(2) }
 
   val chapterGroups = remember(expansion.chapters) {
     buildChapterAccordionGroups(expansion.chapters)
@@ -120,7 +101,6 @@ internal fun ChaoxingCourseChaptersTab(
     }
   }
 
-  // Sync Level-3 course header into unified TguSecondaryScaffold top bar
   LaunchedEffect(activeDetailCourse, chapterGroups.size, expansion.chapters.size, expansion.chaptersLoading) {
     val course = activeDetailCourse
     if (course != null) {
@@ -129,7 +109,7 @@ internal fun ChaoxingCourseChaptersTab(
           title = course.courseName,
           subtitle = listOfNotNull(
             course.teacherName.takeIf(String::isNotBlank),
-            if (expansion.chapters.isNotEmpty()) "共 ${chapterGroups.size} 章 · ${expansion.chapters.size} 节" else "章节大纲",
+            if (expansion.chapters.isNotEmpty()) "共 ${chapterGroups.size} 章 ${expansion.chapters.size} 节" else "章节大纲",
           ).joinToString(" · "),
           onBack = {
             viewingCourseDetail = false
@@ -152,158 +132,104 @@ internal fun ChaoxingCourseChaptersTab(
     onDispose { onSubPageHeaderChange(null) }
   }
 
-  val animatedCourseCount by animateIntAsState(
-    targetValue = courses.size,
-    animationSpec = tween(360),
-    label = "course_count_kpi",
-  )
-
-  AnimatedContent(
+  TguMochiSubPageTransition(
     targetState = activeDetailCourse,
-    transitionSpec = {
-      val enteringDetail = targetState != null
-      val dir = if (enteringDetail) 1 else -1
-      (slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * it / 5 } +
-        fadeIn(tween(200, easing = FastOutSlowInEasing)))
-        .togetherWith(
-          slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -dir * it / 6 } +
-            fadeOut(tween(150, easing = FastOutSlowInEasing)),
-        )
-    },
+    isForward = { _, target -> target != null },
     label = "course_level_transition",
     modifier = Modifier.fillMaxSize(),
   ) { detailCourse ->
     if (detailCourse == null) {
-      // Level 2: Course Bento Grid
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 2.dp, bottom = bottomContentPadding + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        flingBehavior = MochiScrollDefaults.flingBehavior(),
       ) {
-        item(key = "course_hero_kpi") {
-          TguBentoCard(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
-            contentPadding = 16.dp,
-            modifier = Modifier
-              .fillMaxWidth()
-              .heightIn(min = 96.dp),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(30.dp),
-              ) {
-                Box(contentAlignment = Alignment.Center) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                  )
-                }
-              }
-              Text(
-                text = "学习通课程目录",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              Text(
-                text = "$animatedCourseCount",
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = MaterialTheme.colorScheme.onSurface,
-              )
-              Text(
-                text = "门课程 · 点选浏览章节大纲与资料",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 5.dp),
-              )
-            }
-          }
+        item(key = "course_hero_stage") {
+          TguMochiHeroStage(
+            eyebrow = "学习通课程",
+            headline = "${courses.size} 门课程",
+            subtitle = "点选课程浏览章节大纲、教师公告与教学资料",
+          )
         }
 
         if (courses.isEmpty()) {
           item(key = "courses_empty") {
-            TguBentoCard(
-              containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-              contentPadding = 16.dp,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-              ) {
-                Surface(
-                  shape = CircleShape,
-                  color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                  contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(48.dp),
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(24.dp))
-                  }
-                }
-                Text(
-                  text = "暂无已同步课程，请点击右上角刷新同步学习通课程列表。",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
+            TguMochiEmptyState(
+              title = "暂无已同步课程",
+              message = "请点击右上角刷新同步学习通课程列表。",
+              iconName = TguIconNames.CHAOXING_COURSE,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            )
           }
         } else {
-          items(courseRows, key = { row -> "crow_${row.first().courseId}" }) { rowCourses ->
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              rowCourses.forEach { course ->
-                CourseBentoGridCard(
-                  course = course,
-                  onOpenChapters = {
+          item(key = "course_directory_section") {
+            TguMochiListSection(header = "全部课程 · ${courses.size}") {
+              courses.forEach { course ->
+                TguMochiListRow(
+                  title = course.courseName,
+                  subtitle = course.teacherName.ifBlank {
+                    if (course.clazzId.isNotBlank()) "点击查看章节大纲" else "需刷新补全班级号"
+                  },
+                  leading = {
+                    TguIcon(
+                      name = TguIconNames.CHAOXING_COURSE,
+                      contentDescription = null,
+                      tint = MochiTheme.colorScheme.onSurfaceVariant,
+                      size = 20.dp,
+                    )
+                  },
+                  leadingStyle = MochiListLeadingStyle.Symbol,
+                  trailing = if (course.clazzId.isNotBlank()) {
+                    {
+                      MochiIconButton(
+                        onClick = {
+                          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                          actions.onOpenCourseHome(course)
+                        },
+                        size = MochiButtonDefaults.IconSizeSmall,
+                        style = MochiButtonStyle.Text,
+                      ) {
+                        TguIcon(
+                          name = TguIconNames.EXTERNAL_LINK,
+                          contentDescription = "打开课程主页",
+                          tint = MochiTheme.colorScheme.onSurfaceVariant,
+                          size = 16.dp,
+                        )
+                      }
+                    }
+                  } else {
+                    null
+                  },
+                  chevron = true,
+                  onClick = {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     chapterFilter = ""
                     viewingCourseDetail = true
                     actions.onLoadCourseChapters(course)
                   },
-                  onOpenHome = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    actions.onOpenCourseHome(course)
-                  },
-                  modifier = Modifier.weight(1f),
                 )
-              }
-              if (rowCourses.size == 1) {
-                Spacer(modifier = Modifier.weight(1f))
               }
             }
           }
         }
       }
     } else {
-      // Level 3: Accordion Chapter Tree (unified top bar handles title, back, web link, refresh)
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 2.dp, bottom = bottomContentPadding + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        flingBehavior = MochiScrollDefaults.flingBehavior(),
       ) {
         if (expansion.chaptersLoading) {
           item(key = "chapters_loading_bar") {
-            LinearProgressIndicator(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .clip(RoundedCornerShape(1.dp)),
+            MochiWavyProgressBar(
+              progress = null,
+              active = true,
+              strokeWidth = 2.dp,
+              modifier = Modifier.fillMaxWidth(),
             )
           }
         }
@@ -316,48 +242,18 @@ internal fun ChaoxingCourseChaptersTab(
             )
         }.take(5)
         if (courseNotices.isNotEmpty()) {
-          item(key = "course_notices_card") {
-            TguBentoCard(
-              containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-              contentPadding = 12.dp,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              ChaoxingSectionLabel(title = "本课教师公告", count = courseNotices.size)
-              Spacer(modifier = Modifier.height(6.dp))
-              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                courseNotices.forEach { notice ->
-                  Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .clip(RoundedCornerShape(12.dp))
-                      .clickable {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onInspectNotice(notice)
-                      },
-                  ) {
-                    Column(
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                      verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                      Text(
-                        text = notice.title,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                      )
-                      if (notice.publishedAt.isNotBlank()) {
-                        Text(
-                          text = notice.publishedAt,
-                          style = MaterialTheme.typography.labelSmall,
-                          color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                      }
-                    }
-                  }
-                }
+          item(key = "course_notices_section") {
+            TguMochiListSection(header = "本课教师公告 · ${courseNotices.size}") {
+              courseNotices.forEach { notice ->
+                TguMochiListRow(
+                  title = notice.title,
+                  subtitle = notice.publishedAt.takeIf(String::isNotBlank),
+                  chevron = true,
+                  onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onInspectNotice(notice)
+                  },
+                )
               }
             }
           }
@@ -365,13 +261,10 @@ internal fun ChaoxingCourseChaptersTab(
 
         if (expansion.chapters.size > 10) {
           item(key = "chapter_filter") {
-            OutlinedTextField(
-              value = chapterFilter,
-              onValueChange = { chapterFilter = it },
-              placeholder = { Text("筛选章节关键词或序号", style = MaterialTheme.typography.bodySmall) },
-              leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              singleLine = true,
-              shape = RoundedCornerShape(16.dp),
+            MochiSearchBar(
+              query = chapterFilter,
+              onQueryChange = { chapterFilter = it },
+              placeholder = "筛选章节关键词或序号",
               modifier = Modifier.fillMaxWidth(),
             )
           }
@@ -379,17 +272,18 @@ internal fun ChaoxingCourseChaptersTab(
 
         if (!expansion.chaptersLoading && filteredGroups.isEmpty()) {
           item(key = "chapters_empty") {
-            TguBentoCard(contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
-              Text(
-                text = if (chapterFilter.isBlank()) {
-                  "该课程暂无公开章节节点，可点击右上角打开课程主页查看完整资料。"
-                } else {
-                  "未匹配到相关章节。"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
+            TguMochiEmptyState(
+              title = if (chapterFilter.isBlank()) "暂无公开章节节点" else "未匹配到相关章节",
+              message = if (chapterFilter.isBlank()) {
+                "可点击右上角打开课程主页查看完整资料。"
+              } else {
+                "请尝试更换关键词重新筛选。"
+              },
+              iconName = TguIconNames.CHAOXING_COURSE,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            )
           }
         } else {
           val isSearching = chapterFilter.isNotBlank()
@@ -397,165 +291,76 @@ internal fun ChaoxingCourseChaptersTab(
             val header = group.header
             val hasChildren = group.children.isNotEmpty()
             val isExpanded = isSearching || header.id !in collapsedChapters
+            val headerTitle = listOfNotNull(
+              header.label.takeIf(String::isNotBlank),
+              header.name.takeIf(String::isNotBlank),
+            ).joinToString(" ")
 
-            item(key = "chap_hdr_${header.id}") {
-              TguBentoCard(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentPadding = 13.dp,
-                onClick = {
-                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                  if (hasChildren && !isSearching) {
-                    collapsedChapters = if (isExpanded) {
-                      collapsedChapters + header.id
+            item(key = "chap_group_${header.id}") {
+              TguMochiListSection {
+                TguMochiListRow(
+                  title = headerTitle,
+                  value = if (hasChildren) "${group.children.size} 节" else null,
+                  trailing = {
+                    TguIcon(
+                      name = when {
+                        !hasChildren -> TguIconNames.EXTERNAL_LINK
+                        isExpanded -> TguIconNames.CHEVRON_UP
+                        else -> TguIconNames.CHEVRON_DOWN
+                      },
+                      contentDescription = when {
+                        !hasChildren -> "打开章节"
+                        isExpanded -> "收起章节"
+                        else -> "展开章节"
+                      },
+                      tint = MochiTheme.colorScheme.onSurfaceVariant,
+                      size = if (hasChildren) 18.dp else 16.dp,
+                    )
+                  },
+                  onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    if (hasChildren && !isSearching) {
+                      collapsedChapters = if (isExpanded) {
+                        collapsedChapters + header.id
+                      } else {
+                        collapsedChapters - header.id
+                      }
                     } else {
-                      collapsedChapters - header.id
+                      actions.onOpenChapterWeb(detailCourse, header.id)
                     }
-                  } else {
-                    actions.onOpenChapterWeb(detailCourse, header.id)
-                  }
-                },
-                modifier = Modifier.fillMaxWidth(),
-              ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  if (header.label.isNotBlank()) {
-                    Text(
-                      text = header.label,
-                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                      color = MaterialTheme.colorScheme.primary,
-                    )
-                  }
-                  Text(
-                    text = header.name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                  )
-                  if (hasChildren) {
-                    TguStatusPill(
-                      label = "${group.children.size} 节",
-                      dotColor = MaterialTheme.colorScheme.primary,
-                      containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                      contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Icon(
-                      imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                      contentDescription = if (isExpanded) "收起章节" else "展开章节",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  } else {
-                    Icon(
-                      imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                      contentDescription = "打开章节",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.size(16.dp),
+                  },
+                )
+                if (hasChildren && isExpanded) {
+                  group.children.forEach { child ->
+                    val childTitle = listOfNotNull(
+                      child.label.takeIf(String::isNotBlank),
+                      child.name.takeIf(String::isNotBlank),
+                    ).joinToString(" ")
+                    val indent = ((child.layer - 1).coerceIn(1, 3) * 12).dp
+                    TguMochiListRow(
+                      title = childTitle,
+                      trailing = {
+                        TguIcon(
+                          name = TguIconNames.EXTERNAL_LINK,
+                          contentDescription = "打开章节",
+                          tint = MochiTheme.colorScheme.onSurfaceVariant,
+                          size = 15.dp,
+                        )
+                      },
+                      onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        actions.onOpenChapterWeb(detailCourse, child.id)
+                      },
+                      modifier = Modifier.padding(start = indent),
                     )
                   }
                 }
               }
             }
-
-            if (hasChildren && isExpanded) {
-              items(group.children, key = { "chap_sub_${it.id}" }) { child ->
-                ChapterChildRow(
-                  node = child,
-                  onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    actions.onOpenChapterWeb(detailCourse, child.id)
-                  },
-                )
-              }
-            }
           }
         }
       }
     }
-  }
-}
-
-@Composable
-private fun CourseBentoGridCard(
-  course: ChaoxingCourse,
-  onOpenChapters: () -> Unit,
-  onOpenHome: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val palette = courseTintPalette(course.courseId)
-  TguBentoCard(
-    contentPadding = 14.dp,
-    onClick = onOpenChapters,
-    modifier = modifier.heightIn(min = 122.dp),
-  ) {
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(
-          modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(palette.first),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-            contentDescription = null,
-            tint = palette.second,
-            modifier = Modifier.size(18.dp),
-          )
-        }
-        if (course.clazzId.isNotBlank()) {
-          IconButton(
-            onClick = onOpenHome,
-            modifier = Modifier.size(28.dp),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-              contentDescription = "打开课程主页",
-              tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(15.dp),
-            )
-          }
-        }
-      }
-      Text(
-        text = course.courseName,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Text(
-        text = course.teacherName.ifBlank {
-          if (course.clazzId.isNotBlank()) "点击查看章节" else "需刷新补全班级号"
-        },
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
-}
-
-@Composable
-private fun courseTintPalette(courseId: String): Pair<Color, Color> {
-  val scheme = MaterialTheme.colorScheme
-  val index = (courseId.hashCode() and 0x7FFFFFFF) % 4
-  return when (index) {
-    0 -> scheme.primaryContainer to scheme.onPrimaryContainer
-    1 -> scheme.secondaryContainer to scheme.onSecondaryContainer
-    2 -> scheme.tertiaryContainer to scheme.onTertiaryContainer
-    else -> scheme.surfaceContainerHighest to scheme.primary
   }
 }
 
@@ -580,47 +385,4 @@ private fun buildChapterAccordionGroups(chapters: List<ChaoxingChapterNode>): Li
     groups += ChapterAccordionGroup(hdr, currentChildren.toList())
   }
   return groups
-}
-
-@Composable
-private fun ChapterChildRow(
-  node: ChaoxingChapterNode,
-  onClick: () -> Unit,
-) {
-  val indent = ((node.layer - 1).coerceIn(1, 3) * 12).dp
-  TguBentoCard(
-    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-    contentPadding = 11.dp,
-    onClick = onClick,
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(start = indent),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      if (node.label.isNotBlank()) {
-        Text(
-          text = node.label,
-          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-          color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-      }
-      Text(
-        text = node.name,
-        style = MaterialTheme.typography.bodySmall,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      Icon(
-        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-        contentDescription = "打开章节",
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(14.dp),
-      )
-    }
-  }
 }

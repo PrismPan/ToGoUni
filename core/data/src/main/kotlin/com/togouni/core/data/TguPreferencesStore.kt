@@ -44,6 +44,7 @@ private val Context.tguPrefsDataStore: DataStore<Preferences> by preferencesData
 
 data class TguAppPreferences(
   val themeModeKey: String = "SYSTEM",
+  val pureBlackDark: Boolean = false,
   val layoutModeKey: String = "AUTO",
   val visualPerformanceTierKey: String = "HIGH",
   val customWallpaperPath: String? = null,
@@ -187,6 +188,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
       emit(
         TguAppPreferences(
           themeModeKey = p[KEY_THEME_MODE] ?: "SYSTEM",
+          pureBlackDark = p[KEY_PURE_BLACK_DARK] ?: false,
           layoutModeKey = p[KEY_LAYOUT_MODE] ?: "AUTO",
           visualPerformanceTierKey = p[KEY_VISUAL_PERFORMANCE_TIER] ?: "HIGH",
           customWallpaperPath = p[KEY_CUSTOM_WALLPAPER_PATH],
@@ -251,6 +253,10 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
 
   suspend fun setThemeModeKey(key: String) {
     appContext.tguPrefsDataStore.edit { it[KEY_THEME_MODE] = key }
+  }
+
+  suspend fun setPureBlackDark(enabled: Boolean) {
+    appContext.tguPrefsDataStore.edit { it[KEY_PURE_BLACK_DARK] = enabled }
   }
 
   suspend fun setLayoutModeKey(key: String) {
@@ -687,6 +693,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     private val KEY_JWXS_REMEMBER_CREDENTIALS = booleanPreferencesKey("jwxs_remember_credentials")
     private val KEY_JWXS_DEFAULT_FREE_ZONE = stringPreferencesKey("jwxs_default_free_zone")
     private val KEY_JWXS_FREE_CLASSROOM_CACHE_JSON = stringPreferencesKey("jwxs_free_classroom_cache_json")
+    private val KEY_PURE_BLACK_DARK = booleanPreferencesKey("pure_black_dark")
 
     private val TERM_CODE_REGEX = Regex("""^(\d{4})-(\d{4})-([12])(?:-.*)?$""")
 

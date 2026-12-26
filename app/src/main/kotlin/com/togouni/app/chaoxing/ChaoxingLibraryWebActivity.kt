@@ -26,41 +26,45 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.togouni.app.ToGoUniApplication
 import com.togouni.connector.chaoxing.ChaoxingSignInEngine
-import com.togouni.core.designsystem.theme.TguTheme
+import com.togouni.core.data.TguAppPreferences
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguMochiRoot
+import com.togouni.core.designsystem.theme.TguThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.navigation.MochiTitleBar
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 import java.util.Locale
 import kotlin.coroutines.resume
 
@@ -357,11 +361,10 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
       )
     }
 
-  @OptIn(ExperimentalMaterial3Api::class)
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
+    mochiEnableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
 
     val titleText = intent.getStringExtra(EXTRA_TITLE) ?: "天工大图书馆选座"
     val hintText = intent.getStringExtra(EXTRA_HINT).orEmpty()
@@ -372,8 +375,10 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
       return
     }
     setResult(RESULT_OK)
+    val prefsStore = (application as ToGoUniApplication).container.preferencesStore
 
     setContent {
+      val prefs by prefsStore.preferences.collectAsStateWithLifecycle(initialValue = TguAppPreferences())
       BackHandler {
         val current = webView
         if (current != null && current.canGoBack()) {
@@ -383,55 +388,48 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
         }
       }
 
-      TguTheme {
+      TguMochiRoot(
+        themeMode = TguThemeMode.fromKey(prefs.themeModeKey),
+        pureBlackDark = prefs.pureBlackDark,
+        performanceTier = VisualPerformanceTier.fromKey(prefs.visualPerformanceTierKey),
+        enableThemeReveal = false,
+      ) {
         var progress by remember { mutableIntStateOf(0) }
         Column(
           modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding(),
+            .background(MochiDefaults.groupedBackground())
+            .navigationBarsPadding(),
         ) {
-          TopAppBar(
-            title = {
-              Column {
-                Text(
-                  text = titleText,
-                  style = MaterialTheme.typography.titleMedium,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                if (hintText.isNotBlank()) {
-                  Text(
-                    text = hintText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              }
-            },
+          MochiTitleBar(
+            title = titleText,
+            subtitle = hintText.takeIf(String::isNotBlank),
             navigationIcon = {
-              IconButton(onClick = { finish() }) {
-                Icon(Icons.Rounded.Close, contentDescription = "关闭")
+              MochiBarIconButton(onClick = { finish() }) {
+                TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
               }
             },
             actions = {
-              IconButton(onClick = { webView?.reload() }) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+              MochiBarIconButton(onClick = { webView?.reload() }) {
+                TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新")
               }
             },
           )
           if (progress in 1..99) {
-            LinearProgressIndicator(
-              progress = { progress / 100f },
+            MochiWavyProgressBar(
+              progress = progress / 100f,
+              active = false,
+              amplitude = 0.dp,
+              strokeWidth = 2.5.dp,
               modifier = Modifier.fillMaxWidth(),
             )
           }
-          AndroidView(
-            modifier = Modifier
-              .fillMaxWidth()
-              .weight(1f),
-            factory = { ctx ->
+          MochiMaterialsScope(MochiMaterials()) {
+            AndroidView(
+              modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+              factory = { ctx ->
               WebView(ctx).apply {
                 layoutParams = ViewGroup.LayoutParams(
                   ViewGroup.LayoutParams.MATCH_PARENT,
@@ -535,6 +533,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
               }
             },
           )
+          }
         }
       }
     }

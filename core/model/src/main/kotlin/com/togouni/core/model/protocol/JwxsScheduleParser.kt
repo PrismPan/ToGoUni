@@ -165,11 +165,24 @@ object JwxsScheduleParser {
     return runCatching { LocalDate.of(y, m, d) }.getOrNull()
   }
 
+  fun sanitizeGpaName(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isBlank()) return "平均学分绩点"
+    if (trimmed.contains("??") || trimmed.contains('\uFFFD')) {
+      return when {
+        trimmed.startsWith("4") -> "4分制平均学分绩点"
+        trimmed.startsWith("5") -> "5分制平均学分绩点"
+        else -> "平均学分绩点"
+      }
+    }
+    return trimmed
+  }
+
   fun parseAcademicInfo(rawJson: String): GpaSummary? {
     val list = json.decodeFromString<List<UrpAcademicInfoDto>>(rawJson)
     val first = list.firstOrNull() ?: return null
     return GpaSummary(
-      gpaName = first.gpaName.ifBlank { "平均学分绩点" },
+      gpaName = sanitizeGpaName(first.gpaName),
       gpa = first.gpa,
       totalCourses = first.courseNum,
       passedCourses = first.coursePas,

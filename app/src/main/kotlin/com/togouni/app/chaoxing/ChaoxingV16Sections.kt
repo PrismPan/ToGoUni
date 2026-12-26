@@ -6,25 +6,11 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,17 +21,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.ChaoxingSignInActivity
+import com.togouni.core.designsystem.motion.TguMochiExpandable
 import com.togouni.core.model.ChaoxingTodoItem
 import com.togouni.core.model.ChaoxingWorkDraft
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.theme.MochiTheme
 
 // ============================================================================
-// Shared Chaoxing V1.6 UI Components (SubPage Header, Section Label, Dialogs)
+// Shared Chaoxing V1.6 UI Components (SubPage Header, Section Label, Sheets)
 // ============================================================================
 
 /**
- * Describes a Level-3 detail screen header (e.g. Library Seat Picker or Course Chapters)
- * so [TguSecondaryScaffold] can morph its unified top bar and intercept Back cleanly.
+ * Describes a Level-3 detail screen header (e.g. Library Seat Picker, Work Detail, or Course Chapters)
+ * so [TguMochiSecondaryScaffold] can morph its unified title bar and intercept Back cleanly.
  */
 data class ChaoxingSubPageHeader(
   val title: String,
@@ -71,13 +68,13 @@ internal fun ChaoxingSectionLabel(
   ) {
     Text(
       text = title,
-      style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-      color = MaterialTheme.colorScheme.onBackground,
+      style = MochiTheme.textStyles.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+      color = MochiTheme.colorScheme.onBackground,
     )
     Text(
       text = "($count)",
-      style = MaterialTheme.typography.labelMedium,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      style = MochiTheme.textStyles.labelMedium,
+      color = MochiTheme.colorScheme.onSurfaceVariant,
     )
   }
 }
@@ -89,38 +86,46 @@ internal fun ChaoxingCodeSignInDialog(
   onSubmit: (code: String) -> Unit,
 ) {
   var codeInput by remember(target.activeId) { mutableStateOf("") }
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("${target.signInType.label} · ${target.courseName}") },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = "请输入老师现场公布的签到码或手势数字序列，点击后手动提交一次。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-          value = codeInput,
-          onValueChange = { codeInput = it },
-          label = { Text("签到码 / 手势数字") },
-          singleLine = true,
-          shape = RoundedCornerShape(14.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
-    },
-    confirmButton = {
-      Button(
-        onClick = { onSubmit(codeInput.trim()) },
-        enabled = codeInput.isNotBlank(),
+  TguMochiSheet(
+    visible = true,
+    title = "${target.signInType.label} — ${target.courseName}",
+    onDismiss = onDismiss,
+    detents = listOf(MochiSheetDetent.Medium),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(
+        text = "请输入老师现场公布的签到码或手势数字序列，点击后手动提交一次。",
+        style = MochiTheme.textStyles.bodySmall,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+      )
+      MochiTextField(
+        value = codeInput,
+        onValueChange = { codeInput = it },
+        placeholder = "签到码 / 手势数字",
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Text("提交签到")
+        MochiButton(
+          onClick = onDismiss,
+          style = MochiButtonStyle.Tonal,
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("取消")
+        }
+        MochiButton(
+          onClick = { onSubmit(codeInput.trim()) },
+          enabled = codeInput.isNotBlank(),
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("提交签到")
+        }
       }
-    },
-    dismissButton = {
-      TextButton(onClick = onDismiss) { Text("取消") }
-    },
-  )
+    }
+  }
 }
 
 @Composable
@@ -136,7 +141,7 @@ internal fun ChaoxingWorkDraftEditorBlock(
   }
 
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    MochiHorizontalDivider()
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -144,48 +149,52 @@ internal fun ChaoxingWorkDraftEditorBlock(
     ) {
       Text(
         text = if (existingDraft != null) "本地离线草稿（已保存）" else "本地离线草稿",
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = MaterialTheme.colorScheme.primary,
+        style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MochiTheme.colorScheme.primary,
       )
       if (draftText.isNotBlank()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          TextButton(
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          MochiButton(
             onClick = {
               val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
               cm?.setPrimaryClip(ClipData.newPlainText("chaoxing_work_draft", draftText))
             },
-            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+            style = MochiButtonStyle.Text,
           ) {
-            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+            TguIcon(name = TguIconNames.COPY, contentDescription = null, size = 14.dp)
             Spacer(modifier = Modifier.width(4.dp))
-            Text("复制", style = MaterialTheme.typography.labelSmall)
+            Text("复制", style = MochiTheme.textStyles.labelSmall)
           }
           if (existingDraft != null) {
-            TextButton(
+            MochiButton(
               onClick = {
                 draftText = ""
                 onDeleteDraft()
               },
-              contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+              style = MochiButtonStyle.Text,
             ) {
-              Text("清空", style = MaterialTheme.typography.labelSmall)
+              Text("清空", style = MochiTheme.textStyles.labelSmall)
             }
           }
         }
       }
     }
-    OutlinedTextField(
+    MochiTextField(
       value = draftText,
       onValueChange = { draftText = it },
-      placeholder = { Text("在此起草作业要点或正文，离线存于本地，提交时一键复制至学习通", style = MaterialTheme.typography.bodySmall) },
-      minLines = 3,
+      placeholder = "在此起草作业要点或正文，离线存于本地，提交时一键复制至学习通",
+      singleLine = false,
       maxLines = 6,
-      shape = RoundedCornerShape(14.dp),
+      clearButton = false,
       modifier = Modifier.fillMaxWidth(),
     )
-    AnimatedVisibility(visible = draftText.trim() != existingDraft?.answerText?.trim().orEmpty()) {
-      FilledTonalButton(
+    TguMochiExpandable(
+      visible = draftText.trim() != existingDraft?.answerText?.trim().orEmpty(),
+      label = "chaoxing_draft_save_btn",
+    ) {
+      MochiButton(
         onClick = { onSaveDraft(draftText) },
+        style = MochiButtonStyle.Tonal,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text("保存离线草稿")

@@ -21,6 +21,7 @@ class TguEncryptedBackupCodecTest {
   private fun samplePayload(): TguBackupPayload = TguBackupPayload(
     exportedAtEpochMs = 1_766_100_000_000L,
     themeModeKey = "DARK",
+    pureBlackDark = true,
     layoutModeKey = "COMPACT_GRID",
     visualPerformanceTierKey = "STANDARD",
     timetableGridView = false,
@@ -89,6 +90,15 @@ class TguEncryptedBackupCodecTest {
       TguEncryptedBackupCodec.encrypt(samplePayload(), "12345")
     }.isFailure
     assertTrue("Passwords shorter than 6 chars must be rejected", failed)
+  }
+
+  @Test
+  fun legacyV1PayloadWithoutPureBlackDarkDeserializesCleanly() {
+    val legacyJson = """{"schemaVersion":1,"exportedAtEpochMs":1766100000000,"themeModeKey":"DARK","layoutModeKey":"AUTO"}"""
+    val parsed = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+      .decodeFromString<TguBackupPayload>(legacyJson)
+    assertEquals("DARK", parsed.themeModeKey)
+    assertFalse(parsed.pureBlackDark)
   }
 
   @Test

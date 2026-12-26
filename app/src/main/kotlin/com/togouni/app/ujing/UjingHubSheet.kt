@@ -2,50 +2,30 @@ package com.togouni.app.ujing
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,16 +34,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.UjingHubTab
 import com.togouni.connector.ujing.UjingRechargeItem
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.motion.TguMotion
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiExpandable
+import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.model.MoneyFen
 import com.togouni.core.model.TrackedUjingMachine
 import com.togouni.core.model.UjingActiveSession
@@ -86,6 +72,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 
 internal const val UNPAID_WASHER_ORDER_AUTO_CANCEL_MS = 5 * 60 * 1000L
 
@@ -231,6 +229,15 @@ fun UjingHubSheetContent(
   var selectedRechargeItemId by remember(uiState.rechargeItems) {
     mutableStateOf(uiState.rechargeItems.firstOrNull()?.itemId.orEmpty())
   }
+  var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+  LaunchedEffect(activeSession != null) {
+    if (activeSession == null) return@LaunchedEffect
+    while (true) {
+      nowEpochMs = System.currentTimeMillis()
+      delay(15_000L)
+    }
+  }
 
   LaunchedEffect(uiState.manualQrRequestedNonce) {
     if (uiState.manualQrRequestedNonce > 0) {
@@ -247,187 +254,39 @@ fun UjingHubSheetContent(
 
   val view = LocalView.current
   Column(
-    modifier = Modifier
-      .fillMaxSize()
-      .padding(horizontal = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    modifier = Modifier.fillMaxSize(),
   ) {
-    if (!uiState.errorMessage.isNullOrBlank()) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        modifier = Modifier.fillMaxWidth(),
+    if (!uiState.isAuthenticated) {
+      Column(
+        modifier = Modifier
+          .fillMaxSize()
+          .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Text(
-          text = uiState.errorMessage,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onErrorContainer,
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        UjingStatusBanners(
+          errorMessage = uiState.errorMessage,
+          bleProgressMessage = uiState.bleProgressMessage,
+        )
+        UjingAuthLoginForm(
+          mobile = mobile,
+          onMobileChange = { mobile = it },
+          captcha = captcha,
+          onCaptchaChange = { captcha = it },
+          cooldownSec = cooldownSec,
+          loading = uiState.loading,
+          bottomContentPadding = bottomContentPadding,
+          onSendCaptcha = {
+            cooldownSec = 60
+            onSendCaptcha(mobile)
+          },
+          onLogin = { onLogin(mobile, captcha) },
+          onOpenOfficialUjing = { onOpenOfficialUjing(null) },
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
         )
       }
-    }
-
-    if (!uiState.bleProgressMessage.isNullOrBlank()) {
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = uiState.bleProgressMessage,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-          )
-        }
-      }
-    }
-
-    if (!uiState.isAuthenticated) {
-      UjingAuthLoginForm(
-        mobile = mobile,
-        onMobileChange = { mobile = it },
-        captcha = captcha,
-        onCaptchaChange = { captcha = it },
-        cooldownSec = cooldownSec,
-        loading = uiState.loading,
-        bottomContentPadding = bottomContentPadding,
-        onSendCaptcha = {
-          cooldownSec = 60
-          onSendCaptcha(mobile)
-        },
-        onLogin = { onLogin(mobile, captcha) },
-        onOpenOfficialUjing = { onOpenOfficialUjing(null) },
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f),
-      )
     } else {
-      TguBentoCard(
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                contentColor = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(30.dp),
-              ) {
-                Box(contentAlignment = Alignment.Center) {
-                  Icon(
-                    imageVector = Icons.Rounded.AccountBalanceWallet,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                  )
-                }
-              }
-              Text(
-                text = "小票余额 · 洗烘/饮水/洗浴通用",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-              text = when {
-                balance != null -> balance.totalBalance.formatYuan()
-                uiState.loading -> "同步中…"
-                else -> "--"
-              },
-              style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (balance != null && balance.giftBalanceFen > 0L) {
-              Spacer(modifier = Modifier.height(2.dp))
-              Text(
-                text = "充值 ${MoneyFen(balance.rechargeBalanceFen).formatYuan()} · 赠送 ${MoneyFen(balance.giftBalanceFen).formatYuan()}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-          }
-          Spacer(modifier = Modifier.width(10.dp))
-          Button(
-            onClick = {
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              onOpenRecharge()
-            },
-            enabled = !uiState.loading && !uiState.rechargeLoading,
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-          ) {
-            Text("充值", fontWeight = FontWeight.SemiBold)
-          }
-        }
-      }
-
-      if (activeSession != null) {
-        val remain = activeSession.remainingMinutesAt(System.currentTimeMillis())
-        Surface(
-          shape = RoundedCornerShape(18.dp),
-          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
-          contentColor = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(IntrinsicSize.Min)
-              .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Box(
-              modifier = Modifier
-                .width(4.dp)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary),
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = "${activeSession.deviceLabel} · ${activeSession.modeName}",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = if (remain > 0) "预计还剩 $remain 分钟完成" else "已到预计完成时间，请及时取走",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            IconButton(onClick = { onScheduleLaundryAlert(activeSession) }) {
-              Icon(Icons.Rounded.NotificationsActive, contentDescription = "开启完成提醒")
-            }
-            TextButton(onClick = onClearActiveSession) {
-              Text("结束")
-            }
-          }
-        }
-      }
-
       val activeTabIndex = UJING_HUB_TAB_ORDER.indexOf(uiState.activeTab).coerceAtLeast(0)
       val internalPagerState = rememberPagerState(
         initialPage = activeTabIndex,
@@ -437,9 +296,6 @@ fun UjingHubSheetContent(
       val pagerScope = rememberCoroutineScope()
       var catScrollJob by remember { mutableStateOf<Job?>(null) }
       var lastSyncedTab by remember { mutableStateOf(uiState.activeTab) }
-      val visualTabIndex by remember(categoryPagerState) {
-        derivedStateOf { categoryPagerState.targetPage.coerceIn(0, UJING_HUB_TAB_ORDER.lastIndex) }
-      }
 
       fun dispatchTabSelected(tab: UjingHubTab) {
         if (onSelectTab != null) {
@@ -456,7 +312,7 @@ fun UjingHubSheetContent(
         if (uiState.activeTab != tab) dispatchTabSelected(tab)
         catScrollJob?.cancel()
         catScrollJob = pagerScope.launch {
-          categoryPagerState.animateScrollToPage(target, animationSpec = tween(200, easing = FastOutSlowInEasing))
+          categoryPagerState.animateScrollToPage(target, animationSpec = TguMochiMotion.page)
         }
       }
 
@@ -475,87 +331,11 @@ fun UjingHubSheetContent(
       }
 
       LaunchedEffect(uiState.activeTab) {
+        val target = UJING_HUB_TAB_ORDER.indexOf(uiState.activeTab).coerceAtLeast(0)
         if (uiState.activeTab != lastSyncedTab) {
-          navigateToTab(uiState.activeTab)
-        }
-      }
-
-      val visualTab = UJING_HUB_TAB_ORDER[visualTabIndex]
-      AnimatedVisibility(
-        visible = visualTab != UjingHubTab.SHOWER && visualTab != UjingHubTab.STATS,
-        enter = TguMotion.expandableEnter(),
-        exit = TguMotion.expandableExit(),
-      ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Button(
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onRequestCameraScan()
-              },
-              shape = RoundedCornerShape(16.dp),
-              contentPadding = PaddingValues(vertical = 12.dp),
-              modifier = Modifier.weight(1.35f),
-            ) {
-              Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text(
-                text = when (visualTab) {
-                  UjingHubTab.WATER -> "扫饮水机码"
-                  UjingHubTab.DRYER -> "扫吹风机码"
-                  else -> "扫洗衣机码"
-                },
-                fontWeight = FontWeight.SemiBold,
-              )
-            }
-            FilledTonalButton(
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                showManualQrInput = !showManualQrInput
-              },
-              shape = RoundedCornerShape(16.dp),
-              contentPadding = PaddingValues(vertical = 12.dp),
-              modifier = Modifier.weight(1f),
-            ) {
-              Text(if (showManualQrInput) "收起" else "输设备码", fontWeight = FontWeight.SemiBold)
-            }
-          }
-          AnimatedVisibility(
-            visible = showManualQrInput,
-            enter = TguMotion.expandableEnter(),
-            exit = TguMotion.expandableExit(),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              OutlinedTextField(
-                value = manualQr,
-                onValueChange = { manualQr = it },
-                placeholder = { Text("粘贴 U 净二维码链接或设备码") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f),
-              )
-              FilledTonalButton(
-                onClick = {
-                  if (manualQr.isNotBlank()) {
-                    onManualQrSubmit(manualQr.trim())
-                    manualQr = ""
-                    showManualQrInput = false
-                  }
-                },
-                enabled = manualQr.isNotBlank() && !uiState.loading,
-                shape = RoundedCornerShape(14.dp),
-              ) {
-                Text("识别")
-              }
-            }
+          lastSyncedTab = uiState.activeTab
+          if (categoryPagerState.currentPage != target && !categoryPagerState.isScrollInProgress) {
+            navigateToTab(uiState.activeTab)
           }
         }
       }
@@ -568,12 +348,124 @@ fun UjingHubSheetContent(
           .weight(1f),
       ) { page ->
         val animatedTab = UJING_HUB_TAB_ORDER[page]
+        val supportsScan = animatedTab != UjingHubTab.SHOWER && animatedTab != UjingHubTab.STATS
         Column(
           modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+            .verticalScroll(
+              state = rememberScrollState(),
+              flingBehavior = MochiScrollDefaults.flingBehavior(),
+            )
+            .padding(horizontal = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+          Spacer(modifier = Modifier.height(2.dp))
+          UjingHeroStage(
+            tab = animatedTab,
+            balance = balance,
+            activeSession = activeSession,
+            nowEpochMs = nowEpochMs,
+            loading = uiState.loading,
+            rechargeLoading = uiState.rechargeLoading,
+            showManualQrInput = showManualQrInput,
+            onRequestCameraScan = {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              onRequestCameraScan()
+            },
+            onToggleManualQr = {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              showManualQrInput = !showManualQrInput
+            },
+            onOpenRecharge = {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              onOpenRecharge()
+            },
+            onSyncBillArchive = onSyncBillArchive,
+          )
+
+          UjingStatusBanners(
+            errorMessage = uiState.errorMessage,
+            bleProgressMessage = uiState.bleProgressMessage,
+          )
+
+          TguMochiExpandable(
+            visible = supportsScan && showManualQrInput,
+            label = "ujing_manual_qr_input",
+          ) {
+            TguMochiListCard(showDividers = false) {
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                MochiTextField(
+                  value = manualQr,
+                  onValueChange = { manualQr = it },
+                  placeholder = "粘贴 U 净二维码链接或设备码",
+                  singleLine = true,
+                  modifier = Modifier.weight(1f),
+                )
+                MochiButton(
+                  onClick = {
+                    if (manualQr.isNotBlank()) {
+                      onManualQrSubmit(manualQr.trim())
+                      manualQr = ""
+                      showManualQrInput = false
+                    }
+                  },
+                  enabled = manualQr.isNotBlank() && !uiState.loading,
+                  style = MochiButtonStyle.Tonal,
+                ) {
+                  Text("识别", maxLines = 1, softWrap = false)
+                }
+              }
+            }
+          }
+
+          if (activeSession != null && animatedTab != UjingHubTab.STATS) {
+            val remain = activeSession.remainingMinutesAt(nowEpochMs)
+            TguMochiListSection(header = "运行中进程") {
+              TguMochiListRow(
+                title = "${activeSession.deviceLabel} · ${activeSession.modeName}",
+                subtitle = if (remain > 0) "预计还剩 $remain 分钟完成" else "已到预计完成时间，请及时取走",
+                leading = {
+                  TguIcon(
+                    name = TguIconNames.TIMER,
+                    contentDescription = null,
+                    tint = MochiTheme.colorScheme.onSurfaceVariant,
+                    size = 20.dp,
+                  )
+                },
+                leadingStyle = MochiListLeadingStyle.Symbol,
+                status = {
+                  TguMochiStatusChip(
+                    text = if (remain > 0) "剩 $remain 分" else "待取走",
+                    tone = if (remain > 0) TguMochiTone.PRIMARY else TguMochiTone.WARNING,
+                  )
+                },
+                trailing = {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    MochiIconButton(
+                      onClick = { onScheduleLaundryAlert(activeSession) },
+                      size = MochiButtonDefaults.IconSizeSmall,
+                      style = MochiButtonStyle.Text,
+                    ) {
+                      TguIcon(name = TguIconNames.BELL, contentDescription = "开启完成提醒", size = 18.dp)
+                    }
+                    MochiButton(
+                      onClick = onClearActiveSession,
+                      style = MochiButtonStyle.Text,
+                    ) {
+                      Text("结束", maxLines = 1, softWrap = false)
+                    }
+                  }
+                },
+              )
+            }
+          }
+
           when (animatedTab) {
             UjingHubTab.WASHER -> UjingWasherPageContent(
               uiState = uiState,
@@ -662,6 +554,7 @@ fun UjingHubSheetContent(
               onSyncBillArchive = onSyncBillArchive,
             )
           }
+
           if (bottomContentPadding > 0.dp) {
             Spacer(modifier = Modifier.height(bottomContentPadding))
           }
@@ -689,4 +582,198 @@ fun UjingHubSheetContent(
     onDismissRecharge = onDismissRecharge,
     onSubmitRecharge = onSubmitRecharge,
   )
+}
+
+@Composable
+private fun UjingHeroStage(
+  tab: UjingHubTab,
+  balance: UjingBalance?,
+  activeSession: UjingActiveSession?,
+  nowEpochMs: Long,
+  loading: Boolean,
+  rechargeLoading: Boolean,
+  showManualQrInput: Boolean,
+  onRequestCameraScan: () -> Unit,
+  onToggleManualQr: () -> Unit,
+  onOpenRecharge: () -> Unit,
+  onSyncBillArchive: () -> Unit,
+) {
+  val balanceText = when {
+    balance != null -> balance.totalBalance.formatYuan()
+    loading -> "同步中…"
+    else -> "¥ --.--"
+  }
+  val balanceMeta = if (balance != null && balance.giftBalanceFen > 0L) {
+    "充值 ${MoneyFen(balance.rechargeBalanceFen).formatYuan()} · 赠送 ${MoneyFen(balance.giftBalanceFen).formatYuan()}"
+  } else {
+    "洗烘 · 饮水 · 洗浴通用"
+  }
+
+  val remainMin = activeSession?.remainingMinutesAt(nowEpochMs) ?: 0
+  val sessionProgress = activeSession?.let { s ->
+    val totalMs = (s.expectedEndEpochMs - s.startedAtEpochMs).coerceAtLeast(60_000L)
+    val elapsedMs = (nowEpochMs - s.startedAtEpochMs).coerceIn(0L, totalMs)
+    (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+  }
+
+  val eyebrow: String
+  val eyebrowTone: TguMochiTone
+  val headline: String
+  val subtitle: String
+  val meta: String?
+  val progress: Float?
+
+  if (activeSession != null) {
+    eyebrow = if (remainMin > 0) "运行中" else "待取走"
+    eyebrowTone = if (remainMin > 0) TguMochiTone.PRIMARY else TguMochiTone.WARNING
+    headline = if (remainMin > 0) "剩 $remainMin 分钟" else "已到时间"
+    subtitle = "${activeSession.deviceLabel} · ${activeSession.modeName}"
+    meta = "小票余额 $balanceText"
+    progress = sessionProgress
+  } else {
+    eyebrow = "小票余额"
+    eyebrowTone = TguMochiTone.NEUTRAL
+    headline = balanceText
+    subtitle = balanceMeta
+    meta = null
+    progress = null
+  }
+
+  TguMochiHeroStage(
+    eyebrow = eyebrow,
+    eyebrowTone = eyebrowTone,
+    headline = headline,
+    subtitle = subtitle,
+    meta = meta,
+    progress = progress,
+    actions = {
+      when (tab) {
+        UjingHubTab.WASHER, UjingHubTab.WATER, UjingHubTab.DRYER -> {
+          MochiButtonGroup(modifier = Modifier.fillMaxWidth()) {
+            MochiButton(
+              onClick = onRequestCameraScan,
+              modifier = Modifier.weight(1.25f),
+            ) {
+              Text(
+                text = when (tab) {
+                  UjingHubTab.WATER -> "扫饮水码"
+                  UjingHubTab.DRYER -> "扫吹风码"
+                  else -> "扫洗衣码"
+                },
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            MochiButton(
+              onClick = onToggleManualQr,
+              style = MochiButtonStyle.Tonal,
+              modifier = Modifier.weight(0.95f),
+            ) {
+              Text(
+                text = if (showManualQrInput) "收起" else "输设备码",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            MochiButton(
+              onClick = onOpenRecharge,
+              enabled = !loading && !rechargeLoading,
+              style = MochiButtonStyle.Tonal,
+              modifier = Modifier.weight(0.8f),
+            ) {
+              Text(
+                text = "充值",
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+        UjingHubTab.SHOWER -> {
+          MochiButton(
+            onClick = onOpenRecharge,
+            enabled = !loading && !rechargeLoading,
+            style = MochiButtonStyle.Tonal,
+          ) {
+            Text("小票余额充值", maxLines = 1, softWrap = false)
+          }
+        }
+        UjingHubTab.STATS -> {
+          MochiButtonGroup(modifier = Modifier.fillMaxWidth()) {
+            MochiButton(
+              onClick = onSyncBillArchive,
+              enabled = !loading,
+              modifier = Modifier.weight(1f),
+            ) {
+              Text(if (loading) "同步中…" else "同步账单", maxLines = 1, softWrap = false)
+            }
+            MochiButton(
+              onClick = onOpenRecharge,
+              enabled = !loading && !rechargeLoading,
+              style = MochiButtonStyle.Tonal,
+              modifier = Modifier.weight(1f),
+            ) {
+              Text("小票充值", maxLines = 1, softWrap = false)
+            }
+          }
+        }
+      }
+    },
+  )
+}
+
+@Composable
+private fun UjingStatusBanners(
+  errorMessage: String?,
+  bleProgressMessage: String?,
+) {
+  if (!errorMessage.isNullOrBlank()) {
+    MochiSurface(
+      shape = MochiRoundedRectangle(14.dp),
+      color = MochiTheme.colorScheme.errorContainer,
+      contentColor = MochiTheme.colorScheme.onErrorContainer,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text(
+        text = errorMessage,
+        style = MochiTheme.textStyles.bodySmall,
+        color = MochiTheme.colorScheme.onErrorContainer,
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+      )
+    }
+  }
+
+  if (!bleProgressMessage.isNullOrBlank()) {
+    MochiSurface(
+      shape = MochiRoundedRectangle(14.dp),
+      color = MochiTheme.colorScheme.primaryContainer,
+      contentColor = MochiTheme.colorScheme.onPrimaryContainer,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        TguIcon(
+          name = TguIconNames.BLUETOOTH,
+          contentDescription = null,
+          tint = MochiTheme.colorScheme.onPrimaryContainer,
+          size = 18.dp,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = bleProgressMessage,
+          style = MochiTheme.textStyles.bodySmall,
+          color = MochiTheme.colorScheme.onPrimaryContainer,
+        )
+      }
+    }
+  }
 }

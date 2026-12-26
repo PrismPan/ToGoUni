@@ -1,0 +1,176 @@
+package com.togouni.app.hub
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import com.togouni.core.designsystem.motion.TguMochiMotion
+import com.togouni.core.designsystem.motion.TguMotionPolicy
+import com.togouni.core.designsystem.motion.isTguNumericWheelCandidate
+import com.togouni.core.designsystem.motion.resolveTguMotionPolicy
+import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
+import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguThemeMode
+import com.togouni.core.designsystem.theme.normalizeDarkDynamicMochiColorScheme
+import com.togouni.core.designsystem.theme.resolveTguEffectiveDark
+import com.togouni.core.designsystem.theme.resolveTguFloatingBarMaterials
+import com.togouni.core.designsystem.theme.resolveTguMochiGraphicsLevel
+import com.togouni.core.designsystem.theme.resolveTguMochiMaterials
+import com.togouni.core.designsystem.theme.resolveTguMochiReduceMotion
+import com.togouni.core.designsystem.theme.resolveTguMochiShadows
+import com.togouni.core.designsystem.theme.tguContrastRatio
+import com.togouni.core.model.CampusConnectorId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ui.feice.mochi.navigation.MochiPageTransition
+import ui.feice.mochi.theme.MochiGlassStyle
+import ui.feice.mochi.theme.MochiGraphicsLevel
+import ui.feice.mochi.theme.MochiShadows
+import ui.feice.mochi.theme.darkColorScheme
+import ui.feice.mochi.theme.lightColorScheme
+
+class TguMochiFoundationTest {
+
+  @Test
+  fun normalizeDarkDynamicMochiColorScheme_repairsBrightContainerWithDarkOnText() {
+    val base = darkColorScheme()
+    val problematic = base.copy(
+      tertiary = Color(0xFFD9B99F),
+      tertiaryContainer = Color(0xFFD5B59C),
+      onTertiaryContainer = Color(0xFF3A2416),
+      surface = Color(0xFF17130D),
+      surfaceContainerHigh = Color(0xFF2B251C),
+      onSurface = Color(0xFFECE1D4),
+    )
+
+    val fixed = normalizeDarkDynamicMochiColorScheme(problematic)
+    assertTrue(fixed.tertiaryContainer.luminance() <= 0.25f)
+    assertTrue(fixed.onTertiaryContainer.luminance() >= 0.45f)
+    assertTrue(tguContrastRatio(fixed.onTertiaryContainer, fixed.tertiaryContainer) >= 4.5f)
+    val blended = fixed.tertiaryContainer.copy(alpha = 0.42f).compositeOver(fixed.surface)
+    assertTrue(tguContrastRatio(fixed.onTertiaryContainer, blended) >= 4.5f)
+
+    // Light schemes pass through unchanged
+    val light = lightColorScheme()
+    assertEquals(light, normalizeDarkDynamicMochiColorScheme(light))
+  }
+
+  @Test
+  fun performanceTierMappings_alignWithMochiGlassAndGraphicsLevels() {
+    // Global root materials keep bar/sheet/alert null (preventing Mochi sheet ?: bar fallback),
+    // while enabling native Liquid Glass on interactive controls & menus per tier.
+    val highRoot = resolveTguMochiMaterials(VisualPerformanceTier.HIGH)
+    assertNull(highRoot.bar)
+    assertNull(highRoot.sheetGlass)
+    assertEquals(MochiGlassStyle.Regular, highRoot.controlGlass?.style)
+    assertEquals(MochiGlassStyle.Regular, highRoot.menuGlass?.style)
+    assertEquals(MochiGlassStyle.Regular, highRoot.alertGlass?.style)
+
+    val balancedRoot = resolveTguMochiMaterials(VisualPerformanceTier.BALANCED)
+    assertNull(balancedRoot.bar)
+    assertNull(balancedRoot.sheetGlass)
+    assertEquals(MochiGlassStyle.Frosted, balancedRoot.controlGlass?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedRoot.menuGlass?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedRoot.alertGlass?.style)
+
+    assertFalse(resolveTguMochiMaterials(VisualPerformanceTier.LITE).anyGlass)
+
+    // Scoped floating bottom tab bar & top chrome materials provide genuine Liquid Glass per tier.
+    val highBar = resolveTguFloatingBarMaterials(VisualPerformanceTier.HIGH)
+    assertEquals(MochiGlassStyle.Regular, highBar.bar?.style)
+    assertEquals(MochiGlassStyle.Regular, highBar.controlGlass?.style)
+    assertEquals(MochiGlassStyle.Regular, highBar.menuGlass?.style)
+    assertEquals(MochiGraphicsLevel.High, resolveTguMochiGraphicsLevel(VisualPerformanceTier.HIGH))
+    assertEquals(MochiShadows(), resolveTguMochiShadows(VisualPerformanceTier.HIGH))
+    assertNull(resolveTguMochiReduceMotion(VisualPerformanceTier.HIGH))
+
+    val balancedBar = resolveTguFloatingBarMaterials(VisualPerformanceTier.BALANCED)
+    assertEquals(MochiGlassStyle.Frosted, balancedBar.bar?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedBar.controlGlass?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedBar.menuGlass?.style)
+    assertEquals(MochiGraphicsLevel.High, resolveTguMochiGraphicsLevel(VisualPerformanceTier.BALANCED))
+    assertEquals(MochiShadows(), resolveTguMochiShadows(VisualPerformanceTier.BALANCED))
+    assertNull(resolveTguMochiReduceMotion(VisualPerformanceTier.BALANCED))
+
+    val liteBar = resolveTguFloatingBarMaterials(VisualPerformanceTier.LITE)
+    assertNull(liteBar.bar)
+    assertFalse(liteBar.anyGlass)
+    assertEquals(MochiGraphicsLevel.Mid, resolveTguMochiGraphicsLevel(VisualPerformanceTier.LITE))
+    assertEquals(MochiShadows.None, resolveTguMochiShadows(VisualPerformanceTier.LITE))
+    assertEquals(true, resolveTguMochiReduceMotion(VisualPerformanceTier.LITE))
+  }
+
+  @Test
+  fun themeModeResolutionAndMotionTokens_areDeterministic() {
+    assertTrue(resolveTguEffectiveDark(TguThemeMode.DARK, systemDark = false))
+    assertFalse(resolveTguEffectiveDark(TguThemeMode.LIGHT, systemDark = true))
+    assertTrue(resolveTguEffectiveDark(TguThemeMode.SYSTEM, systemDark = true))
+    assertFalse(resolveTguEffectiveDark(TguThemeMode.SYSTEM, systemDark = false))
+
+    assertNotNull(TguMochiMotion.page)
+    assertNotNull(TguMochiMotion.present)
+    assertNotNull(TguMochiMotion.pop)
+    assertNotNull(TguMochiMotion.control)
+    assertNotNull(TguMochiMotion.settle)
+    assertNotNull(TguMochiMotion.quickSettle)
+    assertNotNull(TguMochiMotion.bounce)
+    assertNotNull(TguMochiMotion.fadeIn)
+    assertNotNull(TguMochiMotion.fadeOut)
+    assertNotNull(TguMochiMotion.pageOffset)
+    assertNotNull(TguMochiMotion.controlOffset)
+    assertNotNull(TguMochiMotion.settleSize)
+    assertNotNull(TguMochiMotion.controlColor)
+  }
+
+  @Test
+  fun motionPolicyAndNumericWheelRouting_followThreeTierPerformanceContract() {
+    assertEquals(TguMotionPolicy.Full, resolveTguMotionPolicy(VisualPerformanceTier.HIGH, reduceMotion = false))
+    assertEquals(TguMotionPolicy.Balanced, resolveTguMotionPolicy(VisualPerformanceTier.BALANCED, reduceMotion = false))
+    assertEquals(TguMotionPolicy.Reduced, resolveTguMotionPolicy(VisualPerformanceTier.LITE, reduceMotion = false))
+    assertEquals(TguMotionPolicy.Reduced, resolveTguMotionPolicy(VisualPerformanceTier.HIGH, reduceMotion = true))
+    assertEquals(TguMotionPolicy.Reduced, resolveTguMotionPolicy(VisualPerformanceTier.BALANCED, reduceMotion = true))
+
+    assertTrue(TguMotionPolicy.Full.enableTabPageTransition)
+    assertTrue(TguMotionPolicy.Full.enablePressDeform)
+    assertTrue(TguMotionPolicy.Full.enableListPlacement)
+
+    assertTrue(TguMotionPolicy.Balanced.enableTabPageTransition)
+    assertTrue(TguMotionPolicy.Balanced.enableNumericWheel)
+    assertFalse(TguMotionPolicy.Balanced.enablePressDeform)
+    assertFalse(TguMotionPolicy.Balanced.enableListPlacement)
+
+    assertFalse(TguMotionPolicy.Reduced.enableTabPageTransition)
+    assertFalse(TguMotionPolicy.Reduced.enableTagMotion)
+    assertFalse(TguMotionPolicy.Reduced.enableNumericWheel)
+
+    assertEquals(MochiPageTransition.MochiDepthPush, resolveTguNavPageTransition(VisualPerformanceTier.HIGH, false))
+    assertEquals(MochiPageTransition.MochiDepthPush, resolveTguNavPageTransition(VisualPerformanceTier.BALANCED, false))
+    assertEquals(MochiPageTransition.MaterialFade, resolveTguNavPageTransition(VisualPerformanceTier.LITE, false))
+    assertEquals(MochiPageTransition.MaterialFade, resolveTguNavPageTransition(VisualPerformanceTier.HIGH, true))
+
+    // Numeric wheel accepts concise single-line numeric readouts, rejects long/non-numeric headlines.
+    assertTrue(isTguNumericWheelCandidate("¥128.40"))
+    assertTrue(isTguNumericWheelCandidate("58.72 度"))
+    assertTrue(isTguNumericWheelCandidate("3.860"))
+    assertTrue(isTguNumericWheelCandidate("第 8 / 18 周"))
+    assertTrue(isTguNumericWheelCandidate("14 间空闲"))
+    assertTrue(isTguNumericWheelCandidate("待取 3 件"))
+    assertFalse(isTguNumericWheelCandidate("暂无课程"))
+    assertFalse(isTguNumericWheelCandidate("高等数学C(理三1) · 第二公共教学楼 A301"))
+    assertFalse(isTguNumericWheelCandidate("line1\n2"))
+  }
+
+  @Test
+  fun tguRoutes_roundTripAllCampusServices() {
+    assertNull(TguRoutes.parseService(TguRoutes.ROOT))
+    assertNull(TguRoutes.parseService("service/UNKNOWN"))
+    CampusConnectorId.entries.forEach { id ->
+      val route = TguRoutes.serviceRoute(id)
+      assertEquals(id, TguRoutes.parseService(route))
+      assertTrue(TguRoutes.titleFor(route).isNotBlank())
+    }
+  }
+}

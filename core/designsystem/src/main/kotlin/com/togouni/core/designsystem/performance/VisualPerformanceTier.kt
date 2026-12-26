@@ -4,21 +4,21 @@ import androidx.compose.runtime.staticCompositionLocalOf
 
 /**
  * Rendering and motion performance tier for ToGoUni (minSdk = 31 / Android 12+).
- * - [HIGH]: full Haze liquid-glass refraction, live wallpaper blur, spring physics.
- * - [BALANCED]: light frosted nav bar, solid Bento cards, static pre-blurred wallpaper, near-critical damping.
- * - [LITE]: zero Haze blur sampling, flat M3 tonal surfaces, high-contrast scrim, minimal 150ms fades.
+ * Mapped directly to Mochi Compose's native rendering pipeline:
+ * - [HIGH]: real AGSL Liquid Glass floating tab bar, full Mochi springs, soft shadows, theme reveal.
+ * - [BALANCED]: lightweight frosted floating tab bar, smooth Mochi motion, soft shadows.
+ * - [LITE]: solid floating tab bar, zero shadows, reduced motion.
  */
 enum class VisualPerformanceTier(
   val label: String,
   val subtitle: String,
 ) {
-  HIGH("精致全特效", "液态玻璃折射 · 实时壁纸模糊 · 弹性动效"),
-  BALANCED("均衡流畅", "静态预模糊壁纸 · 纯色高不透明卡片 · 高续航"),
-  LITE("极速省电", "关闭毛玻璃引擎 · 扁平实底 · 极简过渡");
+  HIGH("液态全特效", "悬浮底栏实时液态玻璃折射、完整弹簧与柔影"),
+  BALANCED("均衡磨砂", "悬浮底栏轻磨砂玻璃与顺滑物理动效"),
+  LITE("极速省电", "零阴影纯实底界面，关闭过渡动效");
 
-  val supportsLiveCardGlass: Boolean get() = this == HIGH
-  val supportsLiveWallpaperBlur: Boolean get() = this == HIGH
-  val supportsPreBlurredWallpaper: Boolean get() = this == BALANCED
+  val supportsLiquidGlass: Boolean get() = this == HIGH
+  val supportsFrostedGlass: Boolean get() = this != LITE
   val supportsNavBarGlass: Boolean get() = this != LITE
   val supportsFullNavRefraction: Boolean get() = this == HIGH
   val supportsExpressiveBounce: Boolean get() = this != LITE

@@ -1,133 +1,552 @@
 package com.togouni.app.hub
 
-import android.view.HapticFeedbackConstants
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AssignmentTurnedIn
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DashboardCustomize
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.LocalLaundryService
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.SyncAlt
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.togouni.app.system.ClassReminderScheduler
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguLayoutMode
-import com.togouni.core.designsystem.components.TguModalBottomSheet
-import com.togouni.core.designsystem.components.TguSheetHeightMode
-import com.togouni.core.designsystem.motion.tguStaggeredReveal
+import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.TguTabReselectHandler
+import com.togouni.core.designsystem.components.resolveTguToneAccentColor
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
+import com.togouni.core.designsystem.motion.tguMochiBounce
+import com.togouni.core.designsystem.motion.tguMochiPressDeform
+import com.togouni.core.model.BellSlot
+import com.togouni.core.model.CampusCardWidgetMode
 import com.togouni.core.model.CampusConnectorId
-import com.togouni.core.model.TodayWidgetCatalog
+import com.togouni.core.model.CourseSession
+import com.togouni.core.model.ParcelPickupStatus
 import com.togouni.core.model.TodayWidgetConfig
-import com.togouni.core.model.TodayWidgetDefaults
-import com.togouni.core.model.TodayWidgetSize
 import com.togouni.core.model.TodayWidgetType
+import com.togouni.core.model.UjingActiveSession
+import com.togouni.core.model.formatElectricityKwh
+import com.togouni.core.model.stripCampusName
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiHeroIconButton
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.theme.MochiTheme
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
-private val TODAY_CHINA_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
+internal val TODAY_CHINA_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
+private val TODAY_HOUR_MIN_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private const val TWENTY_FOUR_HOURS_MS: Long = 24L * 60L * 60L * 1000L
+private const val FORTY_EIGHT_HOURS_MS: Long = 48L * 60L * 60L * 1000L
+private const val UJING_RECENT_EXPIRE_GRACE_MS: Long = 15L * 60L * 1000L
 
-private data class PackedWidgetRow(
-  val items: List<TodayWidgetConfig>,
-  val fullWidth: Boolean,
-)
-
-private fun packWidgetRows(
-  widgets: List<TodayWidgetConfig>,
-  columns: Int,
-): List<PackedWidgetRow> {
-  val enabled = widgets.filter { it.enabled }
-  if (enabled.isEmpty()) return emptyList()
-  // Portrait phones always use at least a 2-column Bento grid so WIDE (2x1) vs COMPACT (1x1) is always distinct.
-  val effectiveCols = columns.coerceAtLeast(2)
-  val rows = mutableListOf<PackedWidgetRow>()
-  val compactBuffer = mutableListOf<TodayWidgetConfig>()
-
-  fun flushCompact() {
-    if (compactBuffer.isNotEmpty()) {
-      compactBuffer.chunked(effectiveCols).forEach { chunk ->
-        rows += PackedWidgetRow(items = chunk, fullWidth = false)
-      }
-      compactBuffer.clear()
-    }
+/**
+ * Shared minute-aligned countdown label used by Today hero readout, NextClass peek sheet,
+ * and unit tests so remaining time stays 100% consistent with the status-bar clock.
+ */
+internal fun formatCourseCountdown(
+  now: LocalDateTime,
+  startDateTime: LocalDateTime,
+): String {
+  val mins = Duration.between(
+    now.truncatedTo(ChronoUnit.MINUTES),
+    startDateTime.truncatedTo(ChronoUnit.MINUTES),
+  ).toMinutes()
+  return when {
+    mins <= 0L -> "即将上课"
+    mins < 60L -> "$mins 分钟后"
+    mins % 60L == 0L -> "${mins / 60L} 小时后"
+    else -> "${mins / 60L}h${mins % 60L}m 后"
   }
-
-  enabled.forEach { cfg ->
-    val isWide = cfg.size == TodayWidgetSize.WIDE || !cfg.type.supportsCompact
-    if (isWide) {
-      flushCompact()
-      rows += PackedWidgetRow(items = listOf(cfg), fullWidth = true)
-    } else {
-      compactBuffer += cfg
-      if (compactBuffer.size == effectiveCols) flushCompact()
-    }
-  }
-  flushCompact()
-  return rows
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+internal fun formatDeadlineUrgency(
+  now: LocalDateTime,
+  deadlineEpochMs: Long,
+): String {
+  val nowMs = now.atZone(TODAY_CHINA_ZONE).toInstant().toEpochMilli()
+  val diffMin = ((deadlineEpochMs - nowMs) / 60_000L).coerceAtLeast(0L)
+  val deadlineZoned = Instant.ofEpochMilli(deadlineEpochMs).atZone(TODAY_CHINA_ZONE)
+  return when {
+    diffMin < 60L -> "剩 ${diffMin.coerceAtLeast(1L)} 分钟"
+    diffMin < 6L * 60L -> "剩 ${diffMin / 60L}h${diffMin % 60L}m"
+    deadlineZoned.toLocalDate() == now.toLocalDate() -> "今日 ${deadlineZoned.format(TODAY_HOUR_MIN_FMT)}"
+    else -> "明日 ${deadlineZoned.format(TODAY_HOUR_MIN_FMT)}"
+  }
+}
+
+internal fun formatExamCountdown(
+  now: LocalDateTime,
+  examStartEpochMs: Long,
+): String {
+  val examZoned = Instant.ofEpochMilli(examStartEpochMs).atZone(TODAY_CHINA_ZONE)
+  val examDate = examZoned.toLocalDate()
+  val today = now.toLocalDate()
+  val timeStr = examZoned.format(TODAY_HOUR_MIN_FMT)
+  return when {
+    examDate == today -> "今日 $timeStr"
+    examDate == today.plusDays(1) -> "明日 $timeStr"
+    else -> "${examDate.monthValue}月${examDate.dayOfMonth}日 $timeStr"
+  }
+}
+
+internal data class TodayOngoingClassInfo(
+  val session: CourseSession,
+  val progress: Float,
+  val startTimeText: String,
+  val endTimeText: String,
+  val remainingMinutes: Long,
+)
+
+internal fun resolveOngoingClassInfo(
+  todaySessions: List<CourseSession>,
+  bellByPeriod: Map<Int, BellSlot>,
+  liveNow: LocalDateTime,
+): TodayOngoingClassInfo? {
+  val nowTime = liveNow.toLocalTime()
+  return todaySessions.firstNotNullOfOrNull { session ->
+    val startText = bellByPeriod[session.startPeriod]?.startTime ?: return@firstNotNullOfOrNull null
+    val endText = bellByPeriod[session.endPeriod]?.endTime ?: return@firstNotNullOfOrNull null
+    val startTime = runCatching { LocalTime.parse(startText) }.getOrNull() ?: return@firstNotNullOfOrNull null
+    val endTime = runCatching { LocalTime.parse(endText) }.getOrNull() ?: return@firstNotNullOfOrNull null
+    if (!nowTime.isBefore(startTime) && !nowTime.isAfter(endTime)) {
+      val totalMin = Duration.between(startTime, endTime).toMinutes().coerceAtLeast(1L)
+      val elapsedMin = Duration.between(startTime, nowTime).toMinutes().coerceIn(0L, totalMin)
+      val remainMin = (totalMin - elapsedMin).coerceAtLeast(0L)
+      TodayOngoingClassInfo(
+        session = session,
+        progress = elapsedMin.toFloat() / totalMin.toFloat(),
+        startTimeText = startText,
+        endTimeText = endText,
+        remainingMinutes = remainMin,
+      )
+    } else {
+      null
+    }
+  }
+}
+
+internal fun computeUjingSessionProgress(
+  session: UjingActiveSession,
+  nowEpochMs: Long,
+): Float? {
+  val totalMs = session.expectedEndEpochMs - session.startedAtEpochMs
+  if (totalMs <= 0L) return null
+  val elapsedMs = (nowEpochMs - session.startedAtEpochMs).coerceIn(0L, totalMs)
+  return (elapsedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+}
+
+internal fun isUjingSessionActiveForToday(
+  session: UjingActiveSession?,
+  nowEpochMs: Long,
+): Boolean {
+  if (session == null) return false
+  return (nowEpochMs - session.expectedEndEpochMs) <= UJING_RECENT_EXPIRE_GRACE_MS
+}
+
+internal enum class TodayHeroTarget {
+  PEEK_NEXT_CLASS,
+  PEEK_LAUNDRY,
+  PEEK_CHAOXING,
+  PEEK_PARCEL,
+  OPEN_JWXS,
+  OPEN_TIMETABLE,
+}
+
+internal data class TodayHeroModel(
+  val eyebrow: String,
+  val eyebrowTone: TguMochiTone,
+  val headline: String,
+  val subtitle: String,
+  val meta: String,
+  val progress: Float? = null,
+  val target: TodayHeroTarget,
+)
+
+internal sealed interface TodayActionableItem {
+  val key: String
+  val title: String
+  val subtitle: String?
+  val iconName: String
+  val tone: TguMochiTone
+  val target: TodayHeroTarget
+
+  data class StatusRow(
+    override val key: String,
+    override val title: String,
+    override val subtitle: String?,
+    override val iconName: String,
+    override val tone: TguMochiTone,
+    override val target: TodayHeroTarget,
+    val statusText: String? = null,
+    val valueText: String? = null,
+  ) : TodayActionableItem
+
+  data class ParcelCopyRow(
+    override val key: String,
+    override val title: String,
+    override val subtitle: String?,
+    override val iconName: String,
+    override val tone: TguMochiTone,
+    override val target: TodayHeroTarget,
+    val pickupCode: String,
+    val badgeText: String?,
+  ) : TodayActionableItem
+}
+
+internal fun resolveTodayHeroModel(
+  state: TguHubUiState,
+  liveNow: LocalDateTime,
+  upcoming: ClassReminderScheduler.UpcomingCourse?,
+  ongoingClass: TodayOngoingClassInfo?,
+  remainingTodayCount: Int,
+  enabledWidgets: Set<TodayWidgetType>,
+): TodayHeroModel {
+  val today = liveNow.toLocalDate()
+  val nowEpochMs = liveNow.atZone(TODAY_CHINA_ZONE).toInstant().toEpochMilli()
+  val weekday = weekdayLabel(today.dayOfWeek.value)
+  val dateLabel = "第 ${state.currentWeek} 周 · $weekday · ${today.monthValue}月${today.dayOfMonth}日"
+
+  val activeUjing = state.activeUjingSession.takeIf {
+    TodayWidgetType.LAUNDRY in enabledWidgets && isUjingSessionActiveForToday(it, nowEpochMs)
+  }
+  val isUpcomingToday = upcoming?.startDateTime?.toLocalDate() == today
+  val pendingTodos = state.chaoxingTodos
+    .filter { it.isPending }
+    .sortedBy { it.deadlineEpochMs ?: Long.MAX_VALUE }
+  val urgentTodo = if (TodayWidgetType.CHAOXING_TODO in enabledWidgets) {
+    pendingTodos.firstOrNull { todo ->
+      val dl = todo.deadlineEpochMs
+      dl != null && dl in nowEpochMs..(nowEpochMs + TWENTY_FOUR_HOURS_MS)
+    }
+  } else {
+    null
+  }
+  val urgentExam = state.savedJwxsExams
+    .filter { exam ->
+      val start = exam.startEpochMs
+      start != null && start in nowEpochMs..(nowEpochMs + FORTY_EIGHT_HOURS_MS)
+    }
+    .minByOrNull { it.startEpochMs ?: Long.MAX_VALUE }
+  val pendingParcels = if (TodayWidgetType.PARCEL_PICKUP in enabledWidgets) {
+    state.parcelPickupItems.filter { it.status == ParcelPickupStatus.PENDING }
+  } else {
+    emptyList()
+  }
+
+  return when {
+    ongoingClass != null -> {
+      val room = stripCampusName(ongoingClass.session.locationDisplay).ifBlank { "地点待定" }
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.PRIMARY,
+        headline = if (ongoingClass.remainingMinutes > 0L) {
+          "上课中 · 剩 ${ongoingClass.remainingMinutes} 分"
+        } else {
+          "即将下课"
+        },
+        subtitle = "${ongoingClass.session.courseName} · $room",
+        meta = "${ongoingClass.startTimeText}-${ongoingClass.endTimeText} · 今日剩余 $remainingTodayCount 节",
+        progress = ongoingClass.progress,
+        target = TodayHeroTarget.PEEK_NEXT_CLASS,
+      )
+    }
+    activeUjing != null -> {
+      val remainMin = activeUjing.remainingMinutesAt(nowEpochMs)
+      val deviceTitle = listOf(
+        activeUjing.deviceLabel.ifBlank { "U 净设备" },
+        activeUjing.modeName,
+      ).filter { it.isNotBlank() }.joinToString(" · ")
+      val nextClassHint = if (upcoming != null && isUpcomingToday) {
+        "下节课 ${upcoming.startTimeText} ${upcoming.session.courseName}"
+      } else {
+        "点击查看设备倒计时与常用洗衣房"
+      }
+      TodayHeroModel(
+        eyebrow = "第 ${state.currentWeek} 周 · $weekday · U 净运行中",
+        eyebrowTone = if (remainMin > 0) TguMochiTone.PRIMARY else TguMochiTone.WARNING,
+        headline = if (remainMin > 0) "洗衣剩 $remainMin 分" else "洗衣已到时",
+        subtitle = deviceTitle,
+        meta = nextClassHint,
+        progress = computeUjingSessionProgress(activeUjing, nowEpochMs),
+        target = TodayHeroTarget.PEEK_LAUNDRY,
+      )
+    }
+    upcoming != null && isUpcomingToday -> {
+      val room = stripCampusName(upcoming.session.locationDisplay).ifBlank { "地点待定" }
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.NEUTRAL,
+        headline = formatCourseCountdown(liveNow, upcoming.startDateTime),
+        subtitle = "${upcoming.session.courseName} · $room",
+        meta = "${upcoming.startTimeText} 开始 · 今日剩余 $remainingTodayCount 节",
+        target = TodayHeroTarget.PEEK_NEXT_CLASS,
+      )
+    }
+    urgentTodo != null -> {
+      val dl = urgentTodo.deadlineEpochMs!!
+      val meta = listOf(
+        urgentTodo.courseName,
+        "24h 内截止 · 共 ${pendingTodos.size} 项待交",
+      ).filter { it.isNotBlank() }.joinToString(" · ")
+      TodayHeroModel(
+        eyebrow = "第 ${state.currentWeek} 周 · $weekday · 临近截止",
+        eyebrowTone = TguMochiTone.WARNING,
+        headline = formatDeadlineUrgency(liveNow, dl),
+        subtitle = urgentTodo.title,
+        meta = meta,
+        target = TodayHeroTarget.PEEK_CHAOXING,
+      )
+    }
+    urgentExam != null -> {
+      val place = stripCampusName(urgentExam.place).ifBlank { "考场待定" }
+      TodayHeroModel(
+        eyebrow = "第 ${state.currentWeek} 周 · $weekday · 近期考试",
+        eyebrowTone = TguMochiTone.WARNING,
+        headline = formatExamCountdown(liveNow, urgentExam.startEpochMs!!),
+        subtitle = "${urgentExam.courseName} · $place",
+        meta = urgentExam.timeText.ifBlank { "进入教务系统查看考务详情" },
+        target = TodayHeroTarget.OPEN_JWXS,
+      )
+    }
+    upcoming != null -> {
+      val room = stripCampusName(upcoming.session.locationDisplay).ifBlank { "地点待定" }
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.NEUTRAL,
+        headline = "${weekdayLabel(upcoming.session.dayOfWeek)} ${upcoming.startTimeText}",
+        subtitle = "${upcoming.session.courseName} · $room",
+        meta = "今日课程已结束 · 下一节将在${weekdayLabel(upcoming.session.dayOfWeek)}开始",
+        target = TodayHeroTarget.PEEK_NEXT_CLASS,
+      )
+    }
+    pendingParcels.isNotEmpty() -> {
+      val first = pendingParcels.first()
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.WARNING,
+        headline = "${pendingParcels.size} 件待取快递",
+        subtitle = "${first.stationName} · ${first.pickupCode}",
+        meta = "点击速览取件码，支持一键复制",
+        target = TodayHeroTarget.PEEK_PARCEL,
+      )
+    }
+    pendingTodos.isNotEmpty() && TodayWidgetType.CHAOXING_TODO in enabledWidgets -> {
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.NEUTRAL,
+        headline = "${pendingTodos.size} 项待交任务",
+        subtitle = pendingTodos.first().title,
+        meta = "近期无待上课程 · 点击查看学习通截止任务",
+        target = TodayHeroTarget.PEEK_CHAOXING,
+      )
+    }
+    state.courses.isEmpty() -> {
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.NEUTRAL,
+        headline = "待同步课表",
+        subtitle = "前往教务系统同步本学期课表",
+        meta = "支持自动导入作息时间与考试安排",
+        target = TodayHeroTarget.OPEN_JWXS,
+      )
+    }
+    else -> {
+      TodayHeroModel(
+        eyebrow = dateLabel,
+        eyebrowTone = TguMochiTone.NEUTRAL,
+        headline = "今日无课",
+        subtitle = "当前暂无临近课程与截止任务",
+        meta = "可自由安排自习或查看校园生活服务",
+        target = TodayHeroTarget.OPEN_TIMETABLE,
+      )
+    }
+  }
+}
+
+internal fun resolveTodayActionableItems(
+  state: TguHubUiState,
+  liveNow: LocalDateTime,
+  upcoming: ClassReminderScheduler.UpcomingCourse?,
+  ongoingClass: TodayOngoingClassInfo?,
+  remainingTodaySessions: List<CourseSession>,
+  enabledWidgets: Set<TodayWidgetType>,
+  heroTarget: TodayHeroTarget,
+): List<TodayActionableItem> {
+  val items = mutableListOf<TodayActionableItem>()
+  val today = liveNow.toLocalDate()
+  val nowEpochMs = liveNow.atZone(TODAY_CHINA_ZONE).toInstant().toEpochMilli()
+
+  // 1. Running Ujing session (only if not already shown as Hero)
+  val activeUjing = state.activeUjingSession
+  if (
+    TodayWidgetType.LAUNDRY in enabledWidgets &&
+    heroTarget != TodayHeroTarget.PEEK_LAUNDRY &&
+    isUjingSessionActiveForToday(activeUjing, nowEpochMs) &&
+    activeUjing != null
+  ) {
+    val remain = activeUjing.remainingMinutesAt(nowEpochMs)
+    items += TodayActionableItem.StatusRow(
+      key = "action_ujing_running",
+      title = activeUjing.deviceLabel.ifBlank { "U 净设备运行中" },
+      subtitle = activeUjing.modeName.ifBlank { "正在运行" },
+      iconName = TguIconNames.UJING_WASHER,
+      tone = if (remain > 0) TguMochiTone.PRIMARY else TguMochiTone.WARNING,
+      target = TodayHeroTarget.PEEK_LAUNDRY,
+      statusText = if (remain > 0) "剩 $remain 分" else "已到时",
+    )
+  }
+
+  // 2. Pending parcels with 1-tap pickup code copy
+  if (TodayWidgetType.PARCEL_PICKUP in enabledWidgets) {
+    val pendingParcels = state.parcelPickupItems.filter { it.status == ParcelPickupStatus.PENDING }
+    val first = pendingParcels.firstOrNull()
+    if (first != null) {
+      items += TodayActionableItem.ParcelCopyRow(
+        key = "action_parcel_pending",
+        title = "待取快递 · ${first.pickupCode}",
+        subtitle = if (pendingParcels.size == 1) {
+          first.stationName
+        } else {
+          "${first.stationName} 等共 ${pendingParcels.size} 件"
+        },
+        iconName = TguIconNames.PARCEL,
+        tone = TguMochiTone.WARNING,
+        target = TodayHeroTarget.PEEK_PARCEL,
+        pickupCode = first.pickupCode,
+        badgeText = if (pendingParcels.size > 1) "${pendingParcels.size} 件" else null,
+      )
+    }
+  }
+
+  // 3. Urgent Chaoxing DDL within 24h (avoid duplicating when Hero already spotlights it)
+  if (TodayWidgetType.CHAOXING_TODO in enabledWidgets && heroTarget != TodayHeroTarget.PEEK_CHAOXING) {
+    val urgentTodos = state.chaoxingTodos
+      .filter { todo ->
+        val dl = todo.deadlineEpochMs
+        todo.isPending && dl != null && dl in nowEpochMs..(nowEpochMs + TWENTY_FOUR_HOURS_MS)
+      }
+      .sortedBy { it.deadlineEpochMs ?: Long.MAX_VALUE }
+    val nearest = urgentTodos.firstOrNull()
+    val nearestDeadline = nearest?.deadlineEpochMs
+    if (nearest != null && nearestDeadline != null) {
+      val subtitle = buildString {
+        if (nearest.courseName.isNotBlank()) append(nearest.courseName)
+        if (urgentTodos.size > 1) {
+          if (isNotEmpty()) append(" · ")
+          append("共 ${urgentTodos.size} 项 24h 内截止")
+        }
+      }.ifBlank { "24h 内截止" }
+      items += TodayActionableItem.StatusRow(
+        key = "action_chaoxing_urgent",
+        title = nearest.title,
+        subtitle = subtitle,
+        iconName = TguIconNames.CHAOXING_TODO,
+        tone = TguMochiTone.WARNING,
+        target = TodayHeroTarget.PEEK_CHAOXING,
+        statusText = formatDeadlineUrgency(liveNow, nearestDeadline),
+      )
+    }
+  }
+
+  // 4. Upcoming JWXS exam within 48h (avoid duplicating Hero)
+  if (heroTarget != TodayHeroTarget.OPEN_JWXS) {
+    val urgentExam = state.savedJwxsExams
+      .filter { exam ->
+        val start = exam.startEpochMs
+        start != null && start in nowEpochMs..(nowEpochMs + FORTY_EIGHT_HOURS_MS)
+      }
+      .minByOrNull { it.startEpochMs ?: Long.MAX_VALUE }
+    val urgentExamStart = urgentExam?.startEpochMs
+    if (urgentExam != null && urgentExamStart != null) {
+      val place = stripCampusName(urgentExam.place).ifBlank { "考场待定" }
+      items += TodayActionableItem.StatusRow(
+        key = "action_exam_urgent",
+        title = "近期考试 · ${urgentExam.courseName}",
+        subtitle = place,
+        iconName = TguIconNames.EXAM,
+        tone = TguMochiTone.WARNING,
+        target = TodayHeroTarget.OPEN_JWXS,
+        statusText = formatExamCountdown(liveNow, urgentExamStart),
+      )
+    }
+  }
+
+  // 5. Remaining today classes summary (skip duplicating when Hero is the sole remaining class)
+  if (TodayWidgetType.NEXT_CLASS in enabledWidgets) {
+    val isUpcomingToday = upcoming?.startDateTime?.toLocalDate() == today
+    val summaryCourses: List<CourseSession> = when {
+      ongoingClass != null -> remainingTodaySessions.filter { it.startPeriod > ongoingClass.session.startPeriod }
+      heroTarget != TodayHeroTarget.PEEK_NEXT_CLASS -> remainingTodaySessions
+      isUpcomingToday && remainingTodaySessions.size >= 2 -> remainingTodaySessions
+      else -> emptyList()
+    }
+    if (summaryCourses.isNotEmpty()) {
+      val namesPreview = summaryCourses.take(3).joinToString("、") { it.courseName }
+      val prefix = if (ongoingClass != null) "今日后续课程" else "今日剩余课程"
+      val countText = if (ongoingClass != null) "剩 ${summaryCourses.size} 节" else "共 ${summaryCourses.size} 节"
+      items += TodayActionableItem.StatusRow(
+        key = "action_remaining_classes",
+        title = prefix,
+        subtitle = namesPreview,
+        iconName = TguIconNames.TIMETABLE,
+        tone = TguMochiTone.PRIMARY,
+        target = TodayHeroTarget.PEEK_NEXT_CLASS,
+        valueText = countText,
+      )
+    }
+  }
+
+  return items
+}
+
+/**
+ * Pure Mochi-native Today tab built as a 3-stage context-first flow:
+ * 1. Frameless focal [TguMochiHeroStage] + centered quick-action cluster.
+ * 2. Dynamic "此刻待办" section for real-time actionable campus events (auto-hidden when calm).
+ * 3. Minimalist monochrome-symbol "校园资产与服务" grouped list with 1-tap [TguMochiPayloadSheet] peeks.
+ */
 @Composable
 fun TodayTab(
   state: TguHubUiState,
@@ -146,15 +565,12 @@ fun TodayTab(
   onOpenSecondaryService: (CampusConnectorId) -> Unit = {},
   onShowBanner: (String) -> Unit = {},
 ) {
-  val view = LocalView.current
+  val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
-  val bentoColumns = columns.coerceAtLeast(2)
-  val wideCardPadding = if (state.layoutMode == TguLayoutMode.COMPACT_GRID) 14.dp else 16.dp
-  val compactCardPadding = 13.dp
-  var hasPlayedReveal by rememberSaveable { mutableStateOf(false) }
-  LaunchedEffect(Unit) { hasPlayedReveal = true }
-  val revealEnabled = !hasPlayedReveal
+  val listState = rememberLazyListState()
+  TguTabReselectHandler { listState.animateScrollToItem(0) }
   var liveNow by remember { mutableStateOf(LocalDateTime.now(TODAY_CHINA_ZONE)) }
+
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
@@ -172,13 +588,27 @@ fun TodayTab(
       delay(delayMs)
     }
   }
+
   val liveMinute = remember(liveNow) { liveNow.truncatedTo(ChronoUnit.MINUTES) }
+  val nowEpochMs = remember(liveMinute) { liveNow.atZone(TODAY_CHINA_ZONE).toInstant().toEpochMilli() }
   var activePeekWidget by remember { mutableStateOf<TodayWidgetType?>(null) }
+  var peekRequestSeq by remember { mutableIntStateOf(0) }
   val openPeek: (TodayWidgetType) -> Unit = { type ->
-    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    peekRequestSeq++
     liveNow = LocalDateTime.now(TODAY_CHINA_ZONE)
     activePeekWidget = type
   }
+  val dispatchTarget: (TodayHeroTarget) -> Unit = { target ->
+    when (target) {
+      TodayHeroTarget.PEEK_NEXT_CLASS -> openPeek(TodayWidgetType.NEXT_CLASS)
+      TodayHeroTarget.PEEK_LAUNDRY -> openPeek(TodayWidgetType.LAUNDRY)
+      TodayHeroTarget.PEEK_CHAOXING -> openPeek(TodayWidgetType.CHAOXING_TODO)
+      TodayHeroTarget.PEEK_PARCEL -> openPeek(TodayWidgetType.PARCEL_PICKUP)
+      TodayHeroTarget.OPEN_JWXS -> onOpenSecondaryService(CampusConnectorId.JWXS)
+      TodayHeroTarget.OPEN_TIMETABLE -> onOpenTimetable()
+    }
+  }
+
   val upcoming = remember(state.courses, state.bellSlots, state.currentWeek, state.totalWeeks, liveMinute) {
     ClassReminderScheduler.findNextUpcomingSession(
       courses = state.courses,
@@ -188,293 +618,491 @@ fun TodayTab(
       totalWeeks = state.totalWeeks,
     )
   }
-  val rows = remember(state.todayWidgets, bentoColumns) {
-    packWidgetRows(state.todayWidgets, bentoColumns)
+
+  val today = liveNow.toLocalDate()
+  val todaySessions = remember(state.courses, state.currentWeek, today) {
+    state.courses
+      .filter { it.isActiveInWeek(state.currentWeek) && it.dayOfWeek == today.dayOfWeek.value }
+      .sortedBy { it.startPeriod }
+  }
+  val bellByPeriod = remember(state.bellSlots) { state.bellSlots.associateBy { it.period } }
+  val remainingTodaySessions = remember(todaySessions, bellByPeriod, liveMinute) {
+    val nowTime = liveNow.toLocalTime()
+    todaySessions.filter { session ->
+      val endText = bellByPeriod[session.endPeriod]?.endTime ?: return@filter true
+      val endTime = runCatching { LocalTime.parse(endText) }.getOrNull() ?: return@filter true
+      !nowTime.isAfter(endTime)
+    }
+  }
+  val ongoingClassInfo = remember(todaySessions, bellByPeriod, liveMinute) {
+    resolveOngoingClassInfo(todaySessions, bellByPeriod, liveNow)
   }
 
+  val enabledWidgetTypes = remember(state.todayWidgets) {
+    state.todayWidgets.filter { it.enabled }.mapTo(mutableSetOf()) { it.type }
+  }
+  val showQuickActions = TodayWidgetType.QUICK_ACTIONS in enabledWidgetTypes
+  val overviewWidgets = remember(state.todayWidgets) {
+    state.todayWidgets.filter { it.enabled && it.type != TodayWidgetType.QUICK_ACTIONS }
+  }
+
+  val heroModel = remember(
+    state.currentWeek,
+    state.courses,
+    state.activeUjingSession,
+    state.chaoxingTodos,
+    state.savedJwxsExams,
+    state.parcelPickupItems,
+    upcoming,
+    ongoingClassInfo,
+    remainingTodaySessions.size,
+    enabledWidgetTypes,
+    liveMinute,
+  ) {
+    resolveTodayHeroModel(
+      state = state,
+      liveNow = liveNow,
+      upcoming = upcoming,
+      ongoingClass = ongoingClassInfo,
+      remainingTodayCount = remainingTodaySessions.size,
+      enabledWidgets = enabledWidgetTypes,
+    )
+  }
+
+  val actionableItems = remember(
+    state.activeUjingSession,
+    state.parcelPickupItems,
+    state.chaoxingTodos,
+    state.savedJwxsExams,
+    upcoming,
+    ongoingClassInfo,
+    remainingTodaySessions,
+    enabledWidgetTypes,
+    heroModel.target,
+    liveMinute,
+  ) {
+    resolveTodayActionableItems(
+      state = state,
+      liveNow = liveNow,
+      upcoming = upcoming,
+      ongoingClass = ongoingClassInfo,
+      remainingTodaySessions = remainingTodaySessions,
+      enabledWidgets = enabledWidgetTypes,
+      heroTarget = heroModel.target,
+    )
+  }
+
+  // Avoid duplicating NEXT_CLASS directly under a class-focused hero; keep it visible when Hero shifts elsewhere.
+  val assetWidgets = remember(overviewWidgets, heroModel.target) {
+    overviewWidgets.filter { cfg ->
+      cfg.type != TodayWidgetType.NEXT_CLASS || heroModel.target != TodayHeroTarget.PEEK_NEXT_CLASS
+    }
+  }
+
+  val motionPolicy = rememberTguMotionPolicy()
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = contentPadding,
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    verticalArrangement = Arrangement.spacedBy(24.dp),
+    flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
-    if (rows.isEmpty()) {
-      item {
-        TguBentoCard {
-          Text("已隐藏全部主页小组件", style = MaterialTheme.typography.titleMedium)
-          Spacer(modifier = Modifier.height(6.dp))
-          Text(
-            text = "点击下方按钮重新启用或调整主页小组件布局。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // Stage 1A: Single unboxed focal hero stage directly on groupedBackground
+    item(key = "hero_stage") {
+      TguMochiHeroStage(
+        eyebrow = heroModel.eyebrow,
+        eyebrowTone = heroModel.eyebrowTone,
+        headline = heroModel.headline,
+        subtitle = heroModel.subtitle,
+        meta = heroModel.meta,
+        progress = heroModel.progress,
+        onClick = { dispatchTarget(heroModel.target) },
+      )
+    }
+
+    // Stage 1B: Centered circular quick-action cluster (optical center alignment + single baseline)
+    if (showQuickActions) {
+      item(key = "quick_actions_stage") {
+        val slotHeight = MochiButtonDefaults.IconSizeHero
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
+          verticalAlignment = Alignment.Top,
+        ) {
+          QuickActionCircleItem(
+            label = "扫 U 净",
+            contentDesc = "扫描 U 净设备二维码",
+            iconName = TguIconNames.SCAN,
+            slotHeight = slotHeight,
+            onClick = onQuickScanUjing,
           )
-          Spacer(modifier = Modifier.height(10.dp))
-          FilledTonalButton(onClick = onOpenWidgetCustomizer) {
-            Icon(Icons.Rounded.DashboardCustomize, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("自定义主页小组件")
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Box(
+              modifier = Modifier.height(slotHeight),
+              contentAlignment = Alignment.Center,
+            ) {
+              MochiHeroIconButton(
+                onClick = onOpenPayCode,
+                modifier = Modifier
+                  .tguMochiPressDeform()
+                  .semantics { contentDescription = "打开校园码" },
+              ) {
+                TguIcon(name = TguIconNames.PAY_CODE, contentDescription = null, size = 28.dp)
+              }
+            }
+            Text(
+              text = "校园码",
+              style = MochiTheme.textStyles.footnote,
+              color = MochiTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
+          QuickActionCircleItem(
+            label = "看 DDL",
+            contentDesc = "查看学习通待办",
+            iconName = TguIconNames.CHAOXING_TODO,
+            slotHeight = slotHeight,
+            onClick = onOpenChaoxing,
+          )
+        }
+      }
+    }
+
+    // Stage 2: Dynamic "此刻待办" section (automatically omitted when nothing needs attention right now)
+    if (actionableItems.isNotEmpty()) {
+      item(key = "actionable_now_section") {
+        TguMochiListSection(
+          header = "此刻待办",
+          modifier = if (motionPolicy.enableListPlacement) Modifier.animateItem() else Modifier,
+        ) {
+          actionableItems.forEach { item ->
+            val leadingTint = resolveTguToneAccentColor(item.tone)
+            when (item) {
+              is TodayActionableItem.ParcelCopyRow -> {
+                var copyPulse by remember(item.pickupCode) { mutableIntStateOf(0) }
+                TguMochiListRow(
+                  title = item.title,
+                  subtitle = item.subtitle,
+                  status = item.badgeText?.let { badge ->
+                    { TguMochiStatusChip(text = badge, tone = item.tone) }
+                  },
+                  leadingStyle = MochiListLeadingStyle.Symbol,
+                  leading = {
+                    TguIcon(
+                      name = item.iconName,
+                      contentDescription = null,
+                      size = 20.dp,
+                      tint = leadingTint,
+                    )
+                  },
+                  trailing = {
+                    MochiIconButton(
+                      onClick = {
+                        copyPulse++
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("取件码", item.pickupCode))
+                        onShowBanner("已复制取件码 ${item.pickupCode}")
+                      },
+                      style = MochiButtonStyle.Tonal,
+                      size = MochiButtonDefaults.IconSizeSmall,
+                      modifier = Modifier.semantics { contentDescription = "复制取件码 ${item.pickupCode}" },
+                    ) {
+                      TguIcon(
+                        name = TguIconNames.COPY,
+                        contentDescription = null,
+                        size = 16.dp,
+                        modifier = Modifier.tguMochiBounce(trigger = copyPulse.takeIf { it > 0 }),
+                      )
+                    }
+                  },
+                  onClick = { dispatchTarget(item.target) },
+                )
+              }
+              is TodayActionableItem.StatusRow -> {
+                TguMochiListRow(
+                  title = item.title,
+                  subtitle = item.subtitle,
+                  value = if (item.statusText == null) item.valueText else null,
+                  status = item.statusText?.let { chip ->
+                    { TguMochiStatusChip(text = chip, tone = item.tone) }
+                  },
+                  chevron = true,
+                  leadingStyle = MochiListLeadingStyle.Symbol,
+                  leading = {
+                    TguIcon(
+                      name = item.iconName,
+                      contentDescription = null,
+                      size = 20.dp,
+                      tint = leadingTint,
+                    )
+                  },
+                  onClick = { dispatchTarget(item.target) },
+                )
+              }
+            }
           }
         }
       }
     }
 
-    items(
-      count = rows.size,
-      key = { idx -> rows[idx].items.joinToString("_") { "${it.type.name}_${it.size.name}" } },
-    ) { rowIdx ->
-      val row = rows[rowIdx]
-      if (row.fullWidth) {
-        val cfg = row.items.first()
-        RenderTodayWidget(
-          cfg = cfg,
-          isWide = true,
-          cardPadding = wideCardPadding,
-          state = state,
-          upcoming = upcoming,
-          now = liveNow,
-          modifier = Modifier
-            .fillMaxWidth()
-            .tguStaggeredReveal(index = rowIdx, enabled = revealEnabled),
-          onOpenPayCode = onOpenPayCode,
-          onOpenAuthCode = onOpenAuthCode,
-          onOpenCampusCard = { openPeek(TodayWidgetType.CAMPUS_CARD) },
-          onCycleCampusCardMode = onCycleCampusCardMode,
-          onOpenUjing = { openPeek(TodayWidgetType.LAUNDRY) },
-          onQuickScanUjing = onQuickScanUjing,
-          onOpenChaoxing = { openPeek(TodayWidgetType.CHAOXING_TODO) },
-          onOpenParcel = { openPeek(TodayWidgetType.PARCEL_PICKUP) },
-          onOpenTimetable = { openPeek(TodayWidgetType.NEXT_CLASS) },
-          onOpenGpa = { openPeek(TodayWidgetType.GPA) },
+    // Stage 3: Restrained monochrome-symbol "校园资产与服务" grouped card
+    item(key = "campus_assets_section") {
+      if (overviewWidgets.isEmpty()) {
+        TguMochiEmptyState(
+          title = "已隐藏全部概览项",
+          message = "随时可以重新启用校园资产与服务条目并调整顺序。",
+          iconName = TguIconNames.CAMPUS,
+          actionLabel = "编辑主页摘要",
+          onAction = onOpenWidgetCustomizer,
         )
-      } else {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Max)
-            .tguStaggeredReveal(index = rowIdx, enabled = revealEnabled),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+      } else if (assetWidgets.isNotEmpty()) {
+        TguMochiListSection(
+          header = "校园资产与服务",
+          modifier = if (motionPolicy.enableListPlacement) Modifier.animateItem() else Modifier,
         ) {
-          row.items.forEach { cfg ->
-            RenderTodayWidget(
-              cfg = cfg,
-              isWide = false,
-              cardPadding = compactCardPadding,
+          assetWidgets.forEach { cfg ->
+            val row = resolveOverviewRow(
+              type = cfg.type,
               state = state,
               upcoming = upcoming,
-              now = liveNow,
-              modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .heightIn(min = 116.dp),
-              onOpenPayCode = onOpenPayCode,
-              onOpenAuthCode = onOpenAuthCode,
-              onOpenCampusCard = { openPeek(TodayWidgetType.CAMPUS_CARD) },
-              onCycleCampusCardMode = onCycleCampusCardMode,
-              onOpenUjing = { openPeek(TodayWidgetType.LAUNDRY) },
-              onQuickScanUjing = onQuickScanUjing,
-              onOpenChaoxing = { openPeek(TodayWidgetType.CHAOXING_TODO) },
-              onOpenParcel = { openPeek(TodayWidgetType.PARCEL_PICKUP) },
-              onOpenTimetable = { openPeek(TodayWidgetType.NEXT_CLASS) },
-              onOpenGpa = { openPeek(TodayWidgetType.GPA) },
+              liveNow = liveNow,
+              nowEpochMs = nowEpochMs,
+              isOngoingClass = ongoingClassInfo != null,
             )
-          }
-          repeat(bentoColumns - row.items.size) {
-            Spacer(modifier = Modifier.weight(1f))
+            val symbolTint = resolveTguToneAccentColor(row.iconTone)
+            TguMochiListRow(
+              title = row.title,
+              subtitle = row.subtitle,
+              value = if (row.statusTone == null) row.value else null,
+              status = row.statusTone?.let { tone ->
+                { TguMochiStatusChip(text = row.value, tone = tone) }
+              },
+              chevron = true,
+              leadingStyle = MochiListLeadingStyle.Symbol,
+              leading = {
+                TguIcon(
+                  name = row.iconName,
+                  contentDescription = null,
+                  size = 20.dp,
+                  tint = symbolTint,
+                )
+              },
+              onClick = { openPeek(cfg.type) },
+            )
           }
         }
       }
     }
   }
 
-  activePeekWidget?.let { peekType ->
-    val peekHiddenSections = state.todayWidgets
-      .firstOrNull { it.type == peekType }
-      ?.hiddenPeekSections
-      .orEmpty()
-    TguModalBottomSheet(
-      onDismissRequest = { activePeekWidget = null },
-      heightMode = TguSheetHeightMode.COMPACT_CONTENT,
-    ) {
-      TodayWidgetPeekSheetContent(
-        widgetType = peekType,
-        state = state,
-        upcoming = upcoming,
-        now = liveNow,
-        hiddenSections = peekHiddenSections,
-        onDismiss = { activePeekWidget = null },
-        onOpenPayCode = onOpenPayCode,
-        onOpenAuthCode = onOpenAuthCode,
-        onQuickScanUjing = onQuickScanUjing,
-        onOpenTimetable = onOpenTimetable,
-        onOpenSecondaryService = { connectorId ->
-          when (connectorId) {
-            CampusConnectorId.PARCEL -> onOpenParcel()
-            else -> onOpenSecondaryService(connectorId)
-          }
-        },
-        onShowBanner = onShowBanner,
-      )
+  // Payload-retaining Peek drawer hosted in pure MochiSheet (zero blank-body flash on close,
+  // interruptible mid-close re-open via requestKey)
+  TguMochiPayloadSheet(
+    value = activePeekWidget,
+    requestKey = peekRequestSeq,
+    title = { peek ->
+      when (peek) {
+        TodayWidgetType.NEXT_CLASS -> "今日课程"
+        TodayWidgetType.CAMPUS_CARD -> "校园一卡通"
+        TodayWidgetType.GPA -> "学业与绩点"
+        TodayWidgetType.LAUNDRY -> state.ujingPreferredStoreName.ifBlank { "U 净洗衣房" }
+        TodayWidgetType.CHAOXING_TODO -> "学习通待办"
+        TodayWidgetType.PARCEL_PICKUP -> "校园快递"
+        TodayWidgetType.QUICK_ACTIONS -> ""
+      }
+    },
+    onDismiss = { activePeekWidget = null },
+  ) { activePeek ->
+    val activeHiddenSections = remember(activePeek, state.todayWidgets) {
+      state.todayWidgets.firstOrNull { it.type == activePeek }?.hiddenPeekSections.orEmpty()
     }
+    TodayWidgetPeekSheetContent(
+      widgetType = activePeek,
+      state = state,
+      upcoming = upcoming,
+      now = liveNow,
+      hiddenSections = activeHiddenSections,
+      onDismiss = { activePeekWidget = null },
+      onOpenPayCode = onOpenPayCode,
+      onOpenAuthCode = onOpenAuthCode,
+      onQuickScanUjing = onQuickScanUjing,
+      onOpenTimetable = onOpenTimetable,
+      onOpenSecondaryService = onOpenSecondaryService,
+      onShowBanner = onShowBanner,
+    )
   }
 }
 
 @Composable
-private fun RenderTodayWidget(
-  cfg: TodayWidgetConfig,
-  isWide: Boolean,
-  cardPadding: androidx.compose.ui.unit.Dp,
-  state: TguHubUiState,
-  upcoming: ClassReminderScheduler.UpcomingCourse?,
-  now: LocalDateTime,
-  modifier: Modifier,
-  onOpenPayCode: () -> Unit,
-  onOpenAuthCode: () -> Unit,
-  onOpenCampusCard: () -> Unit,
-  onCycleCampusCardMode: () -> Unit,
-  onOpenUjing: () -> Unit,
-  onQuickScanUjing: () -> Unit,
-  onOpenChaoxing: () -> Unit,
-  onOpenParcel: () -> Unit,
-  onOpenTimetable: () -> Unit,
-  onOpenGpa: () -> Unit,
+private fun QuickActionCircleItem(
+  label: String,
+  contentDesc: String,
+  iconName: String,
+  slotHeight: androidx.compose.ui.unit.Dp,
+  onClick: () -> Unit,
 ) {
-  when (cfg.type) {
-    TodayWidgetType.NEXT_CLASS -> when (cfg.styleKey) {
-      "BIG_CLOCK" -> NextClassBigClockWidget(
-        state = state,
-        upcoming = upcoming,
-        now = now,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenTimetable,
-      )
-      "DAY_LIST" -> NextClassDayListWidget(
-        state = state,
-        upcoming = upcoming,
-        now = now,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenTimetable,
-      )
-      else -> NextClassBoardingWidget(
-        state = state,
-        upcoming = upcoming,
-        now = now,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenTimetable,
-      )
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+      modifier = Modifier.height(slotHeight),
+      contentAlignment = Alignment.Center,
+    ) {
+      MochiIconButton(
+        onClick = onClick,
+        style = MochiButtonStyle.Glass,
+        modifier = Modifier
+          .tguMochiPressDeform()
+          .semantics { contentDescription = contentDesc },
+      ) {
+        TguIcon(name = iconName, contentDescription = null)
+      }
     }
-    TodayWidgetType.QUICK_ACTIONS -> QuickActionsDockWidget(
-      hasPendingDdl = state.chaoxingTodos.any { it.isPending },
-      modifier = modifier,
-      onOpenPayCode = onOpenPayCode,
-      onOpenAuthCode = onOpenAuthCode,
-      onQuickScanUjing = onQuickScanUjing,
-      onOpenChaoxing = onOpenChaoxing,
+    Text(
+      text = label,
+      style = MochiTheme.textStyles.footnote,
+      color = MochiTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      softWrap = false,
     )
-    TodayWidgetType.CAMPUS_CARD -> when (cfg.styleKey) {
-      "DUAL_SPLIT" -> CampusCardDualSplitWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenCampusCard,
-      )
-      "QUICK_PAY" -> CampusCardQuickPayWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onOpenPayCode = onOpenPayCode,
-        onClick = onOpenCampusCard,
-      )
-      else -> CampusCardInstrumentWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onCycleMode = onCycleCampusCardMode,
-        onClick = onOpenCampusCard,
-      )
-    }
-    TodayWidgetType.GPA -> when (cfg.styleKey) {
-      "CREDIT_BAR" -> GpaCreditBarWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenGpa,
-      )
-      "MINIMAL" -> GpaMinimalWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenGpa,
-      )
-      else -> GpaCompassWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenGpa,
-      )
-    }
-    TodayWidgetType.LAUNDRY -> when (cfg.styleKey) {
-      "WALLET_SCAN" -> LaundryWalletScanWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onQuickScanUjing = onQuickScanUjing,
-        onClick = onOpenUjing,
-      )
-      else -> LaundryRadarWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenUjing,
-      )
-    }
-    TodayWidgetType.CHAOXING_TODO -> when (cfg.styleKey) {
-      "FOCUS_ONE" -> ChaoxingFocusOneWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenChaoxing,
-      )
-      else -> ChaoxingDdlChecklistWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenChaoxing,
-      )
-    }
-    TodayWidgetType.PARCEL_PICKUP -> when (cfg.styleKey) {
-      "CODE_WALL" -> ParcelCodeWallWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenParcel,
-      )
-      else -> ParcelPickupTicketWidget(
-        state = state,
-        isWide = isWide,
-        cardPadding = cardPadding,
-        modifier = modifier,
-        onClick = onOpenParcel,
-      )
-    }
   }
 }
 
+private data class OverviewRowData(
+  val title: String,
+  val subtitle: String?,
+  val value: String,
+  val iconName: String,
+  val iconTone: TguMochiTone = TguMochiTone.NEUTRAL,
+  val statusTone: TguMochiTone? = null,
+)
+
+private fun resolveOverviewRow(
+  type: TodayWidgetType,
+  state: TguHubUiState,
+  upcoming: ClassReminderScheduler.UpcomingCourse?,
+  liveNow: LocalDateTime,
+  nowEpochMs: Long,
+  isOngoingClass: Boolean = false,
+): OverviewRowData = when (type) {
+  TodayWidgetType.NEXT_CLASS -> {
+    val subtitle = upcoming?.let {
+      val room = stripCampusName(it.session.locationDisplay).ifBlank { "地点待定" }
+      "${it.session.courseName} · $room"
+    }
+    val value = when {
+      isOngoingClass -> "上课中"
+      upcoming != null -> formatCourseCountdown(liveNow, upcoming.startDateTime)
+      else -> "暂无课程"
+    }
+    OverviewRowData(
+      title = "今日课程",
+      subtitle = subtitle,
+      value = value,
+      iconName = TguIconNames.TIMETABLE,
+      iconTone = TguMochiTone.NEUTRAL,
+      statusTone = if (isOngoingClass) TguMochiTone.PRIMARY else null,
+    )
+  }
+  TodayWidgetType.CAMPUS_CARD -> {
+    val balance = state.wallet?.totalAssets?.formatYuan()
+    val elec = state.savedElectricity?.summaryValue?.let(::formatElectricityKwh)
+    val value = when (state.campusCardWidgetMode) {
+      CampusCardWidgetMode.ELECTRICITY -> elec ?: balance ?: "未绑定"
+      CampusCardWidgetMode.TURNOVER -> state.monthlyStats?.let { "支出 ${it.expenses.formatYuan()}" }
+        ?: balance ?: "未绑定"
+      CampusCardWidgetMode.BALANCE -> balance ?: "未绑定"
+    }
+    val subtitle = when (state.campusCardWidgetMode) {
+      CampusCardWidgetMode.ELECTRICITY -> balance?.let { "卡内余额 $it" }
+      CampusCardWidgetMode.TURNOVER, CampusCardWidgetMode.BALANCE -> elec?.let { "宿舍电费 $it" }
+    }
+    OverviewRowData(
+      title = "校园一卡通",
+      subtitle = subtitle,
+      value = value,
+      iconName = TguIconNames.CAMPUS_CARD,
+    )
+  }
+  TodayWidgetType.GPA -> {
+    val value = state.gpaSummary?.let { "%.2f".format(it.gpa) } ?: "未同步"
+    val subtitle = state.gpaSummary?.let { "已通过 ${it.passedCourses} / ${it.totalCourses} 门" }
+    OverviewRowData(
+      title = "学业绩点",
+      subtitle = subtitle,
+      value = value,
+      iconName = TguIconNames.JWXS,
+    )
+  }
+  TodayWidgetType.LAUNDRY -> {
+    val active = state.activeUjingSession.takeIf { isUjingSessionActiveForToday(it, nowEpochMs) }
+    val idleCount = state.ujingHub.storeDevices.sumOf { slot ->
+      if (slot.idleCount > 0) slot.idleCount else if (slot.isIdle) 1 else 0
+    }
+    val value = when {
+      active != null -> {
+        val remain = active.remainingMinutesAt(nowEpochMs)
+        if (remain > 0) "剩 $remain 分" else "已到时"
+      }
+      idleCount > 0 -> "空闲 $idleCount 台"
+      state.ujingHub.isAuthenticated -> "查看设备"
+      else -> "未登录"
+    }
+    val subtitle = state.ujingPreferredStoreName.takeIf { it.isNotBlank() }
+    OverviewRowData(
+      title = "U 净洗衣房",
+      subtitle = subtitle,
+      value = value,
+      iconName = TguIconNames.UJING_WASHER,
+      iconTone = TguMochiTone.NEUTRAL,
+      statusTone = if (active != null) TguMochiTone.PRIMARY else null,
+    )
+  }
+  TodayWidgetType.CHAOXING_TODO -> {
+    val pendingCount = state.chaoxingTodos.count { it.isPending }
+    val value = when {
+      !state.isChaoxingAuthenticated -> "未登录"
+      pendingCount > 0 -> "$pendingCount 项待交"
+      else -> "已清零"
+    }
+    val nearest = state.chaoxingTodos
+      .filter { it.isPending }
+      .minByOrNull { it.deadlineEpochMs ?: Long.MAX_VALUE }
+      ?.title
+    OverviewRowData(
+      title = "学习通待办",
+      subtitle = nearest ?: if (state.isChaoxingAuthenticated) "近期作业均已完成" else null,
+      value = value,
+      iconName = TguIconNames.CHAOXING_TODO,
+      iconTone = TguMochiTone.NEUTRAL,
+      statusTone = null,
+    )
+  }
+  TodayWidgetType.PARCEL_PICKUP -> {
+    val pending = state.parcelPickupItems.filter { it.status == ParcelPickupStatus.PENDING }
+    val value = if (pending.isNotEmpty()) "${pending.size} 件待取" else "暂无待取"
+    val subtitle = pending.firstOrNull()?.let { "${it.stationName} · ${it.pickupCode}" }
+    OverviewRowData(
+      title = "校园快递",
+      subtitle = subtitle,
+      value = value,
+      iconName = TguIconNames.PARCEL,
+      iconTone = TguMochiTone.NEUTRAL,
+      statusTone = null,
+    )
+  }
+  TodayWidgetType.QUICK_ACTIONS -> OverviewRowData("快捷操作", null, "", TguIconNames.PAY_CODE)
+}
+
+/**
+ * Pure Mochi-native Today summary customizer rendered inside [TguMochiSheet].
+ * Keeps ordering, visibility toggles, and reset defaults without old Bento grid/style clutter.
+ */
 @Composable
 fun HomeWidgetCustomizerSheetContent(
   widgets: List<TodayWidgetConfig>,
@@ -486,467 +1114,69 @@ fun HomeWidgetCustomizerSheetContent(
   onTogglePeekSection: (TodayWidgetType, String) -> Unit = { _, _ -> },
   onApplyPreset: (String) -> Unit = {},
 ) {
-  val view = LocalView.current
-  var inspectedType by remember { mutableStateOf<TodayWidgetType?>(null) }
-  var showResetConfirm by remember { mutableStateOf(false) }
-
   Column(
-    modifier = Modifier
-      .fillMaxWidth()
-      .padding(horizontal = 16.dp)
-      .padding(bottom = 28.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(20.dp),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
+    TguMochiListSection(
+      header = "显示与排序",
+      footer = "关闭条目后将同步从「此刻待办」与「校园资产与服务」中隐藏，开启即可恢复。",
     ) {
-      Row(
-        modifier = Modifier.weight(1f),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Icon(
-          imageVector = Icons.Rounded.DashboardCustomize,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
-          Text("自定义主页小组件", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-          Text(
-            text = "点击名称定制主页样式与二级抽屉模块",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-      Spacer(modifier = Modifier.width(6.dp))
-      TextButton(onClick = { showResetConfirm = true }) {
-        Text("恢复默认", maxLines = 1, softWrap = false)
-      }
-    }
-
-    val activePresetKey = remember(widgets) {
-      when (widgets) {
-        TodayWidgetDefaults.defaultWidgets() -> "DEFAULT"
-        TodayWidgetDefaults.minimalPreset() -> "MINIMAL"
-        TodayWidgetDefaults.commandCenterPreset() -> "COMMAND"
-        else -> null
-      }
-    }
-
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      listOf(
-        Triple("DEFAULT", "均衡默认", "微仪表"),
-        Triple("MINIMAL", "极简壁纸", "通透大字"),
-        Triple("COMMAND", "信息流全览", "高密度"),
-      ).forEach { (presetKey, label, sub) ->
-        val isActive = activePresetKey == presetKey
-        Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = if (isActive) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-          } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-          },
-          contentColor = if (isActive) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-          } else {
-            MaterialTheme.colorScheme.onSurface
-          },
-          border = if (isActive) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-          modifier = Modifier
-            .weight(1f)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable {
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              onApplyPreset(presetKey)
-            },
-        ) {
-          Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Text(
-              text = label,
-              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = sub,
-              style = MaterialTheme.typography.labelSmall,
-              color = if (isActive) {
-                MaterialTheme.colorScheme.primary
-              } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-              },
-              maxLines = 1,
-            )
-          }
-        }
-      }
-    }
-
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-    LazyColumn(
-      modifier = Modifier
-        .fillMaxWidth()
-        .heightIn(max = 420.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      itemsIndexed(widgets, key = { _, item -> item.type.name }) { idx, cfg ->
-        val widgetIcon = when (cfg.type) {
-          TodayWidgetType.NEXT_CLASS -> Icons.Rounded.Schedule
-          TodayWidgetType.QUICK_ACTIONS -> Icons.Rounded.QrCode2
-          TodayWidgetType.CAMPUS_CARD -> Icons.Rounded.AccountBalanceWallet
-          TodayWidgetType.GPA -> Icons.Rounded.School
-          TodayWidgetType.LAUNDRY -> Icons.Rounded.LocalLaundryService
-          TodayWidgetType.CHAOXING_TODO -> Icons.Rounded.AssignmentTurnedIn
-          TodayWidgetType.PARCEL_PICKUP -> Icons.Rounded.Inventory2
-        }
-        val styleLabel = TodayWidgetCatalog.styleLabel(cfg.type, cfg.styleKey)
-        val hasCustomization = TodayWidgetCatalog.stylesFor(cfg.type).size > 1 ||
-          TodayWidgetCatalog.peekSectionsFor(cfg.type).isNotEmpty()
-
-        Surface(
-          shape = RoundedCornerShape(18.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          contentColor = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
+      widgets.forEachIndexed { idx, cfg ->
+        TguMochiListRow(
+          title = widgetDisplayTitle(cfg.type),
+          trailing = {
             Row(
-              modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Surface(
-                shape = CircleShape,
-                color = if (cfg.enabled) {
-                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                } else {
-                  MaterialTheme.colorScheme.surfaceContainerHigh
-                },
-                contentColor = if (cfg.enabled) {
-                  MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(32.dp),
+              MochiIconButton(
+                onClick = { onMoveWidget(cfg.type, -1) },
+                enabled = idx > 0,
+                style = MochiButtonStyle.Text,
+                size = MochiButtonDefaults.IconSizeSmall,
+                modifier = Modifier.semantics { contentDescription = "上移${widgetDisplayTitle(cfg.type)}" },
               ) {
-                Box(contentAlignment = Alignment.Center) {
-                  Icon(
-                    imageVector = widgetIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp),
-                  )
-                }
+                TguIcon(name = TguIconNames.CHEVRON_UP, contentDescription = null, size = 18.dp)
               }
-              Text(
-                text = cfg.type.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-              )
-              Switch(
+              MochiIconButton(
+                onClick = { onMoveWidget(cfg.type, 1) },
+                enabled = idx < widgets.lastIndex,
+                style = MochiButtonStyle.Text,
+                size = MochiButtonDefaults.IconSizeSmall,
+                modifier = Modifier.semantics { contentDescription = "下移${widgetDisplayTitle(cfg.type)}" },
+              ) {
+                TguIcon(name = TguIconNames.CHEVRON_DOWN, contentDescription = null, size = 18.dp)
+              }
+              MochiSwitch(
                 checked = cfg.enabled,
                 onCheckedChange = { onToggleEnabled(cfg.type, it) },
               )
             }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                if (cfg.type.supportsCompact) {
-                  val isWide = cfg.size == TodayWidgetSize.WIDE
-                  Surface(
-                    shape = CircleShape,
-                    color = if (isWide && cfg.enabled) {
-                      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
-                    } else {
-                      MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (isWide && cfg.enabled) {
-                      MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                      MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                      .clip(CircleShape)
-                      .clickable(enabled = cfg.enabled) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onToggleSize(cfg.type)
-                      },
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.SyncAlt,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                      )
-                      Text(
-                        text = if (isWide) "宽卡" else "小卡",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        maxLines = 1,
-                        softWrap = false,
-                      )
-                    }
-                  }
-                } else {
-                  Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                  ) {
-                    Text(
-                      text = "固定通栏",
-                      style = MaterialTheme.typography.labelSmall,
-                      modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                      maxLines = 1,
-                      softWrap = false,
-                    )
-                  }
-                }
-                Surface(
-                  shape = CircleShape,
-                  color = MaterialTheme.colorScheme.primary.copy(alpha = if (cfg.enabled) 0.12f else 0.06f),
-                  contentColor = if (cfg.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(enabled = hasCustomization) {
-                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                      inspectedType = cfg.type
-                    },
-                ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  ) {
-                    if (hasCustomization) {
-                      Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                      )
-                    }
-                    Text(
-                      text = styleLabel,
-                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                }
-              }
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                  onClick = { onMoveWidget(cfg.type, -1) },
-                  enabled = idx > 0,
-                  modifier = Modifier.size(32.dp),
-                ) {
-                  Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "上移${cfg.type.title}", modifier = Modifier.size(18.dp))
-                }
-                IconButton(
-                  onClick = { onMoveWidget(cfg.type, 1) },
-                  enabled = idx < widgets.lastIndex,
-                  modifier = Modifier.size(32.dp),
-                ) {
-                  Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "下移${cfg.type.title}", modifier = Modifier.size(18.dp))
-                }
-              }
-            }
-          }
-        }
+          },
+        )
       }
     }
-  }
 
-  if (showResetConfirm) {
-    AlertDialog(
-      onDismissRequest = { showResetConfirm = false },
-      title = { Text("恢复默认主页布局") },
-      text = { Text("将重置所有主页小组件的显示开关、样式、二级模块、顺序与尺寸为默认配置，确定继续吗？") },
-      confirmButton = {
-        Button(
-          onClick = {
-            showResetConfirm = false
-            onResetDefaults()
-          },
-        ) {
-          Text("确认恢复")
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showResetConfirm = false }) { Text("取消") }
-      },
-    )
+    MochiButton(
+      onClick = onResetDefaults,
+      style = MochiButtonStyle.Tonal,
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Text("恢复默认顺序")
+    }
+    Spacer(modifier = Modifier.height(4.dp))
   }
+}
 
-  inspectedType?.let { targetType ->
-    val cfg = widgets.firstOrNull { it.type == targetType } ?: return@let
-    val styleOptions = TodayWidgetCatalog.stylesFor(cfg.type)
-    val peekSections = TodayWidgetCatalog.peekSectionsFor(cfg.type)
-    AlertDialog(
-      onDismissRequest = { inspectedType = null },
-      title = {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-          Text("${cfg.type.title} · 个性化", style = MaterialTheme.typography.titleLarge)
-        }
-      },
-      text = {
-        Column(
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(max = 420.dp)
-            .verticalScroll(rememberScrollState()),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          if (styleOptions.isNotEmpty()) {
-            Text(
-              text = "主页卡片样式",
-              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-              color = MaterialTheme.colorScheme.primary,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              styleOptions.forEach { option ->
-                val selected = cfg.styleKey == option.key ||
-                  (option.key == "DEFAULT" && styleOptions.none { it.key == cfg.styleKey })
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = if (selected) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                  } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh
-                  },
-                  border = if (selected) {
-                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                  } else {
-                    null
-                  },
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                      onSetStyle(cfg.type, option.key)
-                    },
-                ) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                      Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                      )
-                      Text(
-                        text = option.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
-                    if (selected) {
-                      Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "已选中",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                      )
-                    }
-                  }
-                }
-              }
-            }
-          }
-
-          if (peekSections.isNotEmpty()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(
-                text = "二级抽屉显示模块",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary,
-              )
-              Text(
-                text = "自由开关点击卡片后弹出的速览抽屉内容",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              peekSections.forEach { section ->
-                val isVisible = section.key !in cfg.hiddenPeekSections
-                Surface(
-                  shape = RoundedCornerShape(12.dp),
-                  color = MaterialTheme.colorScheme.surfaceContainerLow,
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Row(
-                    modifier = Modifier
-                      .fillMaxWidth()
-                      .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Text(
-                      text = section.label,
-                      style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                      modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                      checked = isVisible,
-                      onCheckedChange = {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        onTogglePeekSection(cfg.type, section.key)
-                      },
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
-      confirmButton = {
-        Button(onClick = { inspectedType = null }) { Text("完成") }
-      },
-    )
-  }
+private fun widgetDisplayTitle(type: TodayWidgetType): String = when (type) {
+  TodayWidgetType.NEXT_CLASS -> "今日课程"
+  TodayWidgetType.QUICK_ACTIONS -> "快捷操作按钮"
+  TodayWidgetType.CAMPUS_CARD -> "校园一卡通"
+  TodayWidgetType.GPA -> "学业绩点"
+  TodayWidgetType.LAUNDRY -> "U 净洗衣房"
+  TodayWidgetType.CHAOXING_TODO -> "学习通待办"
+  TodayWidgetType.PARCEL_PICKUP -> "校园快递"
 }
 
 internal fun weekdayLabel(dayOfWeek: Int): String = when (dayOfWeek) {
@@ -956,6 +1186,5 @@ internal fun weekdayLabel(dayOfWeek: Int): String = when (dayOfWeek) {
   4 -> "周四"
   5 -> "周五"
   6 -> "周六"
-  7 -> "周日"
-  else -> "周$dayOfWeek"
+  else -> "周日"
 }

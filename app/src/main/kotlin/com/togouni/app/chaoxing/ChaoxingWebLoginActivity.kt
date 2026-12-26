@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
@@ -13,30 +14,34 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.togouni.core.designsystem.theme.TguTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.togouni.app.ToGoUniApplication
+import com.togouni.core.data.TguAppPreferences
+import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguMochiRoot
+import com.togouni.core.designsystem.theme.TguThemeMode
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.navigation.MochiTitleBar
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 
 /**
  * Isolated official Chaoxing mobile/SSO web login container.
@@ -48,17 +53,18 @@ class ChaoxingWebLoginActivity : ComponentActivity() {
   private var delivered = false
   private var webView: WebView? = null
 
-  @OptIn(ExperimentalMaterial3Api::class)
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
+    mochiEnableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
 
     val cm = CookieManager.getInstance()
     cm.setAcceptCookie(true)
     clearChaoxingWebCookies()
+    val prefsStore = (application as ToGoUniApplication).container.preferencesStore
 
     setContent {
+      val prefs by prefsStore.preferences.collectAsStateWithLifecycle(initialValue = TguAppPreferences())
       BackHandler {
         val current = webView
         if (current != null && current.canGoBack()) {
@@ -70,64 +76,67 @@ class ChaoxingWebLoginActivity : ComponentActivity() {
       var loadProgress by remember { mutableIntStateOf(0) }
       var statusHint by remember { mutableStateOf("请完成学习通或天工大统一身份认证登录") }
 
-      TguTheme {
-        Scaffold(
-          topBar = {
-            TopAppBar(
-              title = {
-                Column {
-                  Text("学习通网页登录", style = MaterialTheme.typography.titleMedium)
-                  Text(
-                    text = statusHint,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-              },
-              navigationIcon = {
-                IconButton(onClick = { finish() }) {
-                  Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                }
-              },
-              actions = {
-                TextButton(
-                  onClick = {
-                    val captured = collectChaoxingCookies()
-                    if (hasAuthCookiePair(captured)) {
-                      deliverCookiesAndFinish(captured)
-                    } else {
-                      statusHint = "尚未检测到登录态，请先完成页面登录"
-                    }
-                  },
-                ) {
-                  Text("已完成")
-                }
-              },
-            )
-          },
-        ) { innerPadding ->
-          Column(
-            modifier = Modifier
-              .fillMaxSize()
-              .padding(innerPadding),
-          ) {
-            if (loadProgress in 1..99) {
-              LinearProgressIndicator(
-                progress = { loadProgress / 100f },
-                modifier = Modifier.fillMaxWidth(),
+      TguMochiRoot(
+        themeMode = TguThemeMode.fromKey(prefs.themeModeKey),
+        pureBlackDark = prefs.pureBlackDark,
+        performanceTier = VisualPerformanceTier.fromKey(prefs.visualPerformanceTierKey),
+        enableThemeReveal = false,
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(MochiDefaults.groupedBackground())
+            .navigationBarsPadding(),
+        ) {
+          MochiTitleBar(
+            title = "学习通网页登录",
+            subtitle = statusHint,
+            navigationIcon = {
+              MochiBackButton(onClick = { finish() })
+            },
+            actions = {
+              MochiBarButton(
+                text = "已完成",
+                onClick = {
+                  val captured = collectChaoxingCookies()
+                  if (hasAuthCookiePair(captured)) {
+                    deliverCookiesAndFinish(captured)
+                  } else {
+                    statusHint = "尚未检测到登录态，请先完成页面登录"
+                  }
+                },
               )
-            }
+            },
+          )
+          if (loadProgress in 1..99) {
+            MochiWavyProgressBar(
+              progress = loadProgress / 100f,
+              active = false,
+              amplitude = 0.dp,
+              strokeWidth = 2.5.dp,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          MochiMaterialsScope(MochiMaterials()) {
             AndroidView(
-              modifier = Modifier.fillMaxSize(),
+              modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
               factory = { ctx ->
                 WebView(ctx).apply {
                   webView = this
+                  layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                  )
+                  setLayerType(View.LAYER_TYPE_HARDWARE, null)
                   settings.javaScriptEnabled = true
                   settings.domStorageEnabled = true
                   settings.allowFileAccess = false
                   settings.allowContentAccess = false
                   settings.useWideViewPort = true
                   settings.loadWithOverviewMode = true
+                  settings.textZoom = 100
                   cm.setAcceptThirdPartyCookies(this, true)
                   webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {

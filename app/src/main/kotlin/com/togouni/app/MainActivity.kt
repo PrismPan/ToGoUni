@@ -14,8 +14,6 @@ import android.os.CancellationSignal
 import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.togouni.app.card.WxyktWebViewActivity
@@ -37,7 +34,6 @@ import com.togouni.app.hub.TguJwxsActions
 import com.togouni.app.hub.TguNavAndPrefsActions
 import com.togouni.app.hub.TguParcelActions
 import com.togouni.app.hub.TguUjingActions
-import com.togouni.app.hub.TguWallpaperStore
 import com.togouni.app.ujing.TguQrScannerActivity
 import com.togouni.app.system.ClassReminderScheduler
 import com.togouni.app.system.LaundryTimerScheduler
@@ -48,12 +44,15 @@ import com.togouni.app.system.TguPermissionRequest
 import com.togouni.app.system.TodayScheduleWidget
 import com.togouni.connector.chaoxing.ChaoxingAppLauncher
 import com.togouni.connector.ujing.UjingOfficialLauncher
-import com.togouni.core.designsystem.theme.TguTheme
+import com.togouni.core.designsystem.theme.TguMochiRoot
 import com.togouni.core.model.CampusConnectorId
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -216,18 +215,6 @@ class MainActivity : ComponentActivity() {
     }
   }
 
-  private val wallpaperPickerLauncher = registerForActivityResult(
-    ActivityResultContracts.PickVisualMedia(),
-  ) { uri ->
-    if (uri == null) return@registerForActivityResult
-    lifecycleScope.launch {
-      TguWallpaperStore.importFromUri(this@MainActivity, uri).fold(
-        onSuccess = { savedPath -> viewModel.setCustomWallpaperPath(savedPath) },
-        onFailure = { err -> viewModel.showBanner(err.message ?: "导入壁纸失败") },
-      )
-    }
-  }
-
   private val wxyktRechargeLauncher = registerForActivityResult(
     ActivityResultContracts.StartActivityForResult(),
   ) {
@@ -266,100 +253,22 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    mochiEnableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
 
     val container = (application as ToGoUniApplication).container
     handleLaunchIntent(intent)
 
     setContent {
-      val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-      // Keep Glance Home Widget & AlarmManager class reminder in sync (debounced & off Main thread)
-      LaunchedEffect(
-        uiState.courses,
-        uiState.bellSlots,
-        uiState.currentWeek,
-        uiState.totalWeeks,
-        uiState.classReminderEnabled,
-        uiState.classReminderMinutesBefore,
-      ) {
-        delay(600L)
-        withContext(Dispatchers.IO) {
-          runCatching { TodayScheduleWidget().updateAll(this@MainActivity) }
-          if (uiState.classReminderEnabled && uiState.courses.isNotEmpty()) {
-            ClassReminderScheduler.scheduleNextReminder(
-              context = this@MainActivity,
-              courses = uiState.courses,
-              bellSlots = uiState.bellSlots,
-              currentWeek = uiState.currentWeek,
-              minutesBefore = uiState.classReminderMinutesBefore,
-              totalWeeks = uiState.totalWeeks,
-            )
-          } else {
-            ClassReminderScheduler.cancel(this@MainActivity)
-          }
-        }
+      val themeSliceFlow = remember(viewModel) {
+        viewModel.uiState
+          .map { Triple(it.themeMode, it.pureBlackDark, it.visualPerformanceTier) }
+          .distinctUntilChanged()
       }
-
-      // Sync optional user-controlled background periodic refresh via native JobScheduler (off Main thread)
-      LaunchedEffect(uiState.backgroundSyncEnabled, uiState.backgroundSyncIntervalMinutes) {
-        delay(500L)
-        withContext(Dispatchers.IO) {
-          TguBackgroundSyncScheduler.syncSchedule(
-            context = this@MainActivity,
-            enabled = uiState.backgroundSyncEnabled,
-            intervalMinutes = uiState.backgroundSyncIntervalMinutes,
-          )
-        }
+      val initialThemeSlice = remember(viewModel) {
+        viewModel.uiState.value.let { Triple(it.themeMode, it.pureBlackDark, it.visualPerformanceTier) }
       }
-
-      // Sync independent Ujing IDLE_WATCH JobScheduler & live progress notification (off Main thread)
-      LaunchedEffect(uiState.ujingTrackedMachines, uiState.activeUjingSession) {
-        delay(500L)
-        withContext(Dispatchers.IO) {
-          val hasIdleWatch = uiState.ujingTrackedMachines.any {
-            it.active && it.trackMode == com.togouni.core.model.UjingTrackMode.IDLE_WATCH
-          }
-          TguBackgroundSyncScheduler.syncIdleWatchSchedule(this@MainActivity, hasIdleWatch)
-          val activeSession = uiState.activeUjingSession
-          if (activeSession != null && activeSession.expectedEndEpochMs > System.currentTimeMillis()) {
-            com.togouni.app.system.UjingLiveTrackingNotifier.showOrUpdateFromSession(this@MainActivity, activeSession)
-          }
-        }
-      }
-
-      // Evaluate categorized local alerts (debounced off Main thread so cold-start emissions coalesce)
-      LaunchedEffect(
-        uiState.examReminderEnabled,
-        uiState.examReminderMinutesBefore,
-        uiState.electricityAlertEnabled,
-        uiState.electricityAlertThreshold,
-        uiState.ujingBalanceAlertEnabled,
-        uiState.ujingBalanceAlertThresholdYuan,
-        uiState.chaoxingAlertEnabled,
-        uiState.savedElectricity,
-        uiState.ujingBalance,
-        uiState.savedJwxsExams,
-        uiState.chaoxingTodos,
-        uiState.chaoxingNotices,
-        uiState.chaoxingExpansion.libraryReservations,
-      ) {
-        delay(800L)
-        withContext(Dispatchers.IO) {
-          val currentPrefs = container.preferencesStore.getCurrent()
-          TguNotificationCenter.evaluateAndDispatchAlerts(
-            context = this@MainActivity,
-            prefs = currentPrefs,
-            savedElectricity = uiState.savedElectricity,
-            ujingBalance = uiState.ujingBalance,
-            jwxsExams = uiState.savedJwxsExams,
-            chaoxingTodos = uiState.chaoxingTodos,
-            chaoxingNotices = uiState.chaoxingNotices,
-            libraryReservations = uiState.chaoxingExpansion.libraryReservations,
-          )
-        }
-      }
+      val themeSlice by themeSliceFlow.collectAsStateWithLifecycle(initialValue = initialThemeSlice)
 
       val navActions = remember(viewModel) {
         TguNavAndPrefsActions(
@@ -368,24 +277,13 @@ class MainActivity : ComponentActivity() {
           onCalibrateCurrentWeek = viewModel::calibrateCurrentWeek,
           onSelectTimetableView = viewModel::setTimetableGridView,
           onSelectTheme = viewModel::selectThemeMode,
+          onTogglePureBlackDark = viewModel::setPureBlackDark,
           onSelectLayoutMode = viewModel::selectLayoutMode,
           onSelectPerformanceTier = viewModel::selectVisualPerformanceTier,
           onOpenSecondaryService = viewModel::openSecondaryService,
           onDismissSecondaryService = viewModel::dismissSecondaryService,
           onTogglePersonalization = viewModel::setPersonalizationOpen,
           onToggleNotificationSettings = viewModel::setNotificationSettingsOpen,
-          onPickWallpaper = {
-            wallpaperPickerLauncher.launch(
-              PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-            )
-          },
-          onClearWallpaper = {
-            lifecycleScope.launch {
-              TguWallpaperStore.clearWallpaper(this@MainActivity)
-              viewModel.setCustomWallpaperPath(null)
-            }
-          },
-          onUpdateWallpaperEffects = viewModel::updateWallpaperEffects,
           onToggleReminder = { enabled, minutes ->
             if (enabled) {
               runWithPermissionRationale(
@@ -983,7 +881,99 @@ class MainActivity : ComponentActivity() {
       }
 
       val payCodeSocketClientProvider = remember(container) { { container.payCodeSocketClient } }
-      TguTheme(themeMode = uiState.themeMode) {
+      TguMochiRoot(
+        themeMode = themeSlice.first,
+        pureBlackDark = themeSlice.second,
+        performanceTier = themeSlice.third,
+      ) {
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+        // Keep Glance Home Widget & AlarmManager class reminder in sync (fingerprinted & off Main thread)
+        LaunchedEffect(
+          uiState.courses,
+          uiState.bellSlots,
+          uiState.currentWeek,
+          uiState.totalWeeks,
+          uiState.classReminderEnabled,
+          uiState.classReminderMinutesBefore,
+        ) {
+          delay(600L)
+          withContext(Dispatchers.IO) {
+            runCatching { TodayScheduleWidget.updateIfChanged(this@MainActivity) }
+            if (uiState.classReminderEnabled && uiState.courses.isNotEmpty()) {
+              ClassReminderScheduler.scheduleNextReminder(
+                context = this@MainActivity,
+                courses = uiState.courses,
+                bellSlots = uiState.bellSlots,
+                currentWeek = uiState.currentWeek,
+                minutesBefore = uiState.classReminderMinutesBefore,
+                totalWeeks = uiState.totalWeeks,
+              )
+            } else {
+              ClassReminderScheduler.cancel(this@MainActivity)
+            }
+          }
+        }
+
+        // Sync optional user-controlled background periodic refresh via native JobScheduler (off Main thread)
+        LaunchedEffect(uiState.backgroundSyncEnabled, uiState.backgroundSyncIntervalMinutes) {
+          delay(500L)
+          withContext(Dispatchers.IO) {
+            TguBackgroundSyncScheduler.syncSchedule(
+              context = this@MainActivity,
+              enabled = uiState.backgroundSyncEnabled,
+              intervalMinutes = uiState.backgroundSyncIntervalMinutes,
+            )
+          }
+        }
+
+        // Sync independent Ujing IDLE_WATCH JobScheduler & live progress notification (off Main thread)
+        LaunchedEffect(uiState.ujingTrackedMachines, uiState.activeUjingSession) {
+          delay(500L)
+          withContext(Dispatchers.IO) {
+            val hasIdleWatch = uiState.ujingTrackedMachines.any {
+              it.active && it.trackMode == com.togouni.core.model.UjingTrackMode.IDLE_WATCH
+            }
+            TguBackgroundSyncScheduler.syncIdleWatchSchedule(this@MainActivity, hasIdleWatch)
+            val activeSession = uiState.activeUjingSession
+            if (activeSession != null && activeSession.expectedEndEpochMs > System.currentTimeMillis()) {
+              com.togouni.app.system.UjingLiveTrackingNotifier.showOrUpdateFromSession(this@MainActivity, activeSession)
+            }
+          }
+        }
+
+        // Evaluate categorized local alerts (debounced off Main thread so cold-start emissions coalesce)
+        LaunchedEffect(
+          uiState.examReminderEnabled,
+          uiState.examReminderMinutesBefore,
+          uiState.electricityAlertEnabled,
+          uiState.electricityAlertThreshold,
+          uiState.ujingBalanceAlertEnabled,
+          uiState.ujingBalanceAlertThresholdYuan,
+          uiState.chaoxingAlertEnabled,
+          uiState.savedElectricity,
+          uiState.ujingBalance,
+          uiState.savedJwxsExams,
+          uiState.chaoxingTodos,
+          uiState.chaoxingNotices,
+          uiState.chaoxingExpansion.libraryReservations,
+        ) {
+          delay(800L)
+          withContext(Dispatchers.IO) {
+            val currentPrefs = container.preferencesStore.getCurrent()
+            TguNotificationCenter.evaluateAndDispatchAlerts(
+              context = this@MainActivity,
+              prefs = currentPrefs,
+              savedElectricity = uiState.savedElectricity,
+              ujingBalance = uiState.ujingBalance,
+              jwxsExams = uiState.savedJwxsExams,
+              chaoxingTodos = uiState.chaoxingTodos,
+              chaoxingNotices = uiState.chaoxingNotices,
+              libraryReservations = uiState.chaoxingExpansion.libraryReservations,
+            )
+          }
+        }
+
         TguAppShell(
           state = uiState,
           payCodeSocketClientProvider = payCodeSocketClientProvider,

@@ -48,27 +48,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoMode
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.SyncDisabled
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -96,12 +79,35 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.togouni.connector.parcel.ParcelWebPolicy
-import com.togouni.core.designsystem.components.TguBentoCard
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiExpandable
+import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.ParcelPlatform
 import com.togouni.core.model.protocol.ParcelPickupParser
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiLogView
+import ui.feice.mochi.basic.MochiSheetDetent
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.theme.MochiTheme
 import java.io.ByteArrayInputStream
 
 private const val AUTO_SYNC_COOLDOWN_MS = 3 * 60 * 1000L
@@ -216,56 +222,49 @@ internal fun ParcelSilentSyncDiagDialog(
 ) {
   val context = LocalContext.current
   val report = remember { ParcelSilentSyncDiagnostics.lastReport }
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text("同步状态诊断（脱敏）") },
-    text = {
-      Column(
-        modifier = Modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(
-          text = "仅包含页面路径、Cookie 键名、MTOP 状态码与纯汉字结构标签，不含取件码、手机号或凭证值。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        SelectionContainer {
-          Text(
-            text = report,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-        }
-      }
-    },
-    confirmButton = {
-      TextButton(
+  val lines = remember(report) { report.lines().toImmutableList() }
+  TguMochiSheet(
+    visible = true,
+    title = "同步状态诊断（脱敏）",
+    onDismiss = onDismiss,
+    detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+    initialDetent = MochiSheetDetent.Large,
+    actions = {
+      MochiBarButton(
+        text = "复制",
         onClick = {
           val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
           cm?.setPrimaryClip(ClipData.newPlainText("parcel_sync_diag", report))
           onShowBanner("已复制脱敏同步诊断报告")
           onDismiss()
         },
+      )
+    },
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Text(
+        text = "仅包含页面路径、Cookie 键名、MTOP 状态码与纯汉字结构标签，不含取件码、手机号或凭证值。",
+        style = MochiTheme.textStyles.bodySmall,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+      )
+      MochiLogView(
+        lines = lines,
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 180.dp, max = 360.dp),
+      )
+      MochiButton(
+        onClick = {
+          onDismiss()
+          onOpenTaobaoPendingPage()
+        },
+        style = MochiButtonStyle.Tonal,
+        modifier = Modifier.fillMaxWidth(),
       ) {
-        Text("复制报告")
+        Text("查看淘宝原页")
       }
-    },
-    dismissButton = {
-      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(
-          onClick = {
-            onDismiss()
-            onOpenTaobaoPendingPage()
-          },
-        ) {
-          Text("查看淘宝原页")
-        }
-        TextButton(onClick = onDismiss) {
-          Text("关闭")
-        }
-      }
-    },
-  )
+    }
+  }
 }
 
 internal enum class SilentSyncTarget(
@@ -317,9 +316,10 @@ internal fun ParcelSilentSyncWebHost(
   }
   if (!ParcelIdentityLauncher.isValidHttpsUrl(targetUrl)) return
 
-  Box(modifier = modifier.alpha(0.01f)) {
-    key(current, controller.syncNonce) {
-      AndroidView(
+  MochiMaterialsScope(MochiMaterials()) {
+    Box(modifier = modifier.alpha(0.01f)) {
+      key(current, controller.syncNonce) {
+        AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { ctx ->
           object : WebView(ctx) {
@@ -497,6 +497,7 @@ internal fun ParcelSilentSyncWebHost(
           wv.destroy()
         },
       )
+      }
     }
   }
 }
@@ -521,7 +522,7 @@ internal fun ParcelSilentSyncBar(
 ) {
   val context = LocalContext.current
   val view = LocalView.current
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   val lifecycleOwner = LocalLifecycleOwner.current
   var probeNonce by remember { mutableIntStateOf(0) }
   var autoSyncEnabled by remember { mutableStateOf(ParcelIdentityLauncher.isAutoSyncEnabled(context)) }
@@ -941,23 +942,23 @@ internal fun ParcelSilentSyncBar(
     } else {
       ((completedSteps + 0.35f) / totalPlanned.toFloat()).coerceIn(0.12f, 0.96f)
     },
-    animationSpec = tween(durationMillis = 360),
+    animationSpec = TguMochiMotion.page,
     label = "sync_bar_progress",
   )
 
   val autoBg by animateColorAsState(
     targetValue = if (autoSyncEnabled) {
-      MaterialTheme.colorScheme.secondaryContainer
+      MochiTheme.colorScheme.secondaryContainer
     } else {
-      MaterialTheme.colorScheme.surfaceContainerHigh
+      MochiTheme.colorScheme.surfaceContainerHigh
     },
     label = "auto_sync_bg",
   )
   val autoFg by animateColorAsState(
     targetValue = if (autoSyncEnabled) {
-      MaterialTheme.colorScheme.onSecondaryContainer
+      MochiTheme.colorScheme.onSecondaryContainer
     } else {
-      MaterialTheme.colorScheme.onSurfaceVariant
+      MochiTheme.colorScheme.onSurfaceVariant
     },
     label = "auto_sync_fg",
   )
@@ -966,131 +967,87 @@ internal fun ParcelSilentSyncBar(
     val count = loggedInTargets.size
     when {
       count == 0 -> "先在「身份码」登录一次，即可自动同步三平台取件码"
-      autoSyncEnabled -> "已登录 $count 个平台 · 进页自动同步，点击平台可单独刷新"
-      else -> "已登录 $count 个平台 · 当前仅手动同步"
+      autoSyncEnabled -> "已登录 $count 个平台，进页自动同步，点击平台可单独刷新"
+      else -> "已登录 $count 个平台，当前仅手动同步"
     }
   }
 
-  TguBentoCard(contentPadding = 14.dp) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
+  TguMochiListSection(header = "三平台待取码同步") {
+    TguMochiListRow(
+      title = if (isSyncing) "正在同步取件码…" else "进页自动同步",
+      subtitle = subtitleText,
+      status = if (isSyncing) {
+        { TguMochiStatusChip(text = "同步中", tone = TguMochiTone.PRIMARY) }
+      } else {
+        null
+      },
+      trailing = {
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Text(
-            text = "三平台待取码同步",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+          MochiSwitch(
+            checked = autoSyncEnabled,
+            onCheckedChange = { next ->
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              autoSyncEnabled = next
+              ParcelIdentityLauncher.setAutoSyncEnabled(context, next)
+              onShowBanner(if (next) "已开启待取码自动同步" else "已切为仅手动同步")
+            },
           )
-          // Compact persisted Auto-Sync Toggle Pill
-          Surface(
-            shape = CircleShape,
-            color = autoBg,
-            contentColor = autoFg,
-            modifier = Modifier
-              .clip(CircleShape)
-              .clickable {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                val next = !autoSyncEnabled
-                autoSyncEnabled = next
-                ParcelIdentityLauncher.setAutoSyncEnabled(context, next)
-                onShowBanner(if (next) "已开启待取码自动同步" else "已切为仅手动同步")
-              },
+          MochiButton(
+            onClick = {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              if (isSyncing) {
+                cancelSync()
+              } else if (loggedInTargets.isEmpty()) {
+                onShowBanner("请先在「身份码」页登录任意平台")
+                onJumpToIdentityTab(InlineIdentityTab.TAOBAO)
+              } else {
+                startSync(loggedInTargets, manual = true)
+              }
+            },
+            style = MochiButtonStyle.Tonal,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Icon(
-                imageVector = if (autoSyncEnabled) Icons.Rounded.AutoMode else Icons.Rounded.SyncDisabled,
-                contentDescription = null,
-                modifier = Modifier.size(12.dp),
-              )
-              Text(
-                text = if (autoSyncEnabled) "自动" else "手动",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-              )
-            }
+            TguIcon(
+              name = if (isSyncing) TguIconNames.STOP else TguIconNames.REFRESH,
+              contentDescription = null,
+              size = 15.dp,
+              modifier = Modifier.graphicsLayer { rotationZ = if (isSyncing) syncSpinDeg else 0f },
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              text = if (isSyncing) "停止" else "同步",
+              style = MochiTheme.textStyles.labelMedium,
+              softWrap = false,
+            )
           }
         }
-        Spacer(modifier = Modifier.height(2.dp))
-        AnimatedContent(
-          targetState = subtitleText,
-          transitionSpec = {
-            (fadeIn(tween(220)) + slideInVertically { it / 3 }) togetherWith
-              (fadeOut(tween(160)) + slideOutVertically { -it / 3 })
-          },
-          label = "sync_status_text",
-        ) { line ->
-          Text(
-            text = line,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-      Spacer(modifier = Modifier.width(8.dp))
-      FilledTonalButton(
-        onClick = {
-          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          if (isSyncing) {
-            cancelSync()
-          } else if (loggedInTargets.isEmpty()) {
-            onShowBanner("请先在「身份码」页登录任意平台")
-            onJumpToIdentityTab(InlineIdentityTab.TAOBAO)
-          } else {
-            startSync(loggedInTargets, manual = true)
-          }
-        },
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-      ) {
-        Icon(
-          imageVector = if (isSyncing) Icons.Rounded.Stop else Icons.Rounded.Sync,
-          contentDescription = null,
-          modifier = Modifier
-            .size(16.dp)
-            .graphicsLayer { rotationZ = if (isSyncing) syncSpinDeg else 0f },
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-          text = if (isSyncing) "停止" else "立即同步",
-          style = MaterialTheme.typography.labelMedium,
-        )
-      }
-    }
+      },
+    )
 
-    AnimatedVisibility(
+    TguMochiExpandable(
       visible = isSyncing,
-      enter = fadeIn(tween(200)) + expandVertically(tween(220)),
-      exit = fadeOut(tween(180)) + shrinkVertically(tween(200)),
+      label = "parcel_sync_progress_bar",
     ) {
-      Column {
-        Spacer(modifier = Modifier.height(10.dp))
-        LinearProgressIndicator(
-          progress = { animatedProgress },
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(3.dp)
-            .clip(CircleShape),
-          strokeCap = StrokeCap.Round,
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 8.dp),
+      ) {
+        MochiWavyProgressBar(
+          progress = animatedProgress,
+          active = true,
+          modifier = Modifier.fillMaxWidth(),
         )
       }
     }
-
-    Spacer(modifier = Modifier.height(10.dp))
 
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 10.dp),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       val chips = listOf(
@@ -1100,73 +1057,23 @@ internal fun ParcelSilentSyncBar(
       )
       chips.forEach { (label, loggedIn, target) ->
         val syncingThis = activeTarget == target
-        val chipBg by animateColorAsState(
-          targetValue = when {
-            syncingThis -> MaterialTheme.colorScheme.primaryContainer
-            loggedIn -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        MochiChip(
+          label = when {
+            syncingThis -> "${target.label}同步中"
+            loggedIn -> label
+            else -> "$label 去登录"
           },
-          label = "chip_bg_${target.name}",
-        )
-        val chipFg by animateColorAsState(
-          targetValue = when {
-            syncingThis -> MaterialTheme.colorScheme.onPrimaryContainer
-            loggedIn -> MaterialTheme.colorScheme.onSecondaryContainer
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+          selected = syncingThis || loggedIn,
+          onClick = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            if (!loggedIn) {
+              onJumpToIdentityTab(target.identityTab)
+            } else if (!isSyncing) {
+              startSync(listOf(target), manual = true)
+            }
           },
-          label = "chip_fg_${target.name}",
+          modifier = Modifier.weight(1f),
         )
-        val dotColor by animateColorAsState(
-          targetValue = when {
-            syncingThis -> MaterialTheme.colorScheme.primary
-            loggedIn -> semantic.success
-            else -> MaterialTheme.colorScheme.outlineVariant
-          },
-          label = "chip_dot_${target.name}",
-        )
-        Surface(
-          shape = CircleShape,
-          color = chipBg,
-          contentColor = chipFg,
-          modifier = Modifier
-            .weight(1f)
-            .clip(CircleShape)
-            .clickable {
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              if (!loggedIn) {
-                onJumpToIdentityTab(target.identityTab)
-              } else if (!isSyncing) {
-                startSync(listOf(target), manual = true)
-              }
-            },
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-          ) {
-            Box(
-              modifier = Modifier
-                .size(6.dp)
-                .graphicsLayer { alpha = if (syncingThis) pulseAlpha else 1f }
-                .clip(CircleShape)
-                .background(dotColor),
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-              text = when {
-                syncingThis -> "${target.label}同步中"
-                loggedIn -> label
-                else -> "$label·去登录"
-              },
-              style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (syncingThis) FontWeight.Bold else FontWeight.Medium,
-              ),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
       }
     }
   }

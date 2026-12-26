@@ -1,58 +1,29 @@
 package com.togouni.app.hub
 
-import android.view.HapticFeedbackConstants
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.AssignmentLate
-import androidx.compose.material.icons.rounded.CalendarToday
-import androidx.compose.material.icons.rounded.EditCalendar
-import androidx.compose.material.icons.rounded.EventAvailable
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.ViewDay
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,42 +31,79 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.togouni.core.designsystem.components.LocalTguSurfaceVisualStyle
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguLayoutMode
-import com.togouni.core.designsystem.components.TguModalBottomSheet
-import com.togouni.core.designsystem.components.TguSheetHeightMode
-import com.togouni.core.designsystem.motion.TguMotion
-import com.togouni.core.designsystem.motion.tguBounceClick
-import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
-import com.togouni.core.designsystem.performance.VisualPerformanceTier
-import com.togouni.core.designsystem.theme.tguSemanticColors
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.togouni.app.timetable.TimetableCourseOverrideDialog
 import com.togouni.app.timetable.TimetableCustomCourseDialog
+import com.togouni.core.designsystem.components.TguLayoutMode
+import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.TguTabReselectHandler
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiMotion
+import com.togouni.core.designsystem.motion.TguMochiNumericText
+import com.togouni.core.designsystem.motion.TguMochiSegmentContent
+import com.togouni.core.designsystem.motion.TguMochiTextSwap
+import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
+import com.togouni.core.designsystem.motion.tguMochiPressDeform
+import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.CourseSession
 import com.togouni.core.model.JwxsCourseOverride
 import com.togouni.core.model.TimetableCourseLinkIndex
+import com.togouni.core.model.stripCampusName
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiChipGroup
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.glow.mochiPressIndication
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiTheme
+import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.abs
 
 private val TIMETABLE_CHINA_ZONE: ZoneId = ZoneId.of("Asia/Shanghai")
+private val DAY_SHORT_LABELS = persistentListOf("一", "二", "三", "四", "五", "六", "日")
+private val VIEW_MODE_LABELS = persistentListOf("周网格", "日时间轴")
 
 private data class CourseOverlapCluster(
   val sessions: List<CourseSession>,
@@ -126,7 +134,11 @@ private fun groupOverlappingSessions(daySessions: List<CourseSession>): List<Cou
   return clusters
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Pure Mochi-native Timetable tab preserving single-pass `drawBehind` week grid rendering,
+ * overlapping-course cluster inspection, linked homework/exam notices, week calibration,
+ * and local custom/reschedule course overrides.
+ */
 @Composable
 fun TimetableTab(
   state: TguHubUiState,
@@ -172,282 +184,280 @@ fun TimetableTab(
     }
   }
 
+  val listState = rememberLazyListState()
+  TguTabReselectHandler { listState.animateScrollToItem(0) }
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var liveNow by remember { mutableStateOf(LocalDateTime.now(TIMETABLE_CHINA_ZONE)) }
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        liveNow = LocalDateTime.now(TIMETABLE_CHINA_ZONE)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  LaunchedEffect(Unit) {
+    while (true) {
+      val current = LocalDateTime.now(TIMETABLE_CHINA_ZONE)
+      liveNow = current
+      val delayMs = ((60 - current.second) * 1000L - current.nano / 1_000_000L).coerceIn(1_000L, 60_000L)
+      delay(delayMs)
+    }
+  }
+
   val gridView = state.timetableGridView
-  val todayDate = LocalDate.now(TIMETABLE_CHINA_ZONE)
-  var selectedDayOfWeek by remember { mutableIntStateOf(todayDate.dayOfWeek.value) }
+  val todayDate = liveNow.toLocalDate()
+  val todayDow = todayDate.dayOfWeek.value
+  val nowTime = liveNow.toLocalTime()
+  var selectedDayOfWeek by rememberSaveable { mutableIntStateOf(todayDow) }
   var showWeekPicker by remember { mutableStateOf(false) }
   var showCustomCourseDialog by remember { mutableStateOf(false) }
   var editingOverrideCourse by remember { mutableStateOf<CourseSession?>(null) }
   var inspectedCourses by remember { mutableStateOf<List<CourseSession>>(emptyList()) }
-  val todayDow = todayDate.dayOfWeek.value
-  val view = LocalView.current
-  val tier = LocalTguPerformanceTier.current
+  var inspectRequestSeq by remember { mutableIntStateOf(0) }
+  val openCourseInspector: (List<CourseSession>) -> Unit = { list ->
+    inspectRequestSeq++
+    inspectedCourses = list
+  }
+
   val hasOpenSheet = showWeekPicker || inspectedCourses.isNotEmpty()
+  LaunchedEffect(hasOpenSheet) { onWeekPickerOpenChange(hasOpenSheet) }
+  DisposableEffect(Unit) { onDispose { onWeekPickerOpenChange(false) } }
 
-  LaunchedEffect(hasOpenSheet) {
-    onWeekPickerOpenChange(hasOpenSheet)
-  }
-  DisposableEffect(Unit) {
-    onDispose { onWeekPickerOpenChange(false) }
-  }
-
-  val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-  val visualStyle = LocalTguSurfaceVisualStyle.current
-  val semantic = MaterialTheme.tguSemanticColors
-  val colorScheme = MaterialTheme.colorScheme
-  val coursePalette = remember(isDark, colorScheme, semantic) {
+  val colors = MochiTheme.colorScheme
+  val semantic = MochiTheme.tguSemanticColors
+  val coursePalette = remember(colors) {
     listOf(
-      colorScheme.primaryContainer to colorScheme.onPrimaryContainer,
-      colorScheme.secondaryContainer to colorScheme.onSecondaryContainer,
-      colorScheme.tertiaryContainer to colorScheme.onTertiaryContainer,
-      semantic.infoContainer to semantic.onInfoContainer,
-      semantic.successContainer to semantic.onSuccessContainer,
+      colors.primaryContainer to colors.onPrimaryContainer,
+      colors.secondaryContainer to colors.onSecondaryContainer,
+      colors.tertiaryContainer to colors.onTertiaryContainer,
+      lerp(colors.surfaceContainerHigh, colors.primary, 0.18f) to colors.onSurface,
+      lerp(colors.surfaceContainerHigh, colors.tertiary, 0.20f) to colors.onSurface,
     )
   }
-  val headerBarSurfaceColor = if (visualStyle.wallpaperActive) {
-    colorScheme.surfaceContainerHigh.copy(alpha = (visualStyle.cardOpacity + 0.08f).coerceIn(0.62f, 0.96f))
-  } else {
-    colorScheme.surfaceContainerHigh
-  }
+  val tileShape = remember { MochiRoundedRectangle(10.dp) }
+  val badgeShape = remember { MochiRoundedRectangle(6.dp) }
 
+  val motionPolicy = rememberTguMotionPolicy()
+  var previousDayOfWeek by remember { mutableIntStateOf(selectedDayOfWeek) }
+  val dayDirection = remember(selectedDayOfWeek, previousDayOfWeek) {
+    when {
+      selectedDayOfWeek > previousDayOfWeek -> 1
+      selectedDayOfWeek < previousDayOfWeek -> -1
+      else -> 0
+    }
+  }
   LazyColumn(
+    state = listState,
     modifier = Modifier.fillMaxSize(),
     contentPadding = contentPadding,
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    verticalArrangement = Arrangement.spacedBy(16.dp),
+    flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
-    // Sleek compact week selector bar + Week / Day View segmented switch
-    item {
-      Row(
+    // Top week selector + view switcher (unboxed frameless bar directly on groupedBackground)
+    item(key = "timetable_controls") {
+      Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Surface(
-          shape = RoundedCornerShape(22.dp),
-          color = headerBarSurfaceColor,
-          contentColor = MaterialTheme.colorScheme.onSurface,
-          modifier = Modifier.weight(1f),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 2.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
+          MochiIconButton(
+            onClick = { onSelectWeek((state.selectedWeek - 1).coerceAtLeast(1)) },
+            enabled = state.selectedWeek > 1,
+            style = MochiButtonStyle.Tonal,
+            size = MochiButtonDefaults.IconSizeSmall,
+            modifier = Modifier.semantics { contentDescription = "上一周" },
           ) {
-            IconButton(
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onSelectWeek((state.selectedWeek - 1).coerceAtLeast(1))
-              },
-              enabled = state.selectedWeek > 1,
-              modifier = Modifier
-                .width(34.dp)
-                .height(42.dp),
-            ) {
-              Icon(Icons.Rounded.ChevronLeft, contentDescription = "上一周", modifier = Modifier.size(20.dp))
-            }
+            TguIcon(name = TguIconNames.BACK, contentDescription = null, size = 18.dp)
+          }
 
-            Box(
-              modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 42.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .tguBounceClick(pressedScale = 0.96f) { showWeekPicker = true }
-                .padding(vertical = 3.dp, horizontal = 2.dp),
+          Column(
+            modifier = Modifier
+              .weight(1f)
+              .tguMochiPressDeform()
+              .clip(MochiTheme.shapes.large)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = mochiPressIndication(shape = MochiTheme.shapes.large),
+                onClick = { showWeekPicker = true },
+              )
+              .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            TguMochiNumericText(
+              text = "第 ${state.selectedWeek} 周",
+              style = MochiTheme.textStyles.titleLarge.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+              ),
+              color = colors.onSurface,
+              maxLines = 1,
               contentAlignment = Alignment.Center,
-            ) {
-              AnimatedContent(
-                targetState = state.selectedWeek,
-                transitionSpec = {
-                  TguMotion.horizontalCarouselTransition(forward = targetState >= initialState)
-                },
-                label = "timetable_week_title",
-              ) { targetWeek ->
-                val isCurrentWeek = targetWeek == state.currentWeek
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.Center,
-                ) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(1.dp),
-                  ) {
-                    Text(
-                      text = "第${targetWeek}周",
-                      style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 16.sp,
-                      ),
-                      color = MaterialTheme.colorScheme.onSurface,
-                      maxLines = 1,
-                      softWrap = false,
-                    )
-                    Icon(
-                      imageVector = Icons.Rounded.ArrowDropDown,
-                      contentDescription = "选择周次",
-                      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.size(16.dp),
-                    )
-                  }
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                  ) {
-                    if (isCurrentWeek) {
-                      Box(
-                        modifier = Modifier
-                          .size(5.dp)
-                          .clip(CircleShape)
-                          .background(MaterialTheme.colorScheme.primary),
-                      )
-                    }
-                    Text(
-                      text = if (isCurrentWeek) "本周" else "非本周",
-                      style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                      ),
-                      color = if (isCurrentWeek) {
-                        MaterialTheme.colorScheme.primary
-                      } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                      },
-                      maxLines = 1,
-                      softWrap = false,
-                    )
-                  }
-                }
-              }
-            }
+            )
+            TguMochiTextSwap(
+              text = if (state.selectedWeek == state.currentWeek) "当前教学周" else "当前为第 ${state.currentWeek} 周 · 点击跳周",
+              style = MochiTheme.textStyles.footnote,
+              color = if (state.selectedWeek == state.currentWeek) colors.primary else colors.onSurfaceVariant,
+              maxLines = 1,
+              softWrap = false,
+              overflow = TextOverflow.Ellipsis,
+              contentAlignment = Alignment.Center,
+              label = "timetable_week_subtitle",
+            )
+          }
 
-            IconButton(
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onSelectWeek((state.selectedWeek + 1).coerceAtMost(totalWeeks))
-              },
-              enabled = state.selectedWeek < totalWeeks,
-              modifier = Modifier
-                .width(34.dp)
-                .height(42.dp),
-            ) {
-              Icon(Icons.Rounded.ChevronRight, contentDescription = "下一周", modifier = Modifier.size(20.dp))
-            }
+          MochiIconButton(
+            onClick = { onSelectWeek((state.selectedWeek + 1).coerceAtMost(totalWeeks)) },
+            enabled = state.selectedWeek < totalWeeks,
+            style = MochiButtonStyle.Tonal,
+            size = MochiButtonDefaults.IconSizeSmall,
+            modifier = Modifier.semantics { contentDescription = "下一周" },
+          ) {
+            TguIcon(name = TguIconNames.CHEVRON_RIGHT, contentDescription = null, size = 18.dp)
+          }
+
+          MochiIconButton(
+            onClick = { showCustomCourseDialog = true },
+            style = MochiButtonStyle.Tonal,
+            size = MochiButtonDefaults.IconSizeSmall,
+            modifier = Modifier.semantics { contentDescription = "添加自定义课程" },
+          ) {
+            TguIcon(name = TguIconNames.ADD, contentDescription = null, size = 18.dp)
           }
         }
 
-        // Draw-phase dimensionless sliding pill switch for Week / Day View
-        TimetableViewModeSwitch(
-          gridView = gridView,
-          containerColor = headerBarSurfaceColor,
-          tier = tier,
-          onSelectViewMode = {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            onSelectViewMode(it)
-          },
-        )
-
-        // Compact "+ Custom Course" trigger
-        Surface(
-          shape = RoundedCornerShape(22.dp),
-          color = headerBarSurfaceColor,
-          contentColor = MaterialTheme.colorScheme.onSurface,
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          IconButton(
-            onClick = {
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              showCustomCourseDialog = true
+          MochiSegmentedControl(
+            selectedIndex = if (gridView) 0 else 1,
+            onSelect = { idx -> onSelectViewMode(idx == 0) },
+            items = VIEW_MODE_LABELS,
+            modifier = Modifier.weight(1f),
+          )
+          AnimatedVisibility(
+            visible = state.selectedWeek != state.currentWeek,
+            enter = if (motionPolicy.enableTagMotion) {
+              fadeIn(TguMochiMotion.fadeIn) + scaleIn(TguMochiMotion.pop, initialScale = 0.86f)
+            } else {
+              fadeIn(snap())
             },
-            modifier = Modifier.size(46.dp),
+            exit = if (motionPolicy.enableTagMotion) {
+              fadeOut(TguMochiMotion.fadeOut) + scaleOut(TguMochiMotion.quickSettle, targetScale = 0.86f)
+            } else {
+              fadeOut(snap())
+            },
+            label = "timetable_back_to_current_week",
           ) {
-            Icon(Icons.Rounded.Add, contentDescription = "添加自定义课程", modifier = Modifier.size(20.dp))
+            MochiChip(
+              label = "回本周",
+              selected = true,
+              onClick = { onSelectWeek(state.currentWeek) },
+            )
           }
         }
       }
     }
 
     if (state.courses.isEmpty()) {
-      item {
-        TguBentoCard {
-          Text("尚未导入本学期课表", style = MaterialTheme.typography.titleMedium)
-          Spacer(modifier = Modifier.height(8.dp))
-          FilledTonalButton(onClick = onRequestImport) {
-            Text("登录教务导入课表")
-          }
-        }
+      item(key = "timetable_empty") {
+        TguMochiEmptyState(
+          title = "尚未导入课程表",
+          message = "连接天工大教务系统即可自动同步本学期课表与作息时间。",
+          iconName = TguIconNames.TIMETABLE,
+          actionLabel = "立即同步课表",
+          onAction = onRequestImport,
+        )
       }
-    }
-
-    item(key = "timetable_mode_body") {
-      AnimatedContent(
-        targetState = gridView,
-        transitionSpec = { TguMotion.viewModeSwapTransition(toGrid = targetState) },
-        label = "timetable_view_mode",
-      ) { isGridMode ->
-        if (isGridMode) {
-          // 7-day × 10-period Weekly Grid with directional week-switch TguMotion animation
-          AnimatedContent(
-            targetState = state.selectedWeek,
-            transitionSpec = {
-              TguMotion.horizontalCarouselTransition(forward = targetState >= initialState)
-            },
-            label = "timetable_week_grid",
-          ) { animatedWeek ->
-            val animatedWeekCourses = remember(state.courses, animatedWeek) {
-              state.courses.filter { it.isActiveInWeek(animatedWeek) }
+    } else {
+      item(key = "timetable_content_stage") {
+        TguMochiSegmentContent(
+          targetState = gridView,
+          direction = if (gridView) -1 else 1,
+          label = "timetable_view_mode",
+        ) { isGrid ->
+          if (isGrid) {
+            val renderGrid: @Composable (Int) -> Unit = { animatedWeek ->
+          val animatedWeekCourses = remember(state.courses, animatedWeek) {
+            state.courses.filter { it.isActiveInWeek(animatedWeek) }
+          }
+          val animatedStartDate = remember(state.effectiveWeekOneMondayIso, animatedWeek) {
+            state.effectiveWeekOneMondayIso?.let { iso ->
+              runCatching { LocalDate.parse(iso).plusWeeks((animatedWeek - 1).toLong()) }.getOrNull()
             }
-            val animatedWeekStartDate = remember(state.effectiveWeekOneMondayIso, animatedWeek) {
-              state.effectiveWeekOneMondayIso?.let { iso ->
-                runCatching { LocalDate.parse(iso).plusWeeks((animatedWeek - 1).toLong()) }.getOrNull()
-              }
-            }
-            TguBentoCard(contentPadding = 10.dp) {
-              // Weekday Header Row (with live dates when weekStartDate is resolved)
+          }
+          MochiSurface(
+            color = MochiDefaults.groupedContainer(),
+            shape = MochiTheme.shapes.extraLarge,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            ) {
+              // Weekday Header Row with crisp "today" pill highlight
               Row(modifier = Modifier.fillMaxWidth()) {
                 Spacer(modifier = Modifier.width(34.dp))
                 (1..7).forEach { dow ->
-                  val isToday = dow == todayDow && animatedWeek == state.currentWeek
-                  val dateForCol = animatedWeekStartDate?.plusDays((dow - 1).toLong())
+                  val isToday = animatedWeek == state.currentWeek && dow == todayDow
+                  val dateForCol = animatedStartDate?.plusDays((dow - 1).toLong())
                   Column(
-                    modifier = Modifier
-                      .weight(1f)
-                      .clip(RoundedCornerShape(8.dp))
-                      .background(
-                        if (isToday) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent,
-                      )
-                      .padding(vertical = 4.dp),
+                    modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                   ) {
-                    Text(
-                      text = listOf("一", "二", "三", "四", "五", "六", "日")[dow - 1],
-                      style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
-                      ),
-                      color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                      textAlign = TextAlign.Center,
-                    )
+                    Box(
+                      modifier = Modifier
+                        .clip(MochiCapsule)
+                        .background(if (isToday) colors.primary else Color.Transparent)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = DAY_SHORT_LABELS[dow - 1],
+                        style = MochiTheme.textStyles.labelMedium.copy(
+                          fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                          textAlign = TextAlign.Center,
+                        ),
+                        color = if (isToday) colors.onPrimary else colors.onSurfaceVariant,
+                      )
+                    }
                     if (dateForCol != null) {
                       Text(
                         text = "${dateForCol.monthValue}/${dateForCol.dayOfMonth}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        style = MochiTheme.textStyles.labelSmall.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                        color = if (isToday) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.78f),
                       )
                     }
                   }
                 }
               }
 
-              Spacer(modifier = Modifier.height(4.dp))
+              Spacer(modifier = Modifier.height(6.dp))
 
-              // Dynamic Period Rows (supports >10 evening periods without clipping + overlap clusters)
               val maxPeriod = maxOf(
                 state.bellSlots.maxOfOrNull { it.period } ?: 0,
                 animatedWeekCourses.maxOfOrNull { it.endPeriod } ?: 0,
                 10,
               )
-              val cellHeight = if (layoutMode == TguLayoutMode.COMPACT_GRID) 48.dp else 56.dp
+              val cellHeight = if (layoutMode == TguLayoutMode.COMPACT_GRID) 48.dp else 54.dp
+              val gridDividerColor = colors.outlineVariant.copy(alpha = 0.28f)
+              val todayColumnTint = colors.primary.copy(alpha = 0.055f)
+              val liveTimeProgressPeriod = remember(bellByPeriod, nowTime, maxPeriod) {
+                computeLivePeriodPosition(bellByPeriod, nowTime, maxPeriod)
+              }
+
               Row(modifier = Modifier.fillMaxWidth()) {
-                // Left Period Axis
+                // Period Axis
                 Column(modifier = Modifier.width(34.dp)) {
                   (1..maxPeriod).forEach { period ->
                     val slot = bellByPeriod[period]
@@ -460,25 +470,23 @@ fun TimetableTab(
                     ) {
                       Text(
                         text = "$period",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                        color = colors.onSurface,
                       )
                       if (slot != null) {
                         Text(
                           text = slot.startTime,
-                          style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          style = MochiTheme.textStyles.labelSmall.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
+                          color = colors.onSurfaceVariant,
                         )
                       }
                     }
                   }
                 }
 
-                // 7 Day Columns (empty grid cells rendered via single drawBehind pass -> 0 extra LayoutNodes)
-                val emptySlotColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                  alpha = if (isDark) 0.42f else 0.30f,
-                )
+                // 7 Day Columns: single drawBehind grid + today wash + live time indicator (0 extra LayoutNodes)
                 (1..7).forEach { dow ->
+                  val isTodayCol = animatedWeek == state.currentWeek && dow == todayDow
                   val dayClusters = remember(animatedWeekCourses, dow) {
                     groupOverlappingSessions(animatedWeekCourses.filter { it.dayOfWeek == dow })
                   }
@@ -487,60 +495,71 @@ fun TimetableTab(
                       .weight(1f)
                       .height(cellHeight * maxPeriod)
                       .drawBehind {
+                        if (isTodayCol) {
+                          drawRect(color = todayColumnTint, size = size)
+                        }
                         val slotH = cellHeight.toPx()
-                        val pad = 1.5.dp.toPx()
-                        val radius = 8.dp.toPx()
-                        val corner = CornerRadius(radius, radius)
-                        val w = (size.width - pad * 2f).coerceAtLeast(0f)
-                        val h = (slotH - pad * 2f).coerceAtLeast(0f)
-                        for (p in 0 until maxPeriod) {
-                          drawRoundRect(
-                            color = emptySlotColor,
-                            topLeft = Offset(pad, p * slotH + pad),
-                            size = Size(w, h),
-                            cornerRadius = corner,
+                        val strokePx = 0.6.dp.toPx()
+                        for (p in 1 until maxPeriod) {
+                          val y = p * slotH
+                          drawLine(
+                            color = gridDividerColor,
+                            start = Offset(2.dp.toPx(), y),
+                            end = Offset(size.width - 2.dp.toPx(), y),
+                            strokeWidth = strokePx,
+                          )
+                        }
+                        if (isTodayCol && liveTimeProgressPeriod != null) {
+                          val y = (liveTimeProgressPeriod * slotH).coerceIn(2.dp.toPx(), size.height - 2.dp.toPx())
+                          drawLine(
+                            color = colors.primary,
+                            start = Offset(2.dp.toPx(), y),
+                            end = Offset(size.width - 1.dp.toPx(), y),
+                            strokeWidth = 1.5.dp.toPx(),
+                          )
+                          drawCircle(
+                            color = colors.primary,
+                            radius = 3.dp.toPx(),
+                            center = Offset(3.dp.toPx(), y),
                           )
                         }
                       },
                   ) {
-                    // Course tiles positioned by cluster span with +N overlap badge
                     dayClusters.forEach { cluster ->
                       val session = cluster.sessions.first()
                       val extraCount = cluster.sessions.size - 1
                       val topOffset = cellHeight * (cluster.minStartPeriod - 1).coerceAtLeast(0)
                       val span = (cluster.maxEndPeriod - cluster.minStartPeriod + 1).coerceAtLeast(1)
                       val tileHeight = cellHeight * span
-                      val (bg, fg) = coursePalette[kotlin.math.abs(session.courseCode.hashCode()) % coursePalette.size]
-                      val pendingCount = cluster.sessions.sumOf { s ->
-                        courseLinkIndex.linksFor(s).pendingHomeworkCount
-                      }
-                      val hasExam = cluster.sessions.any { s ->
-                        courseLinkIndex.linksFor(s).hasAnyExam
-                      }
+                      val (bg, fg) = coursePalette[abs(session.courseCode.hashCode()) % coursePalette.size]
+                      val pendingCount = cluster.sessions.sumOf { s -> courseLinkIndex.linksFor(s).pendingHomeworkCount }
+                      val hasExam = cluster.sessions.any { s -> courseLinkIndex.linksFor(s).hasAnyExam }
+
                       Box(
                         modifier = Modifier
                           .padding(top = topOffset, start = 1.5.dp, end = 1.5.dp, bottom = 2.dp)
                           .fillMaxWidth()
                           .height(tileHeight - 2.dp)
-                          .clip(RoundedCornerShape(10.dp))
+                          .clip(tileShape)
                           .background(bg)
                           .drawBehind {
-                            val barW = 2.5.dp.toPx()
-                            val vPad = 5.dp.toPx()
-                            drawRoundRect(
-                              color = fg.copy(alpha = 0.45f),
-                              topLeft = Offset(1.5.dp.toPx(), vPad),
-                              size = Size(barW, (size.height - vPad * 2f).coerceAtLeast(0f)),
-                              cornerRadius = CornerRadius(barW, barW),
+                            drawRect(
+                              color = fg.copy(alpha = 0.42f),
+                              topLeft = Offset.Zero,
+                              size = Size(2.5.dp.toPx(), size.height),
                             )
                           }
-                          .tguBounceClick(pressedScale = 0.96f) { inspectedCourses = cluster.sessions }
-                          .padding(start = 6.dp, end = 3.dp, top = 4.dp, bottom = 4.dp),
+                          .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = mochiPressIndication(shape = tileShape),
+                          ) { openCourseInspector(cluster.sessions) }
+                          .padding(start = 5.5.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                       ) {
+                        val compactRoom = stripCampusName(session.locationDisplay)
                         Column(modifier = Modifier.fillMaxSize()) {
                           Text(
                             text = session.courseName,
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = MochiTheme.textStyles.labelSmall.copy(
                               fontSize = 10.sp,
                               lineHeight = 12.sp,
                               fontWeight = FontWeight.SemiBold,
@@ -549,15 +568,15 @@ fun TimetableTab(
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                           )
-                          if (session.locationDisplay.isNotBlank()) {
+                          if (compactRoom.isNotBlank()) {
                             Spacer(modifier = Modifier.height(1.dp))
                             Text(
-                              text = "@${session.locationDisplay}",
-                              style = MaterialTheme.typography.labelSmall.copy(
+                              text = compactRoom,
+                              style = MochiTheme.textStyles.labelSmall.copy(
                                 fontSize = 9.sp,
                                 lineHeight = 11.sp,
                               ),
-                              color = fg.copy(alpha = 0.8f),
+                              color = fg.copy(alpha = 0.80f),
                               maxLines = 2,
                               overflow = TextOverflow.Ellipsis,
                             )
@@ -568,28 +587,28 @@ fun TimetableTab(
                             modifier = Modifier
                               .align(Alignment.TopEnd)
                               .padding(1.dp)
-                              .size(6.dp)
+                              .size(5.dp)
                               .clip(CircleShape)
-                              .background(if (hasExam) MaterialTheme.colorScheme.error else semantic.warning),
+                              .background(if (hasExam) colors.error else colors.primary),
                           )
                         }
                         if (extraCount > 0) {
-                          Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = semantic.warning,
-                            contentColor = semantic.onWarning,
+                          Box(
                             modifier = Modifier
                               .align(Alignment.BottomEnd)
-                              .padding(1.dp),
+                              .padding(1.dp)
+                              .clip(badgeShape)
+                              .background(semantic.warning)
+                              .padding(horizontal = 4.dp, vertical = 1.dp),
                           ) {
                             Text(
                               text = "+$extraCount",
-                              style = MaterialTheme.typography.labelSmall.copy(
+                              style = MochiTheme.textStyles.labelSmall.copy(
                                 fontSize = 8.sp,
                                 lineHeight = 10.sp,
                                 fontWeight = FontWeight.Bold,
                               ),
-                              modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                              color = semantic.onWarning,
                             )
                           }
                         }
@@ -600,667 +619,105 @@ fun TimetableTab(
               }
             }
           }
-        } else {
-          // Day View: 7-day weekday strip + TguMotion directional course timeline
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Draw-phase sliding 7-day strip (replaces 28 animateColorAsState instances)
-            val sliderIndexState = animateFloatAsState(
-              targetValue = (selectedDayOfWeek - 1).toFloat(),
-              animationSpec = if (tier == VisualPerformanceTier.LITE) {
-                tween(0)
-              } else {
-                tween(220, easing = FastOutSlowInEasing)
-              },
-              label = "day_strip_slider",
-            )
-            val stripSurfaceColor = if (visualStyle.wallpaperActive) {
-              colorScheme.surfaceContainerLow.copy(alpha = (visualStyle.cardOpacity + 0.08f).coerceIn(0.62f, 0.96f))
-            } else {
-              colorScheme.surfaceContainerLow
-            }
-            val activePillColor = colorScheme.primary
-            val todayHintColor = colorScheme.primaryContainer.copy(alpha = 0.65f)
-            val showTodayHint = state.selectedWeek == state.currentWeek
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = stripSurfaceColor,
-              contentColor = colorScheme.onSurface,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(5.dp)
-                  .drawBehind {
-                    val segCount = 7
-                    val gap = 3.dp.toPx()
-                    val segW = (size.width - gap * (segCount - 1)) / segCount
-                    val radius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
-                    if (showTodayHint) {
-                      val todayLeft = (todayDow - 1) * (segW + gap)
-                      drawRoundRect(
-                        color = todayHintColor,
-                        topLeft = Offset(todayLeft, 0f),
-                        size = Size(segW, size.height),
-                        cornerRadius = radius,
-                      )
-                    }
-                    val activeLeft = sliderIndexState.value * (segW + gap)
-                    drawRoundRect(
-                      color = activePillColor,
-                      topLeft = Offset(activeLeft, 0f),
-                      size = Size(segW, size.height),
-                      cornerRadius = radius,
-                    )
-                  },
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-              ) {
-                (1..7).forEach { dow ->
-                  val isSelected = selectedDayOfWeek == dow
-                  val isToday = dow == todayDow && showTodayHint
-                  val dateForDay = weekStartDate?.plusDays((dow - 1).toLong())
-                  val hasClasses = weekCourses.any { it.dayOfWeek == dow }
-                  val titleColor = when {
-                    isSelected -> colorScheme.onPrimary
-                    isToday -> colorScheme.primary
-                    else -> colorScheme.onSurfaceVariant
-                  }
-                  val dateColor = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariant
-                  val dotColor = when {
-                    !hasClasses -> Color.Transparent
-                    isSelected -> colorScheme.onPrimary
-                    else -> colorScheme.primary
-                  }
-                  Column(
-                    modifier = Modifier
-                      .weight(1f)
-                      .clip(RoundedCornerShape(14.dp))
-                      .clickable {
-                        if (selectedDayOfWeek != dow) {
-                          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                          selectedDayOfWeek = dow
-                        }
-                      }
-                      .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                  ) {
-                    Text(
-                      text = listOf("一", "二", "三", "四", "五", "六", "日")[dow - 1],
-                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                      color = titleColor,
-                    )
-                    if (dateForDay != null) {
-                      Spacer(modifier = Modifier.height(2.dp))
-                      Text(
-                        text = "${dateForDay.dayOfMonth}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = dateColor,
-                      )
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Box(
-                      modifier = Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
-                    )
-                  }
-                }
-              }
-            }
-
-            AnimatedContent(
-              targetState = state.selectedWeek to selectedDayOfWeek,
-              transitionSpec = {
-                val targetIndex = targetState.first * 10 + targetState.second
-                val initialIndex = initialState.first * 10 + initialState.second
-                TguMotion.horizontalCarouselTransition(forward = targetIndex >= initialIndex)
-              },
-              label = "timetable_day_timeline",
-            ) { (animatedWeek, animatedDow) ->
-              val dayCourses = remember(state.courses, animatedWeek, animatedDow) {
-                state.courses
-                  .filter { it.isActiveInWeek(animatedWeek) && it.dayOfWeek == animatedDow }
-                  .sortedBy { it.startPeriod }
-              }
-
-              if (dayCourses.isEmpty()) {
-                TguBentoCard(contentPadding = 24.dp) {
-                  Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                  ) {
-                    Surface(
-                      shape = CircleShape,
-                      color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                      contentColor = MaterialTheme.colorScheme.primary,
-                      modifier = Modifier.size(46.dp),
-                    ) {
-                      Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                          imageVector = Icons.Rounded.EventAvailable,
-                          contentDescription = null,
-                          modifier = Modifier.size(24.dp),
-                        )
-                      }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                      text = "第 $animatedWeek 周 · ${weekdayLabel(animatedDow)}无课",
-                      style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                      color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                      text = "点击右上角 + 可添加自定义日程或实验安排",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                  }
-                }
-              } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  dayCourses.forEach { session ->
-                    val startBell = bellByPeriod[session.startPeriod]
-                    val endBell = bellByPeriod[session.endPeriod]
-                    val (bg, fg) = coursePalette[kotlin.math.abs(session.courseCode.hashCode()) % coursePalette.size]
-                    val courseLinks = courseLinkIndex.linksFor(session)
-                    val pendingCount = courseLinks.pendingHomeworkCount
-                    val hasExam = courseLinks.hasAnyExam
-
-                    TguBentoCard(
-                      contentPadding = if (layoutMode == TguLayoutMode.COMPACT_GRID) 14.dp else 16.dp,
-                      onClick = { inspectedCourses = listOf(session) },
-                    ) {
-                      Row(
-                        modifier = Modifier
-                          .fillMaxWidth()
-                          .height(IntrinsicSize.Min),
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        // Left semantic accent bar (Bento 2.0 ticket style)
-                        Box(
-                          modifier = Modifier
-                            .width(4.dp)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(fg.copy(alpha = 0.78f)),
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        // Compact monospace time column
-                        Column(
-                          modifier = Modifier.width(56.dp),
-                          horizontalAlignment = Alignment.Start,
-                        ) {
-                          Text(
-                            text = startBell?.startTime ?: "第${session.startPeriod}节",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                              fontFamily = FontFamily.Monospace,
-                              fontWeight = FontWeight.ExtraBold,
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                          )
-                          Text(
-                            text = endBell?.endTime ?: "第${session.endPeriod}节",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                          )
-                          Spacer(modifier = Modifier.height(4.dp))
-                          Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = bg,
-                            contentColor = fg,
-                          ) {
-                            Text(
-                              text = "${session.startPeriod}-${session.endPeriod}节",
-                              style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                              ),
-                              modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                              maxLines = 1,
-                              softWrap = false,
-                            )
-                          }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(
-                          modifier = Modifier.weight(1f),
-                          verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                          Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                          ) {
-                            Text(
-                              text = session.courseName,
-                              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                              color = MaterialTheme.colorScheme.onSurface,
-                              maxLines = 2,
-                              overflow = TextOverflow.Ellipsis,
-                              modifier = Modifier.weight(1f),
-                            )
-                            if (hasExam || pendingCount > 0) {
-                              Spacer(modifier = Modifier.width(6.dp))
-                              Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                              ) {
-                                if (hasExam) {
-                                  Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                  ) {
-                                    Text(
-                                      text = "有考试",
-                                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                      maxLines = 1,
-                                      softWrap = false,
-                                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                  }
-                                }
-                                if (pendingCount > 0) {
-                                  Surface(
-                                    shape = CircleShape,
-                                    color = semantic.warningContainer,
-                                    contentColor = semantic.onWarningContainer,
-                                  ) {
-                                    Text(
-                                      text = "$pendingCount 待交",
-                                      style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                      maxLines = 1,
-                                      softWrap = false,
-                                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    )
-                                  }
-                                }
-                              }
-                            }
-                          }
-                          if (session.locationDisplay.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                              Icon(
-                                imageVector = Icons.Rounded.LocationOn,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                              )
-                              Spacer(modifier = Modifier.width(4.dp))
-                              Text(
-                                text = session.locationDisplay,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                              )
-                            }
-                          }
-                          val metaLine = listOfNotNull(
-                            session.teacherName.takeIf { it.isNotBlank() },
-                            session.weekDescription.takeIf { it.isNotBlank() },
-                          ).joinToString(" · ")
-                          if (metaLine.isNotBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                              Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp),
-                              )
-                              Spacer(modifier = Modifier.width(4.dp))
-                              Text(
-                                text = metaLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                              )
-                            }
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
-      }
-    }
-  }
-
-  // Clean 5-column Week Picker Bottom Sheet (+ 1-tap Current Week calibration)
-  if (showWeekPicker) {
-    var calibrateMode by remember { mutableStateOf(false) }
-    TguModalBottomSheet(
-      onDismissRequest = { showWeekPicker = false },
-      heightMode = TguSheetHeightMode.COMPACT_CONTENT,
-    ) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 20.dp)
-          .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = if (calibrateMode) "点击实际「本周」完成校准" else "选择教学周",
-              style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-              text = "当前判定为第 ${state.currentWeek} 周",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          if (!calibrateMode && state.selectedWeek != state.currentWeek) {
-            FilledTonalButton(
-              onClick = {
-                onSelectWeek(state.currentWeek)
-                showWeekPicker = false
-              },
-            ) {
-              Icon(Icons.Rounded.Today, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("回到本周")
-            }
-          }
-        }
-
-        val weekRows = (1..totalWeeks).toList().chunked(5)
-        weekRows.forEach { rowWeeks ->
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            rowWeeks.forEach { week ->
-              val isSelected = week == state.selectedWeek
-              val isCurrent = week == state.currentWeek
-              Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = when {
-                  isSelected -> MaterialTheme.colorScheme.primary
-                  isCurrent -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                  else -> MaterialTheme.colorScheme.surfaceContainer
-                },
-                contentColor = when {
-                  isSelected -> MaterialTheme.colorScheme.onPrimary
-                  isCurrent -> MaterialTheme.colorScheme.onPrimaryContainer
-                  else -> MaterialTheme.colorScheme.onSurface
-                },
-                border = if (isCurrent && !isSelected) {
-                  BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
-                } else {
-                  null
-                },
-                modifier = Modifier
-                  .weight(1f)
-                  .height(54.dp)
-                  .clip(RoundedCornerShape(14.dp))
-                  .clickable {
-                    if (calibrateMode) {
-                      onCalibrateCurrentWeek(week)
-                    } else {
-                      onSelectWeek(week)
-                    }
-                    showWeekPicker = false
-                  },
-              ) {
-                Column(
-                  modifier = Modifier.fillMaxSize(),
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.Center,
-                ) {
-                  Text(
-                    text = "$week",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                  )
-                  if (isCurrent) {
-                    Text(
-                      text = "本周",
-                      style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                      color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
-                    )
-                  }
-                }
-              }
-            }
-            repeat(5 - rowWeeks.size) {
-              Spacer(modifier = Modifier.weight(1f))
-            }
-          }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = if (calibrateMode) "请点击上方实际所在的周次" else "若校历有偏移，可一键校准本周",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          OutlinedButton(onClick = { calibrateMode = !calibrateMode }) {
-            Text(if (calibrateMode) "取消校准" else "校准本周")
-          }
-        }
-      }
-    }
-  }
-
-  // Structured Bento 2.0 Course Detail Bottom Sheet (single or overlapping courses)
-  if (inspectedCourses.isNotEmpty()) {
-    val isOverlap = inspectedCourses.size > 1
-    TguModalBottomSheet(
-      onDismissRequest = { inspectedCourses = emptyList() },
-      heightMode = TguSheetHeightMode.COMPACT_CONTENT,
-    ) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 16.dp)
-          .padding(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = if (isOverlap) "该时段共有 ${inspectedCourses.size} 门重叠课程" else inspectedCourses.first().courseName,
-              style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (!isOverlap) {
-              val first = inspectedCourses.first()
-              val meta = listOfNotNull(
-                first.credit.takeIf { it > 0.0 }?.let { "${it} 学分" },
-                first.propertyName.takeIf { it.isNotBlank() },
-              ).joinToString(" · ")
-              if (meta.isNotBlank()) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                  text = meta,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-          }
-          TextButton(onClick = { inspectedCourses = emptyList() }) {
-            Text("关闭")
-          }
-        }
-
-        inspectedCourses.forEach { c ->
-          val courseLinks = courseLinkIndex.linksFor(c)
-          val matchedTodos = courseLinks.pendingHomeworks
-          val matchedJwxsExams = courseLinks.jwxsExams
-          val matchedChaoxingExams = courseLinks.chaoxingExams
-          val (_, fg) = coursePalette[kotlin.math.abs(c.courseCode.hashCode()) % coursePalette.size]
-          val startBell = bellByPeriod[c.startPeriod]
-          val endBell = bellByPeriod[c.endPeriod]
-          val timeDetail = buildString {
-            append("${weekdayLabel(c.dayOfWeek)} 第 ${c.startPeriod}-${c.endPeriod} 节")
-            if (startBell != null && endBell != null) {
-              append("（${startBell.startTime}-${endBell.endTime}）")
-            }
-          }
-
-          Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
+        // Render week grid directly without dual-grid AnimatedContent to eliminate week-switch jank/flash
+        renderGrid(state.selectedWeek)
+          } else {
+            // Day Timeline View
             Column(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.fillMaxWidth(),
+              verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-              if (isOverlap) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  Box(
-                    modifier = Modifier
-                      .width(4.dp)
-                      .height(18.dp)
-                      .clip(CircleShape)
-                      .background(fg),
-                  )
-                  Text(
-                    text = c.courseName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                  )
-                }
-              }
-
-              CourseDetailMetaRow(Icons.Rounded.Schedule, timeDetail)
-              CourseDetailMetaRow(Icons.Rounded.LocationOn, c.locationDisplay.ifBlank { "地点待定" })
-              CourseDetailMetaRow(Icons.Rounded.Person, c.teacherName.ifBlank { "教师待定" })
-              CourseDetailMetaRow(
-                Icons.Rounded.CalendarToday,
-                listOfNotNull(
-                  c.weekDescription.ifBlank { "全学期" },
-                  if (isOverlap) "${c.credit} 学分 · ${c.propertyName}" else null,
-                ).joinToString(" · "),
-              )
-
-              if (matchedJwxsExams.isNotEmpty() || matchedChaoxingExams.isNotEmpty()) {
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
-                  contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                  ) {
-                    Text(
-                      text = "考试安排",
-                      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    )
-                    matchedJwxsExams.take(2).forEach { ex ->
-                      val place = listOfNotNull(
-                        ex.place.takeIf(String::isNotBlank),
-                        ex.seat.takeIf(String::isNotBlank)?.let { "座 $it" },
-                      ).joinToString(" · ")
-                      Text(
-                        text = "• ${ex.timeText.ifBlank { "时间待定" }}${if (place.isNotBlank()) " · $place" else ""}",
-                        style = MaterialTheme.typography.bodySmall,
-                      )
-                    }
-                    matchedChaoxingExams.take(3).forEach { cxEx ->
-                      val meta = listOfNotNull(
-                        cxEx.timeText.takeIf(String::isNotBlank),
-                        cxEx.placeText.takeIf(String::isNotBlank),
-                      ).joinToString(" · ")
-                      Text(
-                        text = "• [${cxEx.sourceLabel}] ${cxEx.title}${if (meta.isNotBlank()) "（$meta）" else ""}",
-                        style = MaterialTheme.typography.bodySmall,
-                      )
-                    }
-                  }
-                }
-              }
-
-              if (matchedTodos.isNotEmpty()) {
-                Surface(
-                  shape = RoundedCornerShape(14.dp),
-                  color = semantic.warningContainer.copy(alpha = 0.72f),
-                  contentColor = semantic.onWarningContainer,
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Column(
-                    modifier = Modifier.padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                  ) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                      Icon(Icons.Rounded.AssignmentLate, contentDescription = null, modifier = Modifier.size(14.dp))
-                      Text(
-                        text = "学习通待交作业（${matchedTodos.size} 项）",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                      )
-                    }
-                    matchedTodos.take(3).forEach { todo ->
-                      Text(
-                        text = "• ${todo.title}${todo.deadlineText.takeIf(String::isNotBlank)?.let { "（$it）" }.orEmpty()}",
-                        style = MaterialTheme.typography.bodySmall,
-                      )
-                    }
-                  }
-                }
-              }
-
-              Row(
+              MochiSegmentedControl(
+                selectedIndex = (selectedDayOfWeek - 1).coerceIn(0, 6),
+                onSelect = { idx ->
+                  previousDayOfWeek = selectedDayOfWeek
+                  selectedDayOfWeek = idx + 1
+                },
+                items = DAY_SHORT_LABELS,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-              ) {
-                FilledTonalButton(
-                  onClick = {
-                    editingOverrideCourse = c
-                    inspectedCourses = emptyList()
-                  },
-                  shape = RoundedCornerShape(14.dp),
-                  contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                ) {
-                  Icon(Icons.Rounded.EditCalendar, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text(
-                    text = if (c.id.startsWith("custom_")) "管理自定义课" else "调课 / 备注 / 隐藏",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+              )
+              TguMochiSegmentContent(
+                targetState = selectedDayOfWeek,
+                direction = dayDirection,
+                label = "timetable_day_timeline",
+              ) { activeDay ->
+                val daySessions = remember(weekCourses, activeDay) {
+                  weekCourses.filter { it.dayOfWeek == activeDay }.sortedBy { it.startPeriod }
+                }
+                val dateLabel = weekStartDate?.plusDays((activeDay - 1).toLong())
+                  ?.let { "${it.monthValue} 月 ${it.dayOfMonth} 日" }
+                  .orEmpty()
+                val isViewingToday = state.selectedWeek == state.currentWeek && activeDay == todayDow
+                if (daySessions.isEmpty()) {
+                  TguMochiEmptyState(
+                    title = "当日无课",
+                    message = "第 ${state.selectedWeek} 周 ${weekdayLabel(activeDay)}暂无排课。",
+                    iconName = TguIconNames.TIMETABLE,
                   )
+                } else {
+                  TguMochiListSection(
+                    header = "${weekdayLabel(activeDay)}${if (dateLabel.isNotBlank()) " · $dateLabel" else ""}",
+                  ) {
+                    daySessions.forEach { session ->
+                      val startBell = bellByPeriod[session.startPeriod]
+                      val endBell = bellByPeriod[session.endPeriod]
+                      val timeValue = if (startBell != null && endBell != null) {
+                        "${startBell.startTime}-${endBell.endTime}"
+                      } else {
+                        "第 ${session.startPeriod}-${session.endPeriod} 节"
+                      }
+                      val subtitle = listOfNotNull(
+                        stripCampusName(session.locationDisplay).takeIf { it.isNotBlank() },
+                        session.teacherName.takeIf { it.isNotBlank() },
+                      ).joinToString(" · ").ifBlank { null }
+                      val isOngoingNow = if (isViewingToday && startBell != null && endBell != null) {
+                        val st = runCatching { LocalTime.parse(startBell.startTime) }.getOrNull()
+                        val et = runCatching { LocalTime.parse(endBell.endTime) }.getOrNull()
+                        st != null && et != null && !nowTime.isBefore(st) && !nowTime.isAfter(et)
+                      } else {
+                        false
+                      }
+                      val periodText = if (session.startPeriod == session.endPeriod) {
+                        "${session.startPeriod}"
+                      } else {
+                        "${session.startPeriod}-${session.endPeriod}"
+                      }
+                      TguMochiListRow(
+                        title = session.courseName,
+                        subtitle = subtitle,
+                        value = if (isOngoingNow) null else timeValue,
+                        status = if (isOngoingNow) {
+                          { TguMochiStatusChip(text = "上课中", tone = TguMochiTone.PRIMARY) }
+                        } else {
+                          null
+                        },
+                        leading = {
+                          MochiSurface(
+                            shape = tileShape,
+                            color = if (isOngoingNow) colors.primaryContainer else colors.surfaceContainerHigh,
+                            contentColor = if (isOngoingNow) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                            modifier = Modifier.size(34.dp),
+                          ) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                              Text(
+                                text = periodText,
+                                style = MochiTheme.textStyles.labelSmall.copy(
+                                  fontWeight = FontWeight.SemiBold,
+                                  fontFeatureSettings = "tnum",
+                                ),
+                                color = if (isOngoingNow) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                              )
+                            }
+                          }
+                        },
+                        chevron = true,
+                        onClick = { openCourseInspector(listOf(session)) },
+                      )
+                    }
+                  }
                 }
               }
             }
@@ -1270,125 +727,211 @@ fun TimetableTab(
     }
   }
 
-  if (showCustomCourseDialog) {
-    TimetableCustomCourseDialog(
-      defaultWeek = state.selectedWeek,
-      totalWeeks = totalWeeks,
-      onDismiss = { showCustomCourseDialog = false },
-      onSaveOverride = onSaveCourseOverride,
-    )
-  }
-
-  editingOverrideCourse?.let { target ->
-    TimetableCourseOverrideDialog(
-      course = target,
-      hasExistingOverrides = target.id in overriddenCourseIds,
-      onDismiss = { editingOverrideCourse = null },
-      onSaveOverride = onSaveCourseOverride,
-      onDeleteOverride = onDeleteCourseOverride,
-      onRestoreOfficialCourse = onRestoreOfficialCourse,
-    )
-  }
-}
-
-@Composable
-private fun CourseDetailMetaRow(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  text: String,
-) {
-  Row(
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  // Week Picker & Calibration Sheet
+  TguMochiSheet(
+    visible = showWeekPicker,
+    title = "选择教学周",
+    onDismiss = { showWeekPicker = false },
   ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = MaterialTheme.colorScheme.onSurfaceVariant,
-      modifier = Modifier.size(16.dp),
-    )
-    Text(
-      text = text,
-      style = MaterialTheme.typography.bodyMedium,
-      color = MaterialTheme.colorScheme.onSurface,
-    )
-  }
-}
-
-@Composable
-private fun TimetableViewModeSwitch(
-  gridView: Boolean,
-  containerColor: Color,
-  tier: VisualPerformanceTier,
-  onSelectViewMode: (Boolean) -> Unit,
-) {
-  val sliderFraction = animateFloatAsState(
-    targetValue = if (gridView) 0f else 1f,
-    animationSpec = if (tier == VisualPerformanceTier.LITE) {
-      tween(0)
-    } else {
-      tween(200, easing = FastOutSlowInEasing)
-    },
-    label = "timetable_view_slider",
-  )
-  val activeBg = MaterialTheme.colorScheme.primaryContainer
-  val activeFg = MaterialTheme.colorScheme.onPrimaryContainer
-  val inactiveFg = MaterialTheme.colorScheme.onSurfaceVariant
-
-  Surface(
-    shape = RoundedCornerShape(22.dp),
-    color = containerColor,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-  ) {
-    Row(
-      modifier = Modifier
-        .padding(3.dp)
-        .drawBehind {
-          val segW = size.width / 2f
-          val left = segW * sliderFraction.value
-          val radius = CornerRadius(18.dp.toPx(), 18.dp.toPx())
-          drawRoundRect(
-            color = activeBg,
-            topLeft = Offset(left, 0f),
-            size = Size(segW, size.height),
-            cornerRadius = radius,
-          )
-        },
-      verticalAlignment = Alignment.CenterVertically,
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      listOf(
-        Triple(true, "周", Icons.Rounded.GridView),
-        Triple(false, "日", Icons.Rounded.ViewDay),
-      ).forEach { (isGridOption, label, icon) ->
-        val selected = gridView == isGridOption
-        val fg = if (selected) activeFg else inactiveFg
-        Row(
-          modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable {
-              if (!selected) onSelectViewMode(isGridOption)
-            }
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(16.dp),
+      MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
+        (1..totalWeeks).forEach { week ->
+          val label = if (week == state.currentWeek) "第 $week 周（本周）" else "第 $week 周"
+          MochiChip(
+            label = label,
+            selected = week == state.selectedWeek,
+            onClick = {
+              onSelectWeek(week)
+              showWeekPicker = false
+            },
           )
-          Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
-              fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            ),
-            color = fg,
-            maxLines = 1,
-            softWrap = false,
-          )
+        }
+      }
+
+      if (state.selectedWeek != state.currentWeek) {
+        MochiButtonGroup(modifier = Modifier.fillMaxWidth()) {
+          MochiButton(
+            onClick = {
+              onSelectWeek(state.currentWeek)
+              showWeekPicker = false
+            },
+            style = MochiButtonStyle.Tonal,
+            modifier = Modifier.weight(1f),
+          ) {
+            Text("回到第 ${state.currentWeek} 周", maxLines = 1, softWrap = false)
+          }
+          MochiButton(
+            onClick = {
+              onCalibrateCurrentWeek(state.selectedWeek)
+              showWeekPicker = false
+            },
+            style = MochiButtonStyle.Filled,
+            modifier = Modifier.weight(1f),
+          ) {
+            Text("设为本周", maxLines = 1, softWrap = false)
+          }
         }
       }
     }
   }
+
+  // Payload-retaining Course Detail Sheet (zero blank-body flash on close, interruptible re-open)
+  TguMochiPayloadSheet(
+    value = inspectedCourses.takeIf { it.isNotEmpty() },
+    requestKey = inspectRequestSeq,
+    title = { list ->
+      if (list.size > 1) "该时段共 ${list.size} 门课程" else "课程详情"
+    },
+    onDismiss = { inspectedCourses = emptyList() },
+  ) { displayCourses ->
+    val isOverlap = displayCourses.size > 1
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+      if (!isOverlap) {
+        val c = displayCourses.first()
+        val startBell = bellByPeriod[c.startPeriod]
+        val endBell = bellByPeriod[c.endPeriod]
+        val heroTime = if (startBell != null && endBell != null) {
+          "${weekdayLabel(c.dayOfWeek)} ${startBell.startTime}-${endBell.endTime}"
+        } else {
+          "${weekdayLabel(c.dayOfWeek)} 第 ${c.startPeriod}-${c.endPeriod} 节"
+        }
+        val heroSubtitle = listOfNotNull(
+          stripCampusName(c.locationDisplay).takeIf { it.isNotBlank() },
+          c.teacherName.takeIf { it.isNotBlank() },
+        ).joinToString(" · ").ifBlank { null }
+        TguMochiSheetHeroStage(
+          eyebrow = heroTime,
+          eyebrowTone = TguMochiTone.PRIMARY,
+          headline = c.courseName,
+          subtitle = heroSubtitle,
+        )
+      }
+
+      displayCourses.forEach { c ->
+        val courseLinks = courseLinkIndex.linksFor(c)
+        val startBell = bellByPeriod[c.startPeriod]
+        val endBell = bellByPeriod[c.endPeriod]
+        val timeDetail = buildString {
+          append("${weekdayLabel(c.dayOfWeek)} 第 ${c.startPeriod}-${c.endPeriod} 节")
+          if (startBell != null && endBell != null) {
+            append("（${startBell.startTime}-${endBell.endTime}）")
+          }
+        }
+
+        TguMochiListSection(header = if (isOverlap) c.courseName else "课程信息") {
+          TguMochiListRow(title = "时间", value = timeDetail)
+          TguMochiListRow(title = "地点", value = c.locationDisplay.ifBlank { "地点待定" })
+          TguMochiListRow(title = "教师", value = c.teacherName.ifBlank { "教师待定" })
+          TguMochiListRow(title = "周次", value = c.weekDescription.ifBlank { "全学期" })
+          if (c.credit > 0.0 || c.propertyName.isNotBlank()) {
+            TguMochiListRow(
+              title = "学分与性质",
+              value = listOfNotNull(
+                c.credit.takeIf { it > 0.0 }?.let { "$it 学分" },
+                c.propertyName.takeIf { it.isNotBlank() },
+              ).joinToString(" · "),
+            )
+          }
+        }
+
+        if (courseLinks.jwxsExams.isNotEmpty() || courseLinks.chaoxingExams.isNotEmpty()) {
+          TguMochiListSection(header = "关联考试安排") {
+            courseLinks.jwxsExams.take(2).forEach { ex ->
+              TguMochiListRow(
+                title = ex.timeText.ifBlank { "考试时间待定" },
+                subtitle = ex.place.takeIf(String::isNotBlank),
+                value = ex.seat.takeIf(String::isNotBlank)?.let { "座 $it" },
+              )
+            }
+            courseLinks.chaoxingExams.take(3).forEach { cxEx ->
+              TguMochiListRow(
+                title = cxEx.title,
+                subtitle = cxEx.timeText.takeIf(String::isNotBlank),
+                value = cxEx.sourceLabel,
+              )
+            }
+          }
+        }
+
+        if (courseLinks.pendingHomeworks.isNotEmpty()) {
+          TguMochiListSection(header = "待交作业（${courseLinks.pendingHomeworks.size} 项）") {
+            courseLinks.pendingHomeworks.take(3).forEach { todo ->
+              TguMochiListRow(
+                title = todo.title,
+                value = todo.deadlineText.takeIf(String::isNotBlank),
+              )
+            }
+          }
+        }
+
+        MochiButton(
+          onClick = {
+            editingOverrideCourse = c
+            inspectedCourses = emptyList()
+          },
+          style = MochiButtonStyle.Tonal,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(if (c.id.startsWith("custom_")) "管理自定义课程" else "调课或备注")
+        }
+      }
+    }
+  }
+
+  TimetableCustomCourseDialog(
+    visible = showCustomCourseDialog,
+    defaultWeek = state.selectedWeek,
+    totalWeeks = totalWeeks,
+    onDismiss = { showCustomCourseDialog = false },
+    onSaveOverride = onSaveCourseOverride,
+  )
+
+  TimetableCourseOverrideDialog(
+    course = editingOverrideCourse,
+    hasExistingOverrides = editingOverrideCourse?.id?.let { it in overriddenCourseIds } == true,
+    onDismiss = { editingOverrideCourse = null },
+    onSaveOverride = onSaveCourseOverride,
+    onDeleteOverride = onDeleteCourseOverride,
+    onRestoreOfficialCourse = onRestoreOfficialCourse,
+  )
+}
+
+/**
+ * Maps current wall-clock time onto continuous period units `[0f, maxPeriod.toFloat()]`
+ * so the week grid can draw a subtle live current-time line across today's column.
+ */
+private fun computeLivePeriodPosition(
+  bellByPeriod: Map<Int, com.togouni.core.model.BellSlot>,
+  now: LocalTime,
+  maxPeriod: Int,
+): Float? {
+  val parsed = (1..maxPeriod).mapNotNull { p ->
+    val slot = bellByPeriod[p] ?: return@mapNotNull null
+    val start = runCatching { LocalTime.parse(slot.startTime) }.getOrNull() ?: return@mapNotNull null
+    val end = runCatching { LocalTime.parse(slot.endTime) }.getOrNull() ?: return@mapNotNull null
+    Triple(p, start, end)
+  }
+  if (parsed.isEmpty()) return null
+  if (now.isBefore(parsed.first().second) || now.isAfter(parsed.last().third)) return null
+  for (i in parsed.indices) {
+    val (period, start, end) = parsed[i]
+    if (!now.isBefore(start) && !now.isAfter(end)) {
+      val total = Duration.between(start, end).toMinutes().coerceAtLeast(1L).toFloat()
+      val elapsed = Duration.between(start, now).toMinutes().coerceAtLeast(0L).toFloat()
+      return (period - 1) + (elapsed / total).coerceIn(0f, 1f)
+    }
+    if (i + 1 < parsed.size) {
+      val nextStart = parsed[i + 1].second
+      if (now.isAfter(end) && now.isBefore(nextStart)) {
+        return period.toFloat()
+      }
+    }
+  }
+  return null
 }

@@ -4,7 +4,6 @@ import com.togouni.core.data.CampusHubRepository
 import com.togouni.core.data.TguAppPreferences
 import com.togouni.core.designsystem.components.ShieldHealthState
 import com.togouni.core.designsystem.components.TguLayoutMode
-import com.togouni.core.designsystem.components.shouldSheetHandleNestedFling
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.CampusCardWidgetMode
@@ -253,8 +252,7 @@ class TguHubViewModelTest {
   @Test
   fun personalizationAndJwxsKeepAlive_persistAndUpdateState() = runTest(dispatcher) {
     val prefsFlow = MutableStateFlow(TguAppPreferences())
-    var savedWallpaper: String? = null
-    var savedEffects: List<Float>? = null
+    var savedPureBlack: Boolean? = null
     var savedKeepAlive: Boolean? = null
 
     val vm = TguHubViewModel(
@@ -263,18 +261,9 @@ class TguHubViewModelTest {
       walletFlow = flowOf(null),
       healthFlow = flowOf(CampusHubRepository.defaultConnectorHealth()),
       preferencesFlow = prefsFlow,
-      persistCustomWallpaperPath = {
-        savedWallpaper = it
-        prefsFlow.value = prefsFlow.value.copy(customWallpaperPath = it)
-      },
-      persistWallpaperEffects = { wb, ws, cb, co ->
-        savedEffects = listOf(wb, ws, cb, co)
-        prefsFlow.value = prefsFlow.value.copy(
-          wallpaperBlurDp = wb,
-          wallpaperScrimAlpha = ws,
-          cardBlurDp = cb,
-          cardOpacity = co,
-        )
+      persistPureBlackDark = {
+        savedPureBlack = it
+        prefsFlow.value = prefsFlow.value.copy(pureBlackDark = it)
       },
       persistJwxsKeepAlive = {
         savedKeepAlive = it
@@ -285,20 +274,19 @@ class TguHubViewModelTest {
     advanceUntilIdle()
 
     vm.setPersonalizationOpen(true)
-    vm.setCustomWallpaperPath("/data/user/0/com.togouni.app/files/tgu_custom_wallpaper.jpg?t=1")
-    vm.updateWallpaperEffects(16f, 0.35f, 18f, 0.72f)
+    vm.setPureBlackDark(true)
     vm.setJwxsKeepAliveEnabled(false)
     advanceUntilIdle()
 
     assertTrue(vm.uiState.value.isPersonalizationOpen)
-    assertEquals("/data/user/0/com.togouni.app/files/tgu_custom_wallpaper.jpg?t=1", savedWallpaper)
-    assertEquals(listOf(16f, 0.35f, 18f, 0.72f), savedEffects)
+    assertEquals(true, savedPureBlack)
+    assertTrue(vm.uiState.value.pureBlackDark)
     assertEquals(false, savedKeepAlive)
     assertFalse(vm.uiState.value.jwxsKeepAliveEnabled)
 
-    vm.setCustomWallpaperPath(null)
+    vm.setPureBlackDark(false)
     advanceUntilIdle()
-    assertNull(vm.uiState.value.customWallpaperPath)
+    assertFalse(vm.uiState.value.pureBlackDark)
 
     job.cancel()
   }
@@ -367,18 +355,6 @@ class TguHubViewModelTest {
     assertFalse(vm.uiState.value.isNotificationSettingsOpen)
 
     job.cancel()
-  }
-
-  @Test
-  fun sheetNestedFlingGate_ignoresHorizontalPagerFlingsAndAllowsVerticalDrag() {
-    // Pure horizontal fling from inner HorizontalPager must never trigger sheet height snap
-    assertFalse(shouldSheetHandleNestedFling(velocityX = -2400f, velocityY = 0f, verticalSheetDragActive = false))
-    assertFalse(shouldSheetHandleNestedFling(velocityX = 1800f, velocityY = 250f, verticalSheetDragActive = false))
-    // Zero-velocity idle settle with no vertical drag is ignored
-    assertFalse(shouldSheetHandleNestedFling(velocityX = 0f, velocityY = 0f, verticalSheetDragActive = false))
-    // Decisive vertical fling or active vertical sheet drag is handled
-    assertTrue(shouldSheetHandleNestedFling(velocityX = 0f, velocityY = -900f, verticalSheetDragActive = false))
-    assertTrue(shouldSheetHandleNestedFling(velocityX = 1200f, velocityY = 0f, verticalSheetDragActive = true))
   }
 
   @Test

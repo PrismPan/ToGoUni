@@ -25,6 +25,7 @@ data class TguBackupPayload(
   val schemaVersion: Int = 1,
   val exportedAtEpochMs: Long = 0L,
   val themeModeKey: String = "SYSTEM",
+  val pureBlackDark: Boolean = false,
   val layoutModeKey: String = "AUTO",
   val visualPerformanceTierKey: String = "HIGH",
   val timetableGridView: Boolean = true,

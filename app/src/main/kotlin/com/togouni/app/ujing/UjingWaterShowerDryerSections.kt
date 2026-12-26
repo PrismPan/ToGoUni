@@ -1,56 +1,22 @@
 package com.togouni.app.ujing
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Shower
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,17 +25,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguStatusPill
+import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.MoneyFen
 import com.togouni.core.model.UjingDevice
@@ -79,6 +49,23 @@ import com.togouni.core.model.UjingDryerSubDevice
 import com.togouni.core.model.UjingOrderRecord
 import com.togouni.core.model.UjingServiceCategory
 import com.togouni.core.model.UjingShowerStore
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiLogView
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSearchBar
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 internal fun UjingWaterPageContent(
@@ -100,152 +87,104 @@ internal fun UjingWaterPageContent(
   var editWaterCodeExpanded by rememberSaveable { mutableStateOf(false) }
 
   if (uiState.scannedWaterCd.isNotBlank()) {
-    Surface(
-      shape = RoundedCornerShape(18.dp),
-      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-      contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
-      Row(
-        modifier = Modifier.padding(14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = uiState.scannedWaterLabel.ifBlank { "已扫码饮水机" },
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = "已就绪 · 按实际出水量自动结算",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-          )
-        }
-        IconButton(
-          onClick = {
-            val currentLabel = uiState.scannedWaterLabel.ifBlank { "饮水机" }
-            onRequestRename(uiState.scannedWaterCd, currentLabel)
-          },
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Edit,
-            contentDescription = "备注饮水机",
-            modifier = Modifier.size(18.dp),
-          )
-        }
-        Button(
-          onClick = {
-            val waterLabel = uiState.scannedWaterLabel.ifBlank { "饮水机" }
-            onRequestConfirm(
-              "确认开始打水",
-              "将为「$waterLabel」创建饮水订单并开启出水计费，是否继续？",
-            ) { onCreateWaterOrder(uiState.scannedWaterCd, uiState.scannedWaterModuleId) }
-          },
-          enabled = !uiState.loading,
-        ) {
-          Text("开始打水")
-        }
-      }
+    val waterLabel = uiState.scannedWaterLabel.ifBlank { "已扫码饮水机" }
+    TguMochiListSection(header = "已扫码饮水机") {
+      TguMochiListRow(
+        title = waterLabel,
+        subtitle = "已就绪 · 按实际出水量自动结算",
+        status = { TguMochiStatusChip(text = "可打水", tone = TguMochiTone.PRIMARY) },
+        trailing = {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            MochiIconButton(
+              onClick = { onRequestRename(uiState.scannedWaterCd, waterLabel) },
+              size = MochiButtonDefaults.IconSizeSmall,
+              style = MochiButtonStyle.Text,
+            ) {
+              TguIcon(
+                name = TguIconNames.EDIT,
+                contentDescription = "备注饮水机",
+                tint = MochiTheme.colorScheme.onSurfaceVariant,
+                size = 18.dp,
+              )
+            }
+            MochiButton(
+              onClick = {
+                onRequestConfirm(
+                  "确认开始打水",
+                  "将为「$waterLabel」创建饮水订单并开启出水计费，是否继续？",
+                ) { onCreateWaterOrder(uiState.scannedWaterCd, uiState.scannedWaterModuleId) }
+              },
+              enabled = !uiState.loading,
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+              Text("开始打水", maxLines = 1, softWrap = false)
+            }
+          }
+        },
+      )
     }
   }
 
   val savedWaterCode = uiState.waterFixCode?.code.orEmpty()
-  TguBentoCard {
-    Column(
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Row(
-          modifier = Modifier.weight(1f),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(34.dp),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.Rounded.WaterDrop,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
-          Column(modifier = Modifier.weight(1f)) {
-            Text("固定取水码", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-            Text(
-              text = if (uiState.waterFixCode?.enabled == true) "已启用 · 可在饮水机按键直接打水" else "未启用 · 开启后支持免扫码打水",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-        Switch(
+  TguMochiListSection(header = "固定取水码") {
+    TguMochiListRow(
+      title = "免扫码按键打水",
+      subtitle = if (uiState.waterFixCode?.enabled == true) "已启用，可在饮水机按键直接打水" else "未启用，开启后支持免扫码打水",
+      leading = {
+        TguIcon(
+          name = TguIconNames.UJING_WATER,
+          contentDescription = null,
+          tint = MochiTheme.colorScheme.onSurfaceVariant,
+          size = 20.dp,
+        )
+      },
+      leadingStyle = MochiListLeadingStyle.Symbol,
+      trailing = {
+        MochiSwitch(
           checked = uiState.waterFixCode?.enabled == true,
           onCheckedChange = onToggleWaterFixCode,
         )
-      }
-      if (savedWaterCode.isNotBlank()) {
-        Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerLowest,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+      },
+    )
+    if (savedWaterCode.isNotBlank()) {
+      TguMochiListRow(
+        title = "当前取水密码",
+        value = savedWaterCode,
+        trailing = {
+          MochiButton(
+            onClick = { editWaterCodeExpanded = !editWaterCodeExpanded },
+            style = MochiButtonStyle.Text,
           ) {
-            Text(
-              text = savedWaterCode,
-              style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-              ),
-            )
-            TextButton(onClick = { editWaterCodeExpanded = !editWaterCodeExpanded }) {
-              Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(if (editWaterCodeExpanded) "收起" else "改密码")
-            }
+            Text(if (editWaterCodeExpanded) "收起" else "改密码", maxLines = 1, softWrap = false)
           }
-        }
-      }
-      if (savedWaterCode.isBlank() || editWaterCodeExpanded) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically,
+        },
+      )
+    }
+    if (savedWaterCode.isBlank() || editWaterCodeExpanded) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        MochiTextField(
+          value = fixCodeInput,
+          onValueChange = { fixCodeInput = it.filter(Char::isDigit).take(6) },
+          placeholder = "4–6 位取水密码",
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          modifier = Modifier.weight(1f),
+        )
+        MochiButton(
+          onClick = {
+            onSaveWaterFixCode(fixCodeInput)
+            editWaterCodeExpanded = false
+          },
+          enabled = fixCodeInput.length >= 4 && !uiState.loading,
+          style = MochiButtonStyle.Tonal,
         ) {
-          OutlinedTextField(
-            value = fixCodeInput,
-            onValueChange = { fixCodeInput = it.filter(Char::isDigit).take(6) },
-            label = { Text("4–6 位取水密码") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f),
-          )
-          FilledTonalButton(
-            onClick = {
-              onSaveWaterFixCode(fixCodeInput)
-              editWaterCodeExpanded = false
-            },
-            enabled = fixCodeInput.length >= 4 && !uiState.loading,
-          ) {
-            Text("保存")
-          }
+          Text("保存", maxLines = 1, softWrap = false)
         }
       }
     }
@@ -255,21 +194,22 @@ internal fun UjingWaterPageContent(
     .filter { it.serviceCategory == UjingServiceCategory.WATER }
     .sortedWith(compareByDescending<UjingDevice> { it.pinned }.thenByDescending { it.updatedAtEpochMs })
   if (savedWaters.isNotEmpty()) {
-    Text("常用饮水机", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    savedWaters.forEach { dev ->
-      SavedDeviceManageRow(
-        device = dev,
-        actionHint = "点击重连",
-        onReconnect = { if (dev.qrCode.isNotBlank()) onManualQrSubmit(dev.qrCode) },
-        onTogglePin = { onTogglePinDevice(dev.deviceId) },
-        onRename = { onRequestRename(dev.deviceId, dev.label) },
-        onDelete = {
-          onRequestConfirm(
-            "删除常用设备",
-            "确定从常用列表移除「${dev.label}」吗？后续仍可重新扫码添加。",
-          ) { onDeleteDevice(dev.deviceId) }
-        },
-      )
+    TguMochiListSection(header = "常用饮水机") {
+      savedWaters.forEach { dev ->
+        SavedDeviceManageRow(
+          device = dev,
+          actionHint = "点击重连",
+          onReconnect = { if (dev.qrCode.isNotBlank()) onManualQrSubmit(dev.qrCode) },
+          onTogglePin = { onTogglePinDevice(dev.deviceId) },
+          onRename = { onRequestRename(dev.deviceId, dev.label) },
+          onDelete = {
+            onRequestConfirm(
+              "删除常用设备",
+              "确定从常用列表移除「${dev.label}」吗？后续仍可重新扫码添加。",
+            ) { onDeleteDevice(dev.deviceId) }
+          },
+        )
+      }
     }
   }
 
@@ -305,7 +245,7 @@ internal fun UjingShowerPageContent(
   onRefreshCategoryOrders: (UjingServiceCategory) -> Unit,
   onRequestConfirm: (String, String, () -> Unit) -> Unit,
 ) {
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   var showerCodeInput by rememberSaveable(uiState.showerCode8) {
     mutableStateOf(uiState.showerCode8.take(6))
   }
@@ -323,109 +263,82 @@ internal fun UjingShowerPageContent(
     ?: selectedStore?.storeName?.takeIf(String::isNotBlank)
     ?: if (uiState.showerStores.isEmpty()) "未检测到洗浴门店" else "请选择浴室"
 
-  TguBentoCard(
-    containerColor = if (status?.isActivated == true) {
-      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+  TguMochiListSection(
+    header = "洗浴用水码",
+    footer = if (status?.isActivated != true && effectiveCode8.isNotBlank() && effectiveStoreId.isNotBlank()) {
+      "天工大洗浴终端统一按 2 小时一档激活，使用完毕可随时取消激活。"
     } else {
-      MaterialTheme.colorScheme.surfaceContainerHigh
+      null
     },
   ) {
-    Column(
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    TguMochiListRow(
+      title = "用水码状态",
+      subtitle = "目标浴室 · $displayStoreName",
+      leading = {
+        TguIcon(
+          name = TguIconNames.UJING_SHOWER,
+          contentDescription = null,
+          tint = MochiTheme.colorScheme.onSurfaceVariant,
+          size = 20.dp,
+        )
+      },
+      leadingStyle = MochiListLeadingStyle.Symbol,
+      status = {
+        when {
+          status?.isActivated == true -> TguMochiStatusChip(
+            text = "已激活 · 剩 ${(status.ttlSeconds / 60).coerceAtLeast(1)} 分",
+            tone = TguMochiTone.PRIMARY,
+          )
+          effectiveCode8.isNotBlank() -> TguMochiStatusChip(
+            text = "待激活",
+            tone = TguMochiTone.WARNING,
+          )
+          else -> TguMochiStatusChip(
+            text = "未设置",
+            tone = TguMochiTone.NEUTRAL,
+          )
+        }
+      },
+    )
+
+    if (effectiveCode8.isNotBlank()) {
+      val formattedCode = if (effectiveCode8.length == 8) {
+        "${effectiveCode8.substring(0, 4)} ${effectiveCode8.substring(4)}"
+      } else {
+        effectiveCode8
+      }
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(
-          modifier = Modifier.weight(1f),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(34.dp),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                imageVector = Icons.Rounded.Shower,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "洗浴用水码",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            )
-            Text(
-              text = "目标浴室：$displayStoreName",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        TguStatusPill(
-          label = when {
-            status?.isActivated == true -> "已激活 · 剩 ${(status.ttlSeconds / 60).coerceAtLeast(1)} 分"
-            effectiveCode8.isNotBlank() -> "待激活"
-            else -> "未设置"
-          },
-          dotColor = when {
-            status?.isActivated == true -> semantic.success
-            effectiveCode8.isNotBlank() -> semantic.warning
-            else -> MaterialTheme.colorScheme.outline
-          },
+        Text(
+          text = formattedCode,
+          style = MochiTheme.textStyles.headlineMedium.copy(
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+          ),
+          color = MochiTheme.colorScheme.onSurface,
         )
-      }
-
-      if (effectiveCode8.isNotBlank()) {
-        val formattedCode = if (effectiveCode8.length == 8) {
-          "${effectiveCode8.substring(0, 4)} ${effectiveCode8.substring(4)}"
-        } else {
-          effectiveCode8
-        }
-        Surface(
-          shape = RoundedCornerShape(14.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerLowest,
-          modifier = Modifier.fillMaxWidth(),
+        MochiButton(
+          onClick = { editShowerCodeExpanded = !editShowerCodeExpanded },
+          enabled = !uiState.loading,
+          style = MochiButtonStyle.Text,
         ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = formattedCode,
-              style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace,
-              ),
-              color = MaterialTheme.colorScheme.onSurface,
-            )
-            TextButton(
-              onClick = { editShowerCodeExpanded = !editShowerCodeExpanded },
-              enabled = !uiState.loading,
-            ) {
-              Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text(if (editShowerCodeExpanded) "收起" else "改密码")
-            }
-          }
+          Text(if (editShowerCodeExpanded) "收起" else "改密码", maxLines = 1, softWrap = false)
         }
       }
+    }
 
-      if (status?.isActivated == true) {
-        OutlinedButton(
+    if (status?.isActivated == true) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        MochiButton(
           onClick = {
             onRequestConfirm(
               "确认取消洗浴码激活",
@@ -433,108 +346,96 @@ internal fun UjingShowerPageContent(
             ) { onCancelShower(effectiveStoreId, effectiveCode8) }
           },
           enabled = !uiState.loading && effectiveStoreId.isNotBlank() && effectiveCode8.isNotBlank(),
+          style = MochiButtonStyle.Tonal,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text("取消当前洗浴码激活")
         }
-      } else if (effectiveCode8.isNotBlank() && effectiveStoreId.isNotBlank()) {
-        Button(
+      }
+    } else if (effectiveCode8.isNotBlank() && effectiveStoreId.isNotBlank()) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+      ) {
+        MochiButton(
           onClick = { onActivateShower(effectiveStoreId, effectiveCode8, 2) },
           enabled = !uiState.loading,
-          shape = RoundedCornerShape(16.dp),
-          contentPadding = PaddingValues(vertical = 12.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Text("一键激活用水码（2 小时）", fontWeight = FontWeight.SemiBold)
+          Text("一键激活用水码（2 小时）")
         }
-        Text(
-          text = "天工大洗浴终端统一按 2 小时一档激活，使用完毕可随时取消激活",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
       }
+    }
 
-      if (effectiveCode8.isBlank() || editShowerCodeExpanded) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    if (effectiveCode8.isBlank() || editShowerCodeExpanded) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         Text(
           text = if (effectiveCode8.isBlank()) "首次使用请先设置 6 位洗浴密码（服务端自动补齐为 8 位）" else "修改 6 位洗浴密码",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MochiTheme.textStyles.labelSmall,
+          color = MochiTheme.colorScheme.onSurfaceVariant,
         )
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          OutlinedTextField(
+          MochiTextField(
             value = showerCodeInput,
             onValueChange = { showerCodeInput = it.filter(Char::isDigit).take(6) },
-            label = { Text("6 位洗浴密码") },
+            placeholder = "6 位洗浴密码",
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(1f),
           )
-          FilledTonalButton(
+          MochiButton(
             onClick = {
               onSaveShowerCode(showerCodeInput, effectiveCode8.isNotBlank())
               editShowerCodeExpanded = false
             },
             enabled = showerCodeInput.length == 6 && !uiState.loading,
+            style = MochiButtonStyle.Tonal,
           ) {
-            Text(if (effectiveCode8.isNotBlank()) "保存" else "创建")
+            Text(if (effectiveCode8.isNotBlank()) "保存" else "创建", maxLines = 1, softWrap = false)
           }
         }
       }
     }
   }
 
-  TguBentoCard {
-    Column(
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = displayStoreName,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = if (uiState.showerStores.size > 1) "共 ${uiState.showerStores.size} 处校内浴室可选" else "实时浴位状态",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+  TguMochiListSection(header = "实时浴位") {
+    TguMochiListRow(
+      title = displayStoreName,
+      subtitle = if (uiState.showerStores.size > 1) "共 ${uiState.showerStores.size} 处校内浴室可选" else "实时浴位状态",
+      value = if (uiState.showerStores.size > 1) "切换浴室" else null,
+      chevron = uiState.showerStores.size > 1,
+      enabled = !uiState.loading,
+      onClick = if (uiState.showerStores.size > 1) {
+        {
+          showerStoreSearch = ""
+          showShowerStorePicker = true
         }
-        if (uiState.showerStores.size > 1) {
-          FilledTonalButton(
-            onClick = {
-              showerStoreSearch = ""
-              showShowerStorePicker = true
-            },
-            enabled = !uiState.loading,
-          ) {
-            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-            Text("切换浴室")
-          }
-        }
-      }
+      } else {
+        null
+      },
+    )
 
-      val rt = uiState.showerRealtime ?: selectedStore
-      if (rt != null) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          ShowerStatChip("空闲", rt.freeCount, semantic.success, Modifier.weight(1f))
-          ShowerStatChip("使用中", rt.busyCount, semantic.warning, Modifier.weight(1f))
-          ShowerStatChip("故障", rt.faultCount, MaterialTheme.colorScheme.error, Modifier.weight(1f))
-        }
+    val rt = uiState.showerRealtime ?: selectedStore
+    if (rt != null) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+      ) {
+        ShowerStatChip("空闲", rt.freeCount, semantic.success, Modifier.weight(1f))
+        ShowerStatChip("使用中", rt.busyCount, semantic.warning, Modifier.weight(1f))
+        ShowerStatChip("故障", rt.faultCount, MochiTheme.colorScheme.error, Modifier.weight(1f))
       }
     }
   }
@@ -545,89 +446,48 @@ internal fun UjingShowerPageContent(
       if (kw.isBlank()) uiState.showerStores
       else uiState.showerStores.filter { it.storeName.contains(kw, ignoreCase = true) }
     }
-    AlertDialog(
-      onDismissRequest = { showShowerStorePicker = false },
-      title = { Text("选择洗浴门店") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (uiState.showerStores.size > 6) {
-            OutlinedTextField(
-              value = showerStoreSearch,
-              onValueChange = { showerStoreSearch = it },
-              label = { Text("筛选楼栋 / 浴室名") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
+    TguMochiSheet(
+      visible = true,
+      title = "选择洗浴门店",
+      onDismiss = { showShowerStorePicker = false },
+      detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+      initialDetent = MochiSheetDetent.Medium,
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (uiState.showerStores.size > 6) {
+          MochiSearchBar(
+            query = showerStoreSearch,
+            onQueryChange = { showerStoreSearch = it },
+            placeholder = "筛选楼栋 / 浴室名",
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+        TguMochiListCard(showDividers = false) {
           LazyColumn(
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(max = 320.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            items(filteredStores, key = { it.storeId }) { store ->
+            itemsIndexed(filteredStores, key = { _, it -> it.storeId }) { idx, store ->
               val isPicked = store.storeId == effectiveStoreId
-              Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (isPicked) {
-                  MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                } else {
-                  MaterialTheme.colorScheme.surfaceContainerLow
+              val total = store.freeCount + store.busyCount + store.faultCount
+              TguMochiListRow(
+                title = store.storeName,
+                subtitle = if (total > 0) "空闲 ${store.freeCount} · 使用中 ${store.busyCount}" else null,
+                checked = isPicked,
+                onClick = {
+                  showShowerStorePicker = false
+                  onSelectShowerStore(store)
                 },
-                contentColor = if (isPicked) {
-                  MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                  MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(RoundedCornerShape(12.dp))
-                  .clickable {
-                    showShowerStorePicker = false
-                    onSelectShowerStore(store)
-                  },
-              ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = store.storeName,
-                      style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = if (isPicked) FontWeight.SemiBold else FontWeight.Normal,
-                      ),
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    val total = store.freeCount + store.busyCount + store.faultCount
-                    if (total > 0) {
-                      Text(
-                        text = "空闲 ${store.freeCount} · 使用中 ${store.busyCount}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
-                  }
-                  if (isPicked) {
-                    Icon(
-                      imageVector = Icons.Rounded.Check,
-                      contentDescription = "已选中",
-                      tint = MaterialTheme.colorScheme.primary,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
-                }
+              )
+              if (idx < filteredStores.lastIndex) {
+                MochiHorizontalDivider(modifier = Modifier.padding(start = 16.dp))
               }
             }
           }
         }
-      },
-      confirmButton = {
-        TextButton(onClick = { showShowerStorePicker = false }) { Text("关闭") }
-      },
-    )
+      }
+    }
   }
 
   UjingRecentOrdersCard(
@@ -660,137 +520,104 @@ internal fun UjingDryerPageContent(
   val dryer = uiState.scannedDryer
   val savedDryers = savedDevices.filter { it.serviceCategory == UjingServiceCategory.DRYER }
   if (dryer == null) {
-    TguBentoCard(
-      containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    TguMochiEmptyState(
+      title = "扫码识别吹风机",
+      message = "点击上方「扫吹风码」识别机器，选档付款后蓝牙自动启动机柜。",
+      iconName = TguIconNames.UJING_DRYER,
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(vertical = 12.dp),
+    )
+  } else {
+    val hasPendingDryerOrder = uiState.pendingDryerOrderId != null
+    TguMochiListSection(
+      header = "已识别吹风机",
+      footer = "请先在现场确认吹风机空闲后再选择档位付款。",
     ) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Surface(
-          shape = CircleShape,
-          color = MaterialTheme.colorScheme.surfaceContainerHigh,
-          contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(48.dp),
+      TguMochiListRow(
+        title = dryer.deviceName.ifBlank { "U 净吹风机" },
+        leading = {
+          TguIcon(
+            name = TguIconNames.UJING_DRYER,
+            contentDescription = null,
+            tint = MochiTheme.colorScheme.onSurfaceVariant,
+            size = 20.dp,
+          )
+        },
+        leadingStyle = MochiListLeadingStyle.Symbol,
+      )
+      if (dryer.subDevices.size > 1) {
+        FlowRow(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Air, contentDescription = null, modifier = Modifier.size(24.dp))
+          dryer.subDevices.forEach { sub ->
+            val isSelected = sub.subDeviceId == dryer.subDeviceId
+            MochiChip(
+              label = sub.displayName,
+              selected = isSelected,
+              onClick = { if (!isSelected) onSelectDryerSubDevice(sub) },
+            )
           }
         }
-        Text(
-          text = "点击上方「扫吹风机码」识别机器，选档付款后蓝牙自动启动机柜。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      }
+      dryer.models.forEach { model ->
+        TguMochiListRow(
+          title = model.name,
+          subtitle = "${model.displayPrice.formatYuan()} · ${model.durationMinutes} 分钟",
+          trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              MochiButton(
+                onClick = {
+                  onRequestConfirm(
+                    "确认使用 U 净小票支付",
+                    "${dryer.deviceName} ${model.name}（${model.displayPrice.formatYuan()}）\n确认后将直接从小票余额扣款。",
+                  ) { onStartDryerPay(dryer, model, "ticketPay") }
+                },
+                enabled = !uiState.loading && !hasPendingDryerOrder,
+                style = MochiButtonStyle.Tonal,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+              ) {
+                Text("小票", maxLines = 1, softWrap = false)
+              }
+              MochiButton(
+                onClick = { onStartDryerPay(dryer, model, "alipay") },
+                enabled = !uiState.loading && !hasPendingDryerOrder,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+              ) {
+                Text("支付宝", maxLines = 1, softWrap = false)
+              }
+            }
+          },
         )
       }
     }
-  } else {
-    TguBentoCard {
-      Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+
+    if (uiState.pendingDryerOrderId != null) {
+      TguMochiListSection(
+        header = "待启动吹风订单",
+        footer = "已有待启动吹风订单，可直接蓝牙启动；如需改选档位请先放弃当前待启动订单。",
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            contentColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(32.dp),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(Icons.Rounded.Air, contentDescription = null, modifier = Modifier.size(18.dp))
-            }
-          }
-          Text(
-            text = dryer.deviceName.ifBlank { "U 净吹风机" },
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.weight(1f),
-          )
-        }
-        Text(
-          text = "请先在现场确认吹风机空闲后再选择档位付款。",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (dryer.subDevices.size > 1) {
-          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            dryer.subDevices.forEach { sub ->
-              val isSelected = sub.subDeviceId == dryer.subDeviceId
-              FilterChip(
-                selected = isSelected,
-                onClick = { if (!isSelected) onSelectDryerSubDevice(sub) },
-                label = { Text(sub.displayName) },
-              )
-            }
-          }
-        }
-        dryer.models.forEach { model ->
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text("${model.name} (${model.durationMinutes} 分钟)", style = MaterialTheme.typography.bodyMedium)
-                Text(
-                  text = model.displayPrice.formatYuan(),
-                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.primary,
-                )
-              }
-              Spacer(modifier = Modifier.width(6.dp))
-              val hasPendingDryerOrder = uiState.pendingDryerOrderId != null
-              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                  onClick = {
-                    onRequestConfirm(
-                      "确认使用 U 净小票支付",
-                      "${dryer.deviceName} · ${model.name}（${model.displayPrice.formatYuan()}）\n确认后将直接从小票余额扣款。",
-                    ) { onStartDryerPay(dryer, model, "ticketPay") }
-                  },
-                  enabled = !uiState.loading && !hasPendingDryerOrder,
-                ) {
-                  Text("小票", maxLines = 1, softWrap = false)
-                }
-                FilledTonalButton(
-                  onClick = { onStartDryerPay(dryer, model, "alipay") },
-                  enabled = !uiState.loading && !hasPendingDryerOrder,
-                ) {
-                  Text("支付宝", maxLines = 1, softWrap = false)
-                }
-              }
-            }
-          }
-        }
-        if (uiState.pendingDryerOrderId != null) {
-          Text(
-            text = "已有待启动吹风订单，可直接蓝牙启动；如需改选档位请先放弃当前待启动订单。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Button(
+          MochiButton(
             onClick = { onStartDryerBle(dryer, uiState.pendingDryerOrderId) },
             enabled = !uiState.loading,
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Icon(Icons.Rounded.Bluetooth, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("蓝牙直连启动吹风机")
+            Text("蓝牙直连启动吹风机", maxLines = 1, softWrap = false)
           }
-          TextButton(
+          MochiButton(
             onClick = { onClearPendingOrder(UjingServiceCategory.DRYER) },
             enabled = !uiState.loading,
+            style = MochiButtonStyle.Text,
             modifier = Modifier.align(Alignment.End),
           ) {
             Text("放弃待启动订单 / 重新下单")
@@ -799,93 +626,84 @@ internal fun UjingDryerPageContent(
       }
     }
   }
+
   val sortedDryers = savedDryers.sortedWith(compareByDescending<UjingDevice> { it.pinned }.thenByDescending { it.updatedAtEpochMs })
   val diagTargetQr = dryer?.qrCode?.takeIf { it.isNotBlank() }
     ?: sortedDryers.firstOrNull { it.qrCode.isNotBlank() }?.qrCode.orEmpty()
   if (developerModeEnabled && diagTargetQr.isNotBlank()) {
-    OutlinedButton(
+    MochiButton(
       onClick = { onDiagnoseDryerCabinet(diagTargetQr) },
       enabled = !uiState.dryerDiagLoading && !uiState.loading,
+      style = MochiButtonStyle.Tonal,
       modifier = Modifier.fillMaxWidth(),
     ) {
       if (uiState.dryerDiagLoading) {
-        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
         Spacer(modifier = Modifier.width(6.dp))
         Text("正在采集吹风接口（只读脱敏）…")
       } else {
-        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+        TguIcon(name = TguIconNames.BUG, contentDescription = null, size = 16.dp)
         Spacer(modifier = Modifier.width(6.dp))
         Text("诊断已存吹风机接口（只读脱敏）")
       }
     }
   }
+
   val dryerDiagReport = uiState.dryerDiagReport
   if (dryerDiagReport != null) {
-    val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
     var copied by remember(dryerDiagReport) { mutableStateOf(false) }
-    AlertDialog(
-      onDismissRequest = onDismissDryerDiagReport,
-      title = { Text("吹风协议诊断报告（已脱敏）", style = MaterialTheme.typography.titleMedium) },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = "仅执行只读查询（未下单），已自动隐藏手机号与令牌。点下方「一键复制」发给开发者即可精准修复。",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-              .fillMaxWidth()
-              .heightIn(max = 320.dp),
-          ) {
-            SelectionContainer {
-              Text(
-                text = dryerDiagReport,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                modifier = Modifier
-                  .verticalScroll(rememberScrollState())
-                  .padding(10.dp),
-              )
-            }
-          }
-        }
-      },
-      confirmButton = {
-        Button(
+    val lines = remember(dryerDiagReport) { dryerDiagReport.lines().toImmutableList() }
+    TguMochiSheet(
+      visible = true,
+      title = "吹风协议诊断报告",
+      onDismiss = onDismissDryerDiagReport,
+      detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+      initialDetent = MochiSheetDetent.Large,
+      actions = {
+        MochiBarButton(
+          text = if (copied) "已复制" else "复制",
           onClick = {
-            clipboardManager.setText(AnnotatedString(dryerDiagReport))
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("ToGoUni Dryer Diag", dryerDiagReport))
             copied = true
           },
-        ) {
-          Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(if (copied) "已复制" else "一键复制")
-        }
+        )
       },
-      dismissButton = {
-        TextButton(onClick = onDismissDryerDiagReport) { Text("关闭") }
-      },
-    )
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "仅执行只读查询（未下单），已自动隐藏手机号与令牌。",
+          style = MochiTheme.textStyles.labelSmall,
+          color = MochiTheme.colorScheme.onSurfaceVariant,
+        )
+        MochiLogView(
+          lines = lines,
+          modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 180.dp, max = 360.dp),
+        )
+      }
+    }
   }
+
   if (sortedDryers.isNotEmpty()) {
-    Text("常用吹风机", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    sortedDryers.forEach { dev ->
-      SavedDeviceManageRow(
-        device = dev,
-        actionHint = "点击重连",
-        onReconnect = { if (dev.qrCode.isNotBlank()) onManualQrSubmit(dev.qrCode) },
-        onTogglePin = { onTogglePinDevice(dev.deviceId) },
-        onRename = { onRequestRename(dev.deviceId, dev.label) },
-        onDelete = {
-          onRequestConfirm(
-            "删除常用设备",
-            "确定从常用列表移除「${dev.label}」吗？后续仍可重新扫码添加。",
-          ) { onDeleteDevice(dev.deviceId) }
-        },
-      )
+    TguMochiListSection(header = "常用吹风机") {
+      sortedDryers.forEach { dev ->
+        SavedDeviceManageRow(
+          device = dev,
+          actionHint = "点击重连",
+          onReconnect = { if (dev.qrCode.isNotBlank()) onManualQrSubmit(dev.qrCode) },
+          onTogglePin = { onTogglePinDevice(dev.deviceId) },
+          onRename = { onRequestRename(dev.deviceId, dev.label) },
+          onDelete = {
+            onRequestConfirm(
+              "删除常用设备",
+              "确定从常用列表移除「${dev.label}」吗？后续仍可重新扫码添加。",
+            ) { onDeleteDevice(dev.deviceId) }
+          },
+        )
+      }
     }
   }
 
@@ -904,26 +722,23 @@ internal fun ShowerStatChip(
   accent: Color,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    modifier = modifier,
+  Column(
+    modifier = modifier.padding(horizontal = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      Text(
-        text = count.toString(),
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = accent,
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
-    }
+    Text(
+      text = "$count",
+      style = MochiTheme.textStyles.titleLarge.copy(
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+      ),
+      color = accent,
+    )
+    Text(
+      text = label,
+      style = MochiTheme.textStyles.labelSmall,
+      color = MochiTheme.colorScheme.onSurfaceVariant,
+    )
   }
 }

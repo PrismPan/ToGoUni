@@ -106,12 +106,8 @@ dependencies {
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.webkit)
   implementation(libs.androidx.glance.appwidget)
-  implementation(libs.androidx.glance.material3)
   implementation(libs.okhttp)
   implementation(libs.zxing.core)
-  implementation(libs.zxing.android.embedded) {
-    exclude(group = "com.google.zxing", module = "core")
-  }
 
   debugImplementation(libs.androidx.compose.ui.tooling)
   debugImplementation(libs.androidx.compose.ui.test.manifest)

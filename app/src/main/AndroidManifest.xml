@@ -50,6 +50,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:colorMode="wideColorGamut"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">

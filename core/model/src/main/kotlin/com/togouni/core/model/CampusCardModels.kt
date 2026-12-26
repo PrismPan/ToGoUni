@@ -190,7 +190,7 @@ object TodayWidgetCatalog {
     TodayWidgetType.GPA -> listOf(
       TodayWidgetStyleOption("DEFAULT", "环形罗盘", "270° 圆弧进度罗盘与课程通过率"),
       TodayWidgetStyleOption("CREDIT_BAR", "培养方案学分", "突出已修学分与应修总学分进度条"),
-      TodayWidgetStyleOption("MINIMAL", "极简数字", "纯大号等宽绩点，搭配壁纸更通透"),
+      TodayWidgetStyleOption("MINIMAL", "极简数字", "纯大号等宽绩点，画面更清爽"),
     )
     TodayWidgetType.LAUNDRY -> listOf(
       TodayWidgetStyleOption("DEFAULT", "机位点阵雷达", "运行进度条或收藏洗衣房空闲机位矩阵"),

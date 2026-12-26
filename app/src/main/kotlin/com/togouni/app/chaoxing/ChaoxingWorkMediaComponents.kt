@@ -10,7 +10,6 @@ import android.util.LruCache
 import android.webkit.CookieManager
 import android.widget.MediaController
 import android.widget.VideoView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,39 +34,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.FitScreen
-import androidx.compose.material.icons.rounded.FolderZip
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Slideshow
-import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material.icons.rounded.ZoomOut
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import java.io.File
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,16 +56,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.togouni.app.ToGoUniApplication
 import com.togouni.core.data.network.PersistentCookieStore
 import com.togouni.core.data.network.awaitResponse
 import com.togouni.core.data.network.runSuspendCatching
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.ChaoxingWorkAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -102,10 +80,26 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.theme.MochiTheme
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -117,6 +111,8 @@ internal val WORK_IMAGE_MEMORY_CACHE = object : LruCache<String, DecodedWorkImag
     return ((value.width.toLong() * value.height.toLong() * 4L) / 1024L).toInt().coerceAtLeast(1)
   }
 }
+
+private val WORK_IMAGE_FETCH_LOCKS = ConcurrentHashMap<String, Mutex>()
 
 /**
  * High-resolution remote question image with authenticated Chaoxing OkHttp/Cookie loading,
@@ -135,9 +131,10 @@ internal fun WorkRemoteImage(
   var loaded by remember(imageUrl) { mutableStateOf(cachedInitial) }
   var loading by remember(imageUrl) { mutableStateOf(cachedInitial == null) }
   var loadFailed by remember(imageUrl) { mutableStateOf(false) }
+  var retryTrigger by remember(imageUrl) { mutableIntStateOf(0) }
   var showFullScreen by remember(imageUrl) { mutableStateOf(false) }
 
-  LaunchedEffect(imageUrl) {
+  LaunchedEffect(imageUrl, retryTrigger) {
     val hit = WORK_IMAGE_MEMORY_CACHE.get(imageUrl)
     if (hit != null) {
       loaded = hit
@@ -176,31 +173,22 @@ internal fun WorkRemoteImage(
       rawFormulaW.coerceAtLeast(18f) to rawFormulaH
     }
     val naturalMaxWidthDp = ((img.width / 1.5f).coerceIn(64f, if (compact) 260f else 360f)).dp
+    val cardShape = when {
+      isFormulaSized -> MochiRoundedRectangle(8.dp)
+      isMediumOrSmall -> MochiRoundedRectangle(10.dp)
+      else -> MochiRoundedRectangle(12.dp)
+    }
     val cardModifier = when {
-      isFormulaSized -> Modifier
-        .clip(RoundedCornerShape(8.dp))
-        .let { m -> if (enableTapZoom) m.clickable { showFullScreen = true } else m }
-      isMediumOrSmall -> Modifier
-        .widthIn(min = 56.dp, max = naturalMaxWidthDp)
-        .clip(RoundedCornerShape(10.dp))
-        .let { m -> if (enableTapZoom) m.clickable { showFullScreen = true } else m }
-      else -> Modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(12.dp))
-        .let { m -> if (enableTapZoom) m.clickable { showFullScreen = true } else m }
+      isFormulaSized -> Modifier.clip(cardShape)
+      isMediumOrSmall -> Modifier.widthIn(min = 56.dp, max = naturalMaxWidthDp).clip(cardShape)
+      else -> Modifier.fillMaxWidth().clip(cardShape)
     }
 
-    Surface(
-      shape = RoundedCornerShape(
-        when {
-          isFormulaSized -> 8.dp
-          isMediumOrSmall -> 10.dp
-          else -> 12.dp
-        },
-      ),
+    MochiSurface(
+      shape = cardShape,
       color = Color.White,
       contentColor = Color.Black,
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      onClick = if (enableTapZoom) ({ showFullScreen = true }) else null,
       modifier = cardModifier,
     ) {
       Box(
@@ -230,29 +218,29 @@ internal fun WorkRemoteImage(
           },
         )
         if (!isFormulaSized && !isMediumOrSmall) {
-          Surface(
-            shape = RoundedCornerShape(999.dp),
+          MochiSurface(
+            shape = MochiCapsule,
             color = Color.Black.copy(alpha = 0.68f),
             contentColor = Color.White,
             modifier = Modifier
               .align(Alignment.BottomEnd)
-              .padding(8.dp)
-              .clip(RoundedCornerShape(999.dp))
-              .clickable { showFullScreen = true },
+              .padding(8.dp),
           ) {
             Row(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-              Icon(
-                imageVector = Icons.Rounded.ZoomIn,
+              TguIcon(
+                name = TguIconNames.ZOOM_IN,
                 contentDescription = null,
-                modifier = Modifier.size(14.dp),
+                size = 14.dp,
+                tint = Color.White,
               )
               Text(
-                text = if (isTallImage) "长图 · 点击全屏缩放查看完整题目" else "点击全屏缩放",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                text = if (isTallImage) "长图，点击全屏缩放查看" else "点击全屏缩放",
+                style = MochiTheme.textStyles.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = Color.White,
               )
             }
           }
@@ -267,34 +255,47 @@ internal fun WorkRemoteImage(
       )
     }
   } else if (loading) {
-    Surface(
-      shape = RoundedCornerShape(12.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-      contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    MochiSurface(
+      shape = MochiRoundedRectangle(12.dp),
+      color = MochiTheme.colorScheme.surfaceContainerHigh,
+      contentColor = MochiTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier
         .fillMaxWidth()
-        .height(if (compact) 56.dp else 92.dp),
+        .height(if (compact) 42.dp else 84.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        MochiProgressRing(progress = null, size = 15.dp, strokeWidth = 2.dp)
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          text = "正在加载高清图片…",
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          text = if (compact) "加载图片…" else "正在加载高清图片…",
+          style = MochiTheme.textStyles.labelMedium,
+          color = MochiTheme.colorScheme.onSurfaceVariant,
         )
       }
     }
   } else if (loadFailed) {
-    Text(
-      text = "图片加载失败，可点底部「官方页」查看原图",
-      style = MaterialTheme.typography.labelSmall,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Text(
+        text = "图片加载失败",
+        style = MochiTheme.textStyles.labelSmall,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+      )
+      MochiButton(
+        onClick = { retryTrigger++ },
+        style = MochiButtonStyle.Text,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+      ) {
+        Text("点击重试", style = MochiTheme.textStyles.labelSmall)
+      }
+    }
   }
 }
 
@@ -399,47 +400,57 @@ internal fun WorkFullScreenImageDialog(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
-          text = "${(scale * 100).roundToInt()}% · 双指缩放 / 双击放大",
-          style = MaterialTheme.typography.labelMedium,
+          text = "${(scale * 100).roundToInt()}%  双指缩放或双击放大",
+          style = MochiTheme.textStyles.labelMedium,
           color = Color.White,
         )
         Row(
           horizontalArrangement = Arrangement.spacedBy(2.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          IconButton(
+          MochiIconButton(
             onClick = {
               val next = (scale - 0.5f).coerceAtLeast(1f)
               scale = next
               offset = clampOffset(offset, next)
             },
+            size = MochiButtonDefaults.IconSizeSmall,
+            style = MochiButtonStyle.Text,
           ) {
-            Icon(Icons.Rounded.ZoomOut, contentDescription = "缩小", tint = Color.White)
+            TguIcon(name = TguIconNames.ZOOM_OUT, contentDescription = "缩小", tint = Color.White, size = 18.dp)
           }
-          IconButton(
+          MochiIconButton(
             onClick = {
               val next = (scale + 0.75f).coerceAtMost(5f)
               scale = next
               offset = clampOffset(offset, next)
             },
+            size = MochiButtonDefaults.IconSizeSmall,
+            style = MochiButtonStyle.Text,
           ) {
-            Icon(Icons.Rounded.ZoomIn, contentDescription = "放大", tint = Color.White)
+            TguIcon(name = TguIconNames.ZOOM_IN, contentDescription = "放大", tint = Color.White, size = 18.dp)
           }
-          IconButton(
+          MochiIconButton(
             onClick = {
               scale = 1f
               offset = Offset.Zero
             },
+            size = MochiButtonDefaults.IconSizeSmall,
+            style = MochiButtonStyle.Text,
           ) {
-            Icon(Icons.Rounded.FitScreen, contentDescription = "还原", tint = Color.White)
+            TguIcon(name = TguIconNames.FIT_SCREEN, contentDescription = "还原", tint = Color.White, size = 18.dp)
           }
-          Surface(
+          MochiSurface(
             shape = CircleShape,
             color = Color.White.copy(alpha = 0.16f),
-            modifier = Modifier.size(36.dp),
+            contentColor = Color.White,
           ) {
-            IconButton(onClick = onDismiss) {
-              Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White)
+            MochiIconButton(
+              onClick = onDismiss,
+              size = MochiButtonDefaults.IconSizeSmall,
+              style = MochiButtonStyle.Text,
+            ) {
+              TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭", tint = Color.White, size = 18.dp)
             }
           }
         }
@@ -447,8 +458,8 @@ internal fun WorkFullScreenImageDialog(
 
       // Bottom hint bar for tall exam papers
       if (image.height > image.width * 1.45f) {
-        Surface(
-          shape = RoundedCornerShape(999.dp),
+        MochiSurface(
+          shape = MochiCapsule,
           color = Color.Black.copy(alpha = 0.7f),
           contentColor = Color.White,
           modifier = Modifier
@@ -457,8 +468,9 @@ internal fun WorkFullScreenImageDialog(
             .padding(bottom = 14.dp),
         ) {
           Text(
-            text = if (scale <= 1.02f) "上下滑动浏览整张长图 · 双击放大看公式" else "拖动查看细节 · 双击或点还原回到滚动模式",
-            style = MaterialTheme.typography.labelSmall,
+            text = if (scale <= 1.02f) "上下滑动浏览整张长图，双击放大看公式" else "拖动查看细节，双击或点还原回到滚动模式",
+            style = MochiTheme.textStyles.labelSmall,
+            color = Color.White,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
           )
         }
@@ -599,6 +611,18 @@ internal suspend fun fetchHighResWorkImage(
 ): DecodedWorkImage? {
   WORK_IMAGE_MEMORY_CACHE.get(imageUrl)?.let { return it }
 
+  val urlLock = WORK_IMAGE_FETCH_LOCKS.computeIfAbsent(imageUrl) { Mutex() }
+  return urlLock.withLock {
+    WORK_IMAGE_MEMORY_CACHE.get(imageUrl)?.let { return@withLock it }
+    fetchHighResWorkImageUncached(imageUrl, httpClient, cookieStore)
+  }
+}
+
+private suspend fun fetchHighResWorkImageUncached(
+  imageUrl: String,
+  httpClient: OkHttpClient? = null,
+  cookieStore: PersistentCookieStore? = null,
+): DecodedWorkImage? {
   if (imageUrl.startsWith("data:", ignoreCase = true)) {
     return runSuspendCatching {
       val commaIdx = imageUrl.indexOf(',')
@@ -612,6 +636,8 @@ internal suspend fun fetchHighResWorkImage(
   val targetUrl = upgradeRemoteImageHttps(imageUrl)
   if (httpClient != null) {
     val noRedirectClient = httpClient.newBuilder()
+      .connectTimeout(8, TimeUnit.SECONDS)
+      .readTimeout(12, TimeUnit.SECONDS)
       .followRedirects(false)
       .followSslRedirects(false)
       .build()
@@ -714,15 +740,15 @@ internal fun WorkAttachmentRow(
 ) {
   val ext = attachment.fileType.uppercase()
   val lowerName = attachment.name.lowercase()
-  val (icon, badgeLabel) = when {
-    ext in setOf("MP4", "MOV", "AVI", "MKV", "FLV", "WEBM", "M4V") || lowerName.endsWith(".mp4") -> Icons.Rounded.PlayCircle to (ext.ifBlank { "VIDEO" })
-    ext in setOf("PPT", "PPTX") || lowerName.endsWith(".ppt") || lowerName.endsWith(".pptx") -> Icons.Rounded.Slideshow to (ext.ifBlank { "PPT" })
-    ext == "PDF" || lowerName.endsWith(".pdf") -> Icons.Rounded.PictureAsPdf to "PDF"
-    ext in setOf("DOC", "DOCX", "WPS", "RTF") -> Icons.Rounded.Description to ext
-    ext in setOf("MP3", "WAV", "M4A", "AAC", "OGG") -> Icons.Rounded.AudioFile to ext
-    ext in setOf("JPG", "JPEG", "PNG", "WEBP", "GIF", "HEIC") -> Icons.Rounded.Image to ext
-    ext in setOf("ZIP", "RAR", "7Z") -> Icons.Rounded.FolderZip to ext
-    else -> Icons.Rounded.AttachFile to ext
+  val (iconName, badgeLabel) = when {
+    ext in setOf("MP4", "MOV", "AVI", "MKV", "FLV", "WEBM", "M4V") || lowerName.endsWith(".mp4") -> TguIconNames.PLAY_CIRCLE to (ext.ifBlank { "VIDEO" })
+    ext in setOf("PPT", "PPTX") || lowerName.endsWith(".ppt") || lowerName.endsWith(".pptx") -> TguIconNames.PRESENTATION to (ext.ifBlank { "PPT" })
+    ext == "PDF" || lowerName.endsWith(".pdf") -> TguIconNames.FILE_TEXT to "PDF"
+    ext in setOf("DOC", "DOCX", "WPS", "RTF") -> TguIconNames.FILE_TEXT to ext
+    ext in setOf("MP3", "WAV", "M4A", "AAC", "OGG") -> TguIconNames.MUSIC to ext
+    ext in setOf("JPG", "JPEG", "PNG", "WEBP", "GIF", "HEIC") -> TguIconNames.IMAGE to ext
+    ext in setOf("ZIP", "RAR", "7Z") -> TguIconNames.ARCHIVE_ZIP to ext
+    else -> TguIconNames.PAPERCLIP to ext
   }
   val actionHint = when (classifyAttachmentPreview(attachment)) {
     AttachmentPreviewKind.VIDEO -> "原生播放"
@@ -730,56 +756,22 @@ internal fun WorkAttachmentRow(
     AttachmentPreviewKind.IMAGE -> "高清查看"
     AttachmentPreviewKind.WEB -> "打开"
   }
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(12.dp))
-      .clickable(onClick = onClick),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Icon(
-        imageVector = icon,
+  TguMochiListRow(
+    title = attachment.name,
+    subtitle = badgeLabel.takeIf { it.isNotBlank() },
+    value = actionHint,
+    leading = {
+      TguIcon(
+        name = iconName,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(18.dp),
+        tint = MochiTheme.colorScheme.onSurfaceVariant,
+        size = 18.dp,
       )
-      Text(
-        text = attachment.name,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      if (badgeLabel.isNotBlank()) {
-        Surface(
-          shape = RoundedCornerShape(6.dp),
-          color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-          contentColor = MaterialTheme.colorScheme.primary,
-        ) {
-          Text(
-            text = badgeLabel,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-          )
-        }
-      }
-      Text(
-        text = actionHint,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
-      )
-    }
-  }
+    },
+    leadingStyle = MochiListLeadingStyle.Symbol,
+    chevron = true,
+    onClick = onClick,
+  )
 }
 
 @Composable
@@ -824,17 +816,29 @@ private fun WorkImageAttachmentDialog(
     WorkFullScreenImageDialog(image = img, onDismiss = onDismiss)
   } else {
     Dialog(onDismissRequest = onDismiss) {
-      Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      MochiSurface(
+        shape = MochiRoundedRectangle(18.dp),
+        color = MochiTheme.colorScheme.surface,
+        contentColor = MochiTheme.colorScheme.onSurface,
+      ) {
+        Column(
+          modifier = Modifier.padding(20.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
           if (failed) {
-            Text("图片附件加载失败，可改用官方页查看", style = MaterialTheme.typography.bodyMedium)
+            Text("图片附件加载失败，可改用官方页查看", style = MochiTheme.textStyles.body)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              TextButton(onClick = onDismiss) { Text("关闭") }
-              FilledTonalButton(onClick = onOpenInWeb) { Text("官方页打开") }
+              MochiButton(onClick = onDismiss, style = MochiButtonStyle.Text) {
+                Text("关闭")
+              }
+              MochiButton(onClick = onOpenInWeb, style = MochiButtonStyle.Tonal) {
+                Text("官方页打开")
+              }
             }
           } else {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-            Text("正在加载高清图片…", style = MaterialTheme.typography.bodySmall)
+            MochiProgressRing(progress = null, size = 24.dp, strokeWidth = 2.dp)
+            Text("正在加载高清图片…", style = MochiTheme.textStyles.bodySmall)
           }
         }
       }
@@ -856,35 +860,41 @@ private fun WorkVideoPreviewDialog(
   ) {
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A0A))) {
       if (!playbackError) {
-        AndroidView(
-          factory = { ctx ->
-            VideoView(ctx).apply {
-              val headers = HashMap<String, String>()
-              headers["Referer"] = "https://mooc1-api.chaoxing.com/"
-              headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-              runCatching { CookieManager.getInstance().getCookie(attachment.url) }
-                .getOrNull()?.takeIf(String::isNotBlank)?.let { headers["Cookie"] = it }
-              val mc = MediaController(ctx)
-              mc.setAnchorView(this)
-              setMediaController(mc)
-              setOnPreparedListener { mp ->
-                buffering = false
-                mp.isLooping = false
-                start()
+        MochiMaterialsScope(MochiMaterials()) {
+          AndroidView(
+            factory = { ctx ->
+              VideoView(ctx).apply {
+                val headers = HashMap<String, String>()
+                headers["Referer"] = "https://mooc1-api.chaoxing.com/"
+                headers["User-Agent"] = WORK_IMAGE_UA
+                runCatching { CookieManager.getInstance().getCookie(attachment.url) }
+                  .getOrNull()?.takeIf(String::isNotBlank)?.let { headers["Cookie"] = it }
+                val mc = MediaController(ctx)
+                mc.setAnchorView(this)
+                setMediaController(mc)
+                setOnPreparedListener { mp ->
+                  buffering = false
+                  mp.isLooping = false
+                  start()
+                }
+                setOnErrorListener { _, _, _ ->
+                  buffering = false
+                  playbackError = true
+                  true
+                }
+                setVideoURI(Uri.parse(attachment.url), headers)
               }
-              setOnErrorListener { _, _, _ ->
-                buffering = false
-                playbackError = true
-                true
-              }
-              setVideoURI(Uri.parse(attachment.url), headers)
-            }
-          },
-          modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 24.dp),
-        )
+            },
+            modifier = Modifier.fillMaxSize().padding(top = 64.dp, bottom = 24.dp),
+          )
+        }
       }
       if (buffering && !playbackError) {
-        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = Color.White)
+        MochiProgressRing(
+          progress = null,
+          color = Color.White,
+          modifier = Modifier.align(Alignment.Center),
+        )
       }
       if (playbackError) {
         Column(
@@ -892,11 +902,13 @@ private fun WorkVideoPreviewDialog(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Text("当前视频格式暂不支持直接播放，或需要验证登录状态", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-          FilledTonalButton(onClick = onOpenInWeb) {
-            Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("改用应用内官方页播放")
+          Text(
+            text = "当前视频格式暂不支持直接播放，或需要验证登录状态",
+            color = Color.White,
+            style = MochiTheme.textStyles.body,
+          )
+          MochiButton(onClick = onOpenInWeb, style = MochiButtonStyle.Tonal) {
+            Text("改用应用内官方页播放", maxLines = 1, softWrap = false)
           }
         }
       }
@@ -912,14 +924,22 @@ private fun WorkVideoPreviewDialog(
       ) {
         Text(
           text = attachment.name,
-          style = MaterialTheme.typography.labelLarge,
+          style = MochiTheme.textStyles.labelLarge,
           color = Color.White,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onOpenInWeb) { Text("官方页", color = Color.White) }
-        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White) }
+        MochiButton(onClick = onOpenInWeb, style = MochiButtonStyle.Text) {
+          Text("官方页", color = Color.White)
+        }
+        MochiIconButton(
+          onClick = onDismiss,
+          size = MochiButtonDefaults.IconSizeSmall,
+          style = MochiButtonStyle.Text,
+        ) {
+          TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭", tint = Color.White, size = 18.dp)
+        }
       }
     }
   }
@@ -971,8 +991,8 @@ private fun WorkPdfPreviewDialog(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          CircularProgressIndicator(color = Color.White)
-          Text("正在加载课件 / PDF…", color = Color.White, style = MaterialTheme.typography.labelMedium)
+          MochiProgressRing(progress = null, color = Color.White)
+          Text("正在加载课件 / PDF…", color = Color.White, style = MochiTheme.textStyles.labelMedium)
         }
       } else if (failed) {
         Column(
@@ -980,11 +1000,13 @@ private fun WorkPdfPreviewDialog(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Text("该附件暂无法直接预览，请改用官方页面查看", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-          FilledTonalButton(onClick = onOpenInWeb) {
-            Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("用应用内官方页打开")
+          Text(
+            text = "该附件暂无法直接预览，请改用官方页面查看",
+            color = Color.White,
+            style = MochiTheme.textStyles.body,
+          )
+          MochiButton(onClick = onOpenInWeb, style = MochiButtonStyle.Tonal) {
+            Text("用应用内官方页打开", maxLines = 1, softWrap = false)
           }
         }
       }
@@ -1000,14 +1022,22 @@ private fun WorkPdfPreviewDialog(
       ) {
         Text(
           text = attachment.name,
-          style = MaterialTheme.typography.labelLarge,
+          style = MochiTheme.textStyles.labelLarge,
           color = Color.White,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
           modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = onOpenInWeb) { Text("官方页", color = Color.White) }
-        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = Color.White) }
+        MochiButton(onClick = onOpenInWeb, style = MochiButtonStyle.Text) {
+          Text("官方页", color = Color.White)
+        }
+        MochiIconButton(
+          onClick = onDismiss,
+          size = MochiButtonDefaults.IconSizeSmall,
+          style = MochiButtonStyle.Text,
+        ) {
+          TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭", tint = Color.White, size = 18.dp)
+        }
       }
     }
   }
@@ -1025,8 +1055,13 @@ private fun WorkLazyPdfPageItem(
       pageBitmap = withContext(Dispatchers.IO) { doc.renderPage(pageIndex) }
     }
   }
-  Surface(shape = RoundedCornerShape(10.dp), color = Color.White, modifier = Modifier.fillMaxWidth()) {
-    Column {
+  MochiSurface(
+    shape = MochiRoundedRectangle(10.dp),
+    color = Color.White,
+    contentColor = Color.DarkGray,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
       val bmp = pageBitmap
       if (bmp != null) {
         Image(
@@ -1043,12 +1078,12 @@ private fun WorkLazyPdfPageItem(
             .height(260.dp),
           contentAlignment = Alignment.Center,
         ) {
-          CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+          MochiProgressRing(progress = null, size = 22.dp, strokeWidth = 2.dp)
         }
       }
       Text(
         text = "第 ${pageIndex + 1} / $totalPages 页",
-        style = MaterialTheme.typography.labelSmall,
+        style = MochiTheme.textStyles.labelSmall,
         color = Color.DarkGray,
         modifier = Modifier.align(Alignment.End).padding(horizontal = 10.dp, vertical = 4.dp),
       )

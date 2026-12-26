@@ -1,8 +1,6 @@
 package com.togouni.app.chaoxing
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,19 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ZoomIn
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
@@ -47,15 +34,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.togouni.app.ToGoUniApplication
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.ChaoxingRichSegment
+import com.togouni.core.model.ChaoxingWorkAttachment
 import com.togouni.core.model.ChaoxingWorkOption
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.LocalContentColor
+import ui.feice.mochi.theme.MochiTheme
 
 private sealed interface WorkRichRun {
   data class InlineParagraph(val segments: List<ChaoxingRichSegment>) : WorkRichRun
@@ -74,7 +72,7 @@ internal fun WorkRichContent(
   segments: List<ChaoxingRichSegment>,
   fallbackText: String,
   fallbackImages: List<String> = emptyList(),
-  textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
+  textStyle: TextStyle = MochiTheme.textStyles.body,
   textColor: Color = LocalContentColor.current,
   compactImages: Boolean = false,
   enableImageTapZoom: Boolean = true,
@@ -110,36 +108,36 @@ internal fun WorkRichContent(
   val failedSet = remember(imageUrls) { mutableStateMapOf<String, Boolean>() }
   var activeLightboxImage by remember { mutableStateOf<DecodedWorkImage?>(null) }
 
-  LaunchedEffect(imageUrls) {
+  LaunchedEffect(imageUrls, hasAnyText) {
+    // Only pre-fetch images when text is present (inline formula candidates); block-only
+    // image options delegate fetching directly to WorkRemoteImage to avoid duplicate requests.
+    if (!hasAnyText) return@LaunchedEffect
     val uncached = imageUrls.filter { !decodedMap.containsKey(it) && failedSet[it] != true }
     if (uncached.isEmpty()) return@LaunchedEffect
     val gate = Semaphore(4)
-    val results = withContext(Dispatchers.IO) {
-      coroutineScope {
-        uncached.map { url ->
-          async {
+    coroutineScope {
+      uncached.forEach { url ->
+        launch {
+          val img = withContext(Dispatchers.IO) {
             gate.withPermit {
-              url to fetchHighResWorkImage(
+              fetchHighResWorkImage(
                 imageUrl = url,
                 httpClient = appContainer?.chaoxingHttpClient,
                 cookieStore = appContainer?.chaoxingCookieStore,
               )
             }
           }
-        }.awaitAll()
-      }
-    }
-    results.forEach { (url, img) ->
-      if (img != null) {
-        decodedMap[url] = img
-        failedSet.remove(url)
-      } else {
-        failedSet[url] = true
+          if (img != null) {
+            decodedMap[url] = img
+            failedSet.remove(url)
+          } else {
+            failedSet[url] = true
+          }
+        }
       }
     }
   }
 
-  // Partition into alternating inline text+formula paragraphs and full/medium block image cards
   val runs = remember(effectiveSegments, decodedMap.toMap(), failedSet.toMap(), hasAnyText) {
     val out = ArrayList<WorkRichRun>()
     val currentInline = ArrayList<ChaoxingRichSegment>()
@@ -221,17 +219,14 @@ internal fun WorkRichContent(
                       placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
                     ),
                   ) {
-                    Surface(
-                      shape = RoundedCornerShape(4.dp),
+                    MochiSurface(
+                      shape = MochiRoundedRectangle(4.dp),
                       color = Color.White,
                       contentColor = Color.Black,
+                      onClick = if (enableImageTapZoom) ({ activeLightboxImage = img }) else null,
                       modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 2.dp, vertical = 1.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .let { m ->
-                          if (enableImageTapZoom) m.clickable { activeLightboxImage = img } else m
-                        },
+                        .padding(horizontal = 2.dp, vertical = 1.dp),
                     ) {
                       Image(
                         bitmap = img.bitmap,
@@ -257,7 +252,7 @@ internal fun WorkRichContent(
                       modifier = Modifier.fillMaxSize(),
                       contentAlignment = Alignment.Center,
                     ) {
-                      CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                      MochiProgressRing(progress = null, size = 12.dp, strokeWidth = 1.5.dp)
                     }
                   }
                   appendInlineContent(tokenId, "[加载中]")
@@ -266,11 +261,10 @@ internal fun WorkRichContent(
             }
           }
           if (annotated.isNotEmpty()) {
-            Text(
+            BasicText(
               text = annotated,
               inlineContent = inlineContentMap,
-              style = textStyle,
-              color = textColor,
+              style = textStyle.copy(color = textColor),
             )
           }
         }
@@ -294,9 +288,9 @@ internal fun WorkSelectableOptionRow(
   onClick: () -> Unit,
 ) {
   val rowContentColor = if (selected) {
-    MaterialTheme.colorScheme.onPrimaryContainer
+    MochiTheme.colorScheme.onPrimaryContainer
   } else {
-    MaterialTheme.colorScheme.onSurface
+    MochiTheme.colorScheme.onSurface
   }
   val hasOptionImages = option.images.isNotEmpty() || option.richSegments.any { it.isImage }
   val firstOptionImageUrl = remember(option) {
@@ -304,26 +298,16 @@ internal fun WorkSelectableOptionRow(
   }
   var showOptionImageLightbox by remember(option.key, firstOptionImageUrl) { mutableStateOf(false) }
 
-  Surface(
-    shape = RoundedCornerShape(12.dp),
+  MochiSurface(
+    shape = MochiRoundedRectangle(14.dp),
     color = if (selected) {
-      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+      MochiTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
     } else {
-      MaterialTheme.colorScheme.surface
+      MochiTheme.colorScheme.surfaceContainerLow
     },
     contentColor = rowContentColor,
-    border = BorderStroke(
-      width = if (selected) 1.5.dp else 1.dp,
-      color = if (selected) {
-        MaterialTheme.colorScheme.primary
-      } else {
-        MaterialTheme.colorScheme.outlineVariant
-      },
-    ),
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(12.dp))
-      .clickable(onClick = onClick),
+    onClick = onClick,
+    modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
       modifier = Modifier
@@ -332,24 +316,30 @@ internal fun WorkSelectableOptionRow(
       horizontalArrangement = Arrangement.spacedBy(10.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Surface(
-        shape = if (multiSelect) RoundedCornerShape(6.dp) else CircleShape,
+      MochiSurface(
+        shape = if (multiSelect) MochiRoundedRectangle(8.dp) else CircleShape,
         color = if (selected) {
-          MaterialTheme.colorScheme.primary
+          MochiTheme.colorScheme.primary
         } else {
-          MaterialTheme.colorScheme.surfaceContainerHighest
+          MochiTheme.colorScheme.surfaceContainerHigh
         },
         contentColor = if (selected) {
-          MaterialTheme.colorScheme.onPrimary
+          MochiTheme.colorScheme.onPrimary
         } else {
-          MaterialTheme.colorScheme.onSurfaceVariant
+          MochiTheme.colorScheme.onSurfaceVariant
         },
-        modifier = Modifier.size(26.dp),
+        modifier = Modifier.size(28.dp),
       ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
           Text(
             text = option.key,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = if (selected) MochiTheme.colorScheme.onPrimary else MochiTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
           )
         }
       }
@@ -359,7 +349,7 @@ internal fun WorkSelectableOptionRow(
           segments = option.richSegments,
           fallbackText = option.text,
           fallbackImages = option.images,
-          textStyle = MaterialTheme.typography.bodyMedium,
+          textStyle = MochiTheme.textStyles.body,
           textColor = rowContentColor,
           compactImages = true,
           enableImageTapZoom = false,
@@ -368,32 +358,33 @@ internal fun WorkSelectableOptionRow(
       } else {
         Text(
           text = "选项 ${option.key}（见上方题图）",
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MochiTheme.textStyles.body,
+          color = MochiTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.weight(1f),
         )
       }
 
       if (hasOptionImages && firstOptionImageUrl != null) {
-        IconButton(
+        MochiIconButton(
           onClick = { showOptionImageLightbox = true },
-          modifier = Modifier.size(30.dp),
+          size = MochiButtonDefaults.IconSizeSmall,
+          style = MochiButtonStyle.Text,
         ) {
-          Icon(
-            imageVector = Icons.Rounded.ZoomIn,
+          TguIcon(
+            name = TguIconNames.ZOOM_IN,
             contentDescription = "放大选项图片",
-            modifier = Modifier.size(16.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            size = 16.dp,
+            tint = MochiTheme.colorScheme.onSurfaceVariant,
           )
         }
       }
 
       if (selected) {
-        Icon(
-          imageVector = Icons.Rounded.Check,
+        TguIcon(
+          name = TguIconNames.CHECK,
           contentDescription = null,
-          modifier = Modifier.size(16.dp),
-          tint = MaterialTheme.colorScheme.primary,
+          size = 16.dp,
+          tint = MochiTheme.colorScheme.primary,
         )
       }
     }
@@ -407,7 +398,15 @@ internal fun WorkSelectableOptionRow(
         onDismiss = { showOptionImageLightbox = false },
       )
     } else {
-      showOptionImageLightbox = false
+      WorkNativeAttachmentPreviewDialog(
+        attachment = ChaoxingWorkAttachment(
+          name = "选项 ${option.key}",
+          url = firstOptionImageUrl,
+          fileType = "PNG",
+        ),
+        onDismiss = { showOptionImageLightbox = false },
+        onOpenInWeb = { showOptionImageLightbox = false },
+      )
     }
   }
 }

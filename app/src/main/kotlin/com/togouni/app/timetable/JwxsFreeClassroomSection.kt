@@ -5,8 +5,11 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,25 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,10 +47,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.TguHubUiState
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguStatusPill
-import com.togouni.core.designsystem.motion.TguMotion
-import com.togouni.core.designsystem.motion.tguBounceClick
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiExpandable
+import com.togouni.core.designsystem.motion.TguMochiMotion
+import com.togouni.core.designsystem.motion.rememberTguChevronRotation
+import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.tguSemanticColors
@@ -74,17 +64,27 @@ import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsFreeClassroom
 import com.togouni.core.model.TiangongFreeClassroomZone
 import com.togouni.core.model.TiangongUrpClassroomCatalog
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiTheme
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
 /**
- * JWXS Free Classroom Lookup — student-centric 4-zone classification on Tiangong URP `/freeClassroom/today`:
- * - Level 1: Animated sliding 4-Zone selector (`第一公教 | 第二公教 | 北区 | 其他`) + pin-as-default
+ * Pure Mochi JWXS Free Classroom Lookup — student-centric 4-zone classification on Tiangong URP `/freeClassroom/today`:
+ * - Level 1: MochiSegmentedControl 4-Zone selector (`第一公教 | 第二公教 | 北区 | 其他`) + pin-as-default
  * - Level 2: Floor pills for 第一公教/第二公教; `全部 / 教学B / 教学C` for 北区; Top-4 + 2-column directory for 其他
- * - Today-aligned continuous period range selector (preserves active mode across zone/building switches)
- * - Smart accordion cards with longest-free sorting, floor grouping, shimmer skeleton & TguMotion micro-animations
- * - Zero LazyRow inside HorizontalPager & zero animateContentSize on LazyColumn
+ * - Stale-While-Revalidate loading keeping rolling KPI & settled list mounted without flashes
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -153,7 +153,6 @@ fun JwxsFreeClassroomSection(
   val expandedBuildings = remember { mutableStateMapOf<String, Boolean>() }
   val showAllInBuilding = remember { mutableStateMapOf<String, Boolean>() }
 
-  // Keep local zone/mode aligned independently so toggling mode/query state never reverts an active zone slide
   LaunchedEffect(academic.selectedFreeZone) {
     if (academic.selectedFreeZone.isNotBlank()) {
       val vmZone = TiangongFreeClassroomZone.fromKeyOrDefault(academic.selectedFreeZone)
@@ -164,7 +163,6 @@ fun JwxsFreeClassroomSection(
     isNowMode = academic.freeClassroomsIsNowMode
   }
 
-  // Auto-query "此刻有空" for the user's default zone on first entry
   LaunchedEffect(Unit) {
     if (!academic.freeClassroomsQueried && !academic.freeClassroomsLoading && academic.freeClassroomsError == null) {
       selectedZone = defaultZone
@@ -172,7 +170,6 @@ fun JwxsFreeClassroomSection(
     }
   }
 
-  // Collapse period picker & reset stale accordion state cleanly on every completed query revision
   LaunchedEffect(academic.freeClassroomsQueryRevision) {
     if (academic.freeClassroomsQueryRevision > 0) {
       timePickerExpanded = false
@@ -185,7 +182,6 @@ fun JwxsFreeClassroomSection(
     state.bellSlots.associate { it.period to it.startTime }
   }
 
-  // Only render rooms belonging to the currently selected zone (never show stale cross-zone rooms)
   val zoneScopedRooms = remember(academic.freeClassrooms, academic.freeClassroomsLoadedZone, selectedZone) {
     if (academic.freeClassroomsLoadedZone.isNotBlank() &&
       !academic.freeClassroomsLoadedZone.equals(selectedZone.key, ignoreCase = true)
@@ -305,8 +301,7 @@ fun JwxsFreeClassroomSection(
       !academic.freeClassroomsLoadedZone.equals(selectedZone.key, ignoreCase = true) &&
       academic.freeClassroomsError.isNullOrBlank())
 
-  // Keep KPI count, floor strip & settled list mounted across zone switches so switching zones
-  // NEVER collapses the floor bar, NEVER flashes a skeleton, and always rolls the KPI counter smoothly.
+  // Stale-While-Revalidate state retention
   var displayedKpiCount by remember { mutableIntStateOf(filteredRooms.size) }
   var settledGroupedRooms by remember { mutableStateOf(groupedRooms) }
   var settledFloorCounts by remember { mutableStateOf(floorCounts) }
@@ -326,9 +321,10 @@ fun JwxsFreeClassroomSection(
   } else {
     floorCounts
   }
+  val motionPolicy = rememberTguMotionPolicy()
   val contentLoadingAlpha by animateFloatAsState(
     targetValue = if (isAwaitingZoneResult) 0.48f else 1f,
-    animationSpec = if (tier == VisualPerformanceTier.LITE) tween(1) else TguMotion.effectsFast(),
+    animationSpec = if (!motionPolicy.enableTagMotion) androidx.compose.animation.core.snap() else TguMochiMotion.fadeIn,
     label = "free_room_loading_alpha",
   )
 
@@ -376,143 +372,79 @@ fun JwxsFreeClassroomSection(
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomContentPadding),
     verticalArrangement = Arrangement.spacedBy(12.dp),
+    flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
-    // 1. Tonal Hero Spatial Console + Sliding 4-Zone Selector + Slim Action Strip
+    // 1. Unboxed Mochi Spatial Hero + 4-Zone Selector + Action Strip
     item(key = "hero_console") {
-      TguBentoCard(
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.46f),
+      val heroEyebrow = if (academic.freeClassroomsFromCache) {
+        "${academic.freeClassroomsSlotLabel.ifBlank { "自习空间" }} · 离线缓存"
+      } else {
+        academic.freeClassroomsSlotLabel.ifBlank { "自习空间 · URP 实时" }
+      }
+      val heroHeadline = if (academic.freeClassroomsQueried || displayedKpiCount > 0) {
+        "$displayedKpiCount 间空闲"
+      } else {
+        "空教室查询"
+      }
+      val heroSubtitle = if (academic.freeClassroomsQueried || displayedKpiCount > 0) {
+        buildList {
+          add(selectedZone.label)
+          when {
+            selectedBuilding.isNotBlank() -> add(selectedBuilding)
+            selectedZone == TiangongFreeClassroomZone.FIRST_PUBLIC -> add("第一公共教学楼")
+            selectedZone == TiangongFreeClassroomZone.SECOND_PUBLIC -> add("第二公共教学楼")
+            selectedZone == TiangongFreeClassroomZone.NORTH_CORE -> add("教学B / 教学C")
+            else -> add("${activeGroupedRooms.size} 栋可用")
+          }
+        }.joinToString(" · ")
+      } else {
+        "${selectedZone.label} · 按今日节次实时检索"
+      }
+
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        TguMochiHeroStage(
+          eyebrow = heroEyebrow,
+          eyebrowTone = if (academic.freeClassroomsFromCache) TguMochiTone.WARNING else TguMochiTone.NEUTRAL,
+          headline = heroHeadline,
+          subtitle = heroSubtitle,
+          actions = {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
-                text = if (academic.freeClassroomsFromCache) {
-                  "${academic.freeClassroomsSlotLabel.ifBlank { "天工大自习空间" }} · 离线缓存"
-                } else {
-                  academic.freeClassroomsSlotLabel.ifBlank { "天工大自习空间 · URP 实时" }
+              val showButtonSpinner = academic.freeClassroomsLoading && !academic.freeClassroomsQueried
+              MochiButton(
+                onClick = {
+                  if (academic.freeClassroomsQueried) {
+                    requeryCurrentMode(selectedZone, "", forceRefresh = true)
+                  } else {
+                    isNowMode = true
+                    onQueryNow(selectedZone.key, "")
+                  }
                 },
-                style = MaterialTheme.typography.labelMedium,
-                color = if (academic.freeClassroomsFromCache) {
-                  MaterialTheme.tguSemanticColors.warning
+                enabled = !academic.freeClassroomsLoading,
+              ) {
+                if (showButtonSpinner) {
+                  MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text("刷新", maxLines = 1, softWrap = false)
+                } else if (academic.freeClassroomsQueried) {
+                  Text("刷新实时", maxLines = 1, softWrap = false)
                 } else {
-                  MaterialTheme.colorScheme.primary
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-              )
+                  Text("此刻有空", maxLines = 1, softWrap = false)
+                }
+              }
               DefaultZoneBadgePill(
                 isDefault = selectedZone == defaultZone,
                 enabled = !academic.freeClassroomsLoading,
                 onClick = { onSetDefaultZone(selectedZone.key) },
               )
             }
-            // Smooth 360ms rolling counter stays permanently mounted and never drops frames during LazyColumn swaps
-            val animatedKpiCount by animateIntAsState(
-              targetValue = displayedKpiCount,
-              animationSpec = if (tier == VisualPerformanceTier.LITE) {
-                tween(durationMillis = 1)
-              } else {
-                tween(durationMillis = 360, easing = FastOutSlowInEasing)
-              },
-              label = "free_room_kpi_roll",
-            )
-            Column(modifier = Modifier.heightIn(min = 52.dp), verticalArrangement = Arrangement.Center) {
-              if (academic.freeClassroomsQueried || displayedKpiCount > 0) {
-                Row(
-                  verticalAlignment = Alignment.Bottom,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
-                  modifier = Modifier.graphicsLayer { alpha = contentLoadingAlpha },
-                ) {
-                  Text(
-                    text = "$animatedKpiCount",
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                  )
-                  Text(
-                    text = "间空闲",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 3.dp),
-                  )
-                }
-                val subtitle = buildList {
-                  add(selectedZone.label)
-                  when {
-                    selectedBuilding.isNotBlank() -> add(selectedBuilding)
-                    selectedZone == TiangongFreeClassroomZone.FIRST_PUBLIC -> add("第一公共教学楼")
-                    selectedZone == TiangongFreeClassroomZone.SECOND_PUBLIC -> add("第二公共教学楼")
-                    selectedZone == TiangongFreeClassroomZone.NORTH_CORE -> add("教学B · 教学C")
-                    else -> add("${activeGroupedRooms.size} 栋可用")
-                  }
-                }.joinToString(" · ")
-                Text(
-                  text = subtitle,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              } else {
-                Text(
-                  text = "空教室查询",
-                  style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                  text = "${selectedZone.label} · 按今日节次实时检索",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            }
-          }
-
-          Spacer(modifier = Modifier.width(10.dp))
-
-          val showButtonSpinner = academic.freeClassroomsLoading && !academic.freeClassroomsQueried
-          Button(
-            onClick = {
-              if (academic.freeClassroomsQueried) {
-                requeryCurrentMode(selectedZone, "", forceRefresh = true)
-              } else {
-                isNowMode = true
-                onQueryNow(selectedZone.key, "")
-              }
-            },
-            enabled = !academic.freeClassroomsLoading,
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-            modifier = Modifier.widthIn(min = 92.dp),
-          ) {
-            if (showButtonSpinner) {
-              CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onPrimary,
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("刷新", maxLines = 1, softWrap = false)
-            } else if (academic.freeClassroomsQueried) {
-              Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("刷新", maxLines = 1, softWrap = false)
-            } else {
-              Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
-              Spacer(modifier = Modifier.width(4.dp))
-              Text("此刻有空", maxLines = 1, softWrap = false)
-            }
-          }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
+          },
+        )
 
         AnimatedZoneSegmentedBar(
           selectedZone = selectedZone,
@@ -530,32 +462,27 @@ fun JwxsFreeClassroomSection(
           },
         )
 
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(8.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          if (isAwaitingZoneResult && settledGroupedRooms.isNotEmpty()) {
-            LinearProgressIndicator(
-              modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .clip(RoundedCornerShape(1.dp)),
-              color = MaterialTheme.colorScheme.primary,
-              trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-            )
-          }
+        if (isAwaitingZoneResult && settledGroupedRooms.isNotEmpty()) {
+          MochiWavyProgressBar(
+            progress = null,
+            active = true,
+            strokeWidth = 2.5.dp,
+            amplitude = 0.dp,
+            modifier = Modifier.fillMaxWidth(),
+          )
         }
 
-        // Slim 2-action strip: Today Period Range + Smart Sort
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           HeroActionPill(
-            icon = Icons.Rounded.Tune,
-            label = if (isNowMode) "此刻有空 · 第${currentSlotWindow.currentPeriod}–${currentSlotWindow.nextPeriod}节" else "今日第 $rangeStartPeriod–$rangeEndPeriod 节",
+            iconName = TguIconNames.SLIDERS,
+            label = if (isNowMode) {
+              "此刻有空 第${currentSlotWindow.currentPeriod}–${currentSlotWindow.nextPeriod}节"
+            } else {
+              "今日第 $rangeStartPeriod–$rangeEndPeriod 节"
+            },
             active = timePickerExpanded || !isNowMode,
             trailingExpanded = timePickerExpanded,
             enabled = !academic.freeClassroomsLoading,
@@ -566,7 +493,7 @@ fun JwxsFreeClassroomSection(
             modifier = Modifier.weight(1.45f),
           )
           HeroActionPill(
-            icon = Icons.Rounded.SwapVert,
+            iconName = TguIconNames.SORT,
             label = if (sortByLongestFree) "连空优先" else "按教室号",
             active = sortByLongestFree,
             trailingExpanded = null,
@@ -575,112 +502,94 @@ fun JwxsFreeClassroomSection(
           )
         }
 
-        // Smooth expandable Today Period Range Picker
-        AnimatedVisibility(
+        TguMochiExpandable(
           visible = timePickerExpanded,
-          enter = TguMotion.expandableEnter(),
-          exit = TguMotion.expandableExit(),
+          label = "free_room_time_picker",
         ) {
-          Column {
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
-            Spacer(modifier = Modifier.height(8.dp))
-            TodayPeriodQuickStrip(
-              startBlockIdx = startBlockIdx,
-              endBlockIdx = endBlockIdx,
-              currentPeriod = currentSlotWindow.currentPeriod,
-              bellStartByPeriod = bellStartByPeriod,
-              loading = academic.freeClassroomsLoading,
-              onSelectBlock = { tapped ->
-                if (startBlockIdx == endBlockIdx && tapped != startBlockIdx) {
-                  val lo = minOf(startBlockIdx, tapped)
-                  val hi = maxOf(startBlockIdx, tapped)
-                  startBlockIdx = lo
-                  endBlockIdx = hi
-                } else {
-                  startBlockIdx = tapped
-                  endBlockIdx = tapped
-                }
-              },
-              onResetToNow = {
-                isNowMode = true
-                startBlockIdx = defaultBlockIdx
-                endBlockIdx = defaultBlockIdx
-                timePickerExpanded = false
-                onQueryNow(selectedZone.key, "")
-              },
-              onQueryRange = {
-                isNowMode = false
-                val todayDay = LocalDate.now(chinaZone).dayOfWeek.value
-                onQueryFiltered(
-                  safeCurrentWeek,
-                  todayDay,
-                  rangeStartPeriod,
-                  rangeEndPeriod,
-                  selectedZone.key,
-                  "",
-                )
-              },
-            )
+          TguMochiListCard(showDividers = false) {
+            Box(modifier = Modifier.padding(14.dp)) {
+              TodayPeriodQuickStrip(
+                startBlockIdx = startBlockIdx,
+                endBlockIdx = endBlockIdx,
+                currentPeriod = currentSlotWindow.currentPeriod,
+                bellStartByPeriod = bellStartByPeriod,
+                loading = academic.freeClassroomsLoading,
+                onSelectBlock = { tapped ->
+                  if (startBlockIdx == endBlockIdx && tapped != startBlockIdx) {
+                    val lo = minOf(startBlockIdx, tapped)
+                    val hi = maxOf(startBlockIdx, tapped)
+                    startBlockIdx = lo
+                    endBlockIdx = hi
+                  } else {
+                    startBlockIdx = tapped
+                    endBlockIdx = tapped
+                  }
+                },
+                onResetToNow = {
+                  isNowMode = true
+                  startBlockIdx = defaultBlockIdx
+                  endBlockIdx = defaultBlockIdx
+                  timePickerExpanded = false
+                  onQueryNow(selectedZone.key, "")
+                },
+                onQueryRange = {
+                  isNowMode = false
+                  val todayDay = LocalDate.now(chinaZone).dayOfWeek.value
+                  onQueryFiltered(
+                    safeCurrentWeek,
+                    todayDay,
+                    rangeStartPeriod,
+                    rangeEndPeriod,
+                    selectedZone.key,
+                    "",
+                  )
+                },
+              )
+            }
           }
         }
       }
     }
 
-    // 1b. Persistent Cache Indicator Banner (shown clearly whenever serving cached classrooms)
+    // 1b. Persistent Cache Indicator Banner
     val cacheHint = academic.freeClassroomsCacheHint?.takeIf { academic.freeClassroomsFromCache && it.isNotBlank() }
     if (cacheHint != null) {
       item(key = "cache_notice_card") {
-        val semantic = MaterialTheme.tguSemanticColors
         val needsRelogin = cacheHint.contains("过期") || cacheHint.contains("重登")
-        TguBentoCard(
-          containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.56f),
-          contentPadding = 12.dp,
-        ) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TguMochiListCard(showDividers = false) {
+          Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Schedule,
-                  contentDescription = null,
-                  tint = semantic.warning,
-                  modifier = Modifier.size(16.dp),
-                )
-                TguStatusPill(
-                  label = "缓存数据",
-                  dotColor = semantic.warning,
-                )
-              }
+              TguMochiStatusChip(text = "缓存数据", tone = TguMochiTone.WARNING)
               if (needsRelogin) {
-                FilledTonalButton(
+                MochiButton(
                   onClick = onTriggerSync,
+                  style = MochiButtonStyle.Tonal,
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                  Text("重新登录刷新", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                  Text("重新登录刷新", style = MochiTheme.textStyles.labelMedium, maxLines = 1, softWrap = false)
                 }
               } else {
-                OutlinedButton(
+                MochiButton(
                   onClick = { requeryCurrentMode(selectedZone, "", forceRefresh = true) },
                   enabled = !academic.freeClassroomsLoading,
+                  style = MochiButtonStyle.Tonal,
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                  Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("重试实时", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                  Text("重试实时", style = MochiTheme.textStyles.labelMedium, maxLines = 1, softWrap = false)
                 }
               }
             }
             Text(
               text = cacheHint,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurface,
+              style = MochiTheme.textStyles.bodySmall,
+              color = MochiTheme.colorScheme.onSurfaceVariant,
             )
           }
         }
@@ -691,14 +600,22 @@ fun JwxsFreeClassroomSection(
     academic.freeClassroomsError?.takeIf { it.isNotBlank() }?.let { err ->
       item(key = "error_card") {
         val isExpired = err.contains("过期") || err.contains("登录")
-        TguBentoCard(
-          containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.44f),
+        MochiSurface(
+          shape = MochiRoundedRectangle(16.dp),
+          color = MochiTheme.colorScheme.errorContainer,
+          contentColor = MochiTheme.colorScheme.onErrorContainer,
+          modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
             Text(
               text = err,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.error,
+              style = MochiTheme.textStyles.bodySmall,
+              color = MochiTheme.colorScheme.onErrorContainer,
             )
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -706,17 +623,16 @@ fun JwxsFreeClassroomSection(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               if (isExpired) {
-                FilledTonalButton(onClick = onTriggerSync) {
+                MochiButton(onClick = onTriggerSync, style = MochiButtonStyle.Tonal) {
                   Text("重新登录教务")
                 }
               } else {
-                OutlinedButton(
+                MochiButton(
                   onClick = { requeryCurrentMode(selectedZone, "", forceRefresh = true) },
                   enabled = !academic.freeClassroomsLoading,
+                  style = MochiButtonStyle.Tonal,
                 ) {
-                  Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                  Spacer(modifier = Modifier.width(4.dp))
-                  Text("重试查询")
+                  Text("重试查询", maxLines = 1, softWrap = false)
                 }
               }
             }
@@ -725,7 +641,7 @@ fun JwxsFreeClassroomSection(
       }
     }
 
-    // 3. Zone-tailored Search + Sub-zone / Building Pills + Floor Strip + Animated Directory (for 其他)
+    // 3. Search + Sub-zone / Building Pills + Floor Strip + Directory
     val hasFilterControls = academic.freeClassroomsQueried ||
       zoneScopedRooms.isNotEmpty() ||
       selectedZone == TiangongFreeClassroomZone.NORTH_CORE ||
@@ -822,10 +738,9 @@ fun JwxsFreeClassroomSection(
                 }
               }
 
-              AnimatedVisibility(
+              TguMochiExpandable(
                 visible = directoryExpanded && otherBuildingCounts.isNotEmpty(),
-                enter = TguMotion.expandableEnter(),
-                exit = TguMotion.expandableExit(),
+                label = "free_room_other_buildings",
               ) {
                 BuildingDirectoryCard(
                   campusName = selectedZone.label,
@@ -846,10 +761,9 @@ fun JwxsFreeClassroomSection(
             -> Unit
           }
 
-          AnimatedVisibility(
+          TguMochiExpandable(
             visible = activeFloorCounts.size >= 2,
-            enter = TguMotion.expandableEnter(),
-            exit = TguMotion.expandableExit(),
+            label = "free_room_floor_filter",
           ) {
             FlowRow(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -874,7 +788,7 @@ fun JwxsFreeClassroomSection(
       }
     }
 
-    // 4. Shimmer Skeleton / Empty State / Zone-Structured Accordion Cards
+    // 4. Shimmer Skeleton / Empty State / Building Headers & Lazy 3-Col Room Rows
     if (showInitialSkeleton) {
       item(key = "loading_skeleton") {
         FreeClassroomLoadingSkeleton(campusName = selectedZone.label)
@@ -899,8 +813,6 @@ fun JwxsFreeClassroomSection(
         )
       }
     } else {
-      // Emit compact headers + lazy 3-col room rows directly into LazyColumn so hundreds of rooms
-      // never inflate a single giant Haze-blurred TguBentoCard offscreen FBO in GPU memory.
       activeGroupedRooms.forEachIndexed { idx, (buildingName, rooms) ->
         val isExpanded = isSingleBuildingFocus || (expandedBuildings[buildingName] ?: (idx == 0))
         val isShowingAll = isSingleBuildingFocus || (showAllInBuilding[buildingName] == true)
@@ -992,7 +904,7 @@ private fun BuildingHeaderCard(
   modifier: Modifier = Modifier,
 ) {
   val tier = LocalTguPerformanceTier.current
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   val campusLabel = remember(rooms) { rooms.firstOrNull { it.campusName.isNotBlank() }?.campusName.orEmpty() }
   val floorRangeLabel = remember(rooms) {
     val floors = rooms.mapNotNull { inferClassroomFloor(it.classroomName) }.distinct().sorted()
@@ -1004,45 +916,39 @@ private fun BuildingHeaderCard(
   }
   val longFreeCount = remember(rooms) { rooms.count { resolveRoomVisualMeta(it).isLongFree } }
   val monogram = remember(buildingName) { resolveBuildingMonogram(buildingName) }
-  val chevronRotation by animateFloatAsState(
-    targetValue = if (expanded) 180f else 0f,
-    animationSpec = if (tier == VisualPerformanceTier.LITE) tween(1) else TguMotion.spatialSnappy(),
-    label = "building_chevron_$buildingName",
-  )
+  val chevronRotation = rememberTguChevronRotation(expanded)
 
-  TguBentoCard(contentPadding = 12.dp, modifier = modifier) {
+  MochiSurface(
+    shape = MochiRoundedRectangle(20.dp),
+    color = MochiDefaults.groupedContainer(),
+    contentColor = MochiTheme.colorScheme.onSurface,
+    enabled = canCollapse,
+    onClick = if (canCollapse) onToggleExpand else null,
+    modifier = modifier.fillMaxWidth(),
+  ) {
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(12.dp))
-        .tguBounceClick(enabled = canCollapse, pressedScale = 0.985f, onClick = onToggleExpand)
-        .padding(vertical = 2.dp),
+        .padding(horizontal = 16.dp, vertical = 14.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Row(
         modifier = Modifier.weight(1f),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-          contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-          modifier = Modifier.size(36.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Text(
-              text = monogram,
-              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-              maxLines = 1,
-            )
-          }
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        TguIcon(
+          name = TguIconNames.HOME_BUILDING,
+          contentDescription = null,
+          tint = MochiTheme.colorScheme.onSurfaceVariant,
+          size = 20.dp,
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
             text = buildingName,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MochiTheme.textStyles.body.copy(fontWeight = FontWeight.SemiBold),
+            color = MochiTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -1054,8 +960,8 @@ private fun BuildingHeaderCard(
           if (metaParts.isNotEmpty()) {
             Text(
               text = metaParts.joinToString(" · "),
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              style = MochiTheme.textStyles.footnote,
+              color = MochiTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -1065,17 +971,20 @@ private fun BuildingHeaderCard(
 
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        TguStatusPill(label = "${rooms.size} 间", dotColor = semantic.success)
+        Text(
+          text = "${rooms.size} 间",
+          style = MochiTheme.textStyles.body.copy(fontFeatureSettings = "tnum"),
+          color = MochiTheme.colorScheme.onSurfaceVariant,
+        )
         if (canCollapse) {
-          Icon(
-            imageVector = Icons.Rounded.ExpandMore,
+          TguIcon(
+            name = TguIconNames.CHEVRON_DOWN,
             contentDescription = if (expanded) "收起" else "展开",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-              .size(20.dp)
-              .graphicsLayer { rotationZ = chevronRotation },
+            tint = MochiTheme.colorScheme.onSurfaceVariant,
+            size = 18.dp,
+            modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
           )
         }
       }
@@ -1090,16 +999,16 @@ private fun FloorSectionHeader(floor: Int?, count: Int) {
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Icon(
-      imageVector = Icons.Rounded.Layers,
+    TguIcon(
+      name = TguIconNames.LAYERS,
       contentDescription = null,
-      tint = MaterialTheme.colorScheme.primary,
-      modifier = Modifier.size(14.dp),
+      tint = MochiTheme.colorScheme.onSurfaceVariant,
+      size = 14.dp,
     )
     Text(
-      text = if (floor != null) "${floor} 层 · $count 间" else "未分楼层 · $count 间",
-      style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      text = if (floor != null) "${floor} 层 · ${count} 间" else "未分楼层 · ${count} 间",
+      style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+      color = MochiTheme.colorScheme.onSurfaceVariant,
     )
   }
 }
@@ -1110,39 +1019,19 @@ private fun BuildingExpandFooterRow(
   onExpandAllRooms: () -> Unit,
   onFocusBuilding: () -> Unit,
 ) {
-  Row(
-    modifier = Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Surface(
-      shape = RoundedCornerShape(11.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      contentColor = MaterialTheme.colorScheme.primary,
-      modifier = Modifier
-        .weight(1f)
-        .clip(RoundedCornerShape(11.dp))
-        .tguBounceClick(pressedScale = 0.96f, onClick = onExpandAllRooms),
+  MochiButtonGroup(modifier = Modifier.fillMaxWidth()) {
+    MochiButton(
+      onClick = onExpandAllRooms,
+      style = MochiButtonStyle.Tonal,
+      modifier = Modifier.weight(1f),
     ) {
-      Text(
-        text = "展开剩余 $remainingCount 间",
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(vertical = 8.dp),
-      )
+      Text("展开剩余 $remainingCount 间", maxLines = 1, softWrap = false)
     }
-    Surface(
-      shape = RoundedCornerShape(11.dp),
-      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-      contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-      modifier = Modifier
-        .clip(RoundedCornerShape(11.dp))
-        .tguBounceClick(pressedScale = 0.96f, onClick = onFocusBuilding),
+    MochiButton(
+      onClick = onFocusBuilding,
+      style = MochiButtonStyle.Tonal,
     ) {
-      Text(
-        text = "按楼层看",
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-      )
+      Text("按楼层看", maxLines = 1, softWrap = false)
     }
   }
 }
@@ -1153,22 +1042,20 @@ private fun ClassroomThreeColRow(
   onRoomClick: (JwxsFreeClassroom) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   Row(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
     rooms.forEach { room ->
       val meta = remember(room) { resolveRoomVisualMeta(room) }
-      val dotColor = if (meta.isLongFree) semantic.success else MaterialTheme.colorScheme.primary
-      Surface(
-        shape = RoundedCornerShape(13.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-          .weight(1f)
-          .clip(RoundedCornerShape(13.dp))
-          .clickable { onRoomClick(room) },
+      val dotColor = if (meta.isLongFree) semantic.success else MochiTheme.colorScheme.primary
+      MochiSurface(
+        shape = MochiRoundedRectangle(13.dp),
+        color = MochiTheme.colorScheme.surfaceContainerLowest,
+        contentColor = MochiTheme.colorScheme.onSurface,
+        onClick = { onRoomClick(room) },
+        modifier = Modifier.weight(1f),
       ) {
         Column(
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
@@ -1192,7 +1079,8 @@ private fun ClassroomThreeColRow(
               )
               Text(
                 text = room.classroomName,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                style = MochiTheme.textStyles.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MochiTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -1200,8 +1088,8 @@ private fun ClassroomThreeColRow(
             meta.seatBadgeLabel?.let { seats ->
               Text(
                 text = seats,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
+                style = MochiTheme.textStyles.labelSmall,
+                color = MochiTheme.colorScheme.primary,
                 maxLines = 1,
                 softWrap = false,
               )
@@ -1209,8 +1097,8 @@ private fun ClassroomThreeColRow(
           }
           Text(
             text = meta.compactSubLabel,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MochiTheme.textStyles.labelSmall,
+            color = MochiTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )

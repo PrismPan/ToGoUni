@@ -6,39 +6,22 @@ import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.EventSeat
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,24 +30,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguStatusPill
-import com.togouni.core.designsystem.motion.TguMotion
-import com.togouni.core.designsystem.motion.tguBounceClick
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiSegmentContent
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.BellSlot
 import com.togouni.core.model.JwxsFreeClassroom
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonGroup
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 
 internal data class RoomVisualMeta(
   val floor: Int?,
@@ -87,99 +85,108 @@ internal fun BuildingDirectoryCard(
   onSelect: (String) -> Unit,
   onClose: () -> Unit,
 ) {
-  TguBentoCard {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(Icons.Rounded.Apartment, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(17.dp))
-        Text(
-          text = "${campusName.ifBlank { "全部" }}教学楼（${buildingCounts.size} 栋）",
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        )
-      }
-      TextButton(
-        onClick = {
-          if (selectedBuilding.isNotBlank()) onSelect("") else onClose()
-        },
-        enabled = enabled,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+  TguMochiListCard(showDividers = false) {
+    Column(modifier = Modifier.padding(14.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(if (selectedBuilding.isNotBlank()) "全部($totalCount)" else "收起")
-      }
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      buildingCounts.chunked(2).forEach { pair ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          TguIcon(
+            name = TguIconNames.HOME_BUILDING,
+            contentDescription = null,
+            tint = MochiTheme.colorScheme.primary,
+            size = 17.dp,
+          )
+          Text(
+            text = "${campusName.ifBlank { "全部" }}教学楼（${buildingCounts.size} 栋）",
+            style = MochiTheme.textStyles.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MochiTheme.colorScheme.onSurface,
+          )
+        }
+        MochiButton(
+          onClick = {
+            if (selectedBuilding.isNotBlank()) onSelect("") else onClose()
+          },
+          enabled = enabled,
+          style = MochiButtonStyle.Text,
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
         ) {
-          pair.forEach { (building, count) ->
-            val selected = selectedBuilding == building
-            val isMutedEmpty = hasQueried && count == 0 && !selected
-            val containerColor by animateColorAsState(
-              targetValue = when {
-                selected -> MaterialTheme.colorScheme.primaryContainer
-                isMutedEmpty -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
-                else -> MaterialTheme.colorScheme.surfaceContainerLow
-              },
-              animationSpec = TguMotion.effectsFast(),
-              label = "dir_bg_$building",
-            )
-            val contentColor by animateColorAsState(
-              targetValue = when {
-                selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                isMutedEmpty -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                else -> MaterialTheme.colorScheme.onSurface
-              },
-              animationSpec = TguMotion.effectsFast(),
-              label = "dir_fg_$building",
-            )
-            Surface(
-              shape = RoundedCornerShape(12.dp),
-              color = containerColor,
-              contentColor = contentColor,
-              modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .tguBounceClick(enabled = enabled, pressedScale = 0.96f) { onSelect(building) },
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+          Text(if (selectedBuilding.isNotBlank()) "全部($totalCount)" else "收起")
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        buildingCounts.chunked(2).forEach { pair ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            pair.forEach { (building, count) ->
+              val selected = selectedBuilding == building
+              val isMutedEmpty = hasQueried && count == 0 && !selected
+              val containerColor by animateColorAsState(
+                targetValue = when {
+                  selected -> MochiTheme.colorScheme.primaryContainer
+                  isMutedEmpty -> MochiTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+                  else -> MochiTheme.colorScheme.surfaceContainerLow
+                },
+                label = "dir_bg_$building",
+              )
+              val contentColor by animateColorAsState(
+                targetValue = when {
+                  selected -> MochiTheme.colorScheme.onPrimaryContainer
+                  isMutedEmpty -> MochiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                  else -> MochiTheme.colorScheme.onSurface
+                },
+                label = "dir_fg_$building",
+              )
+              MochiSurface(
+                shape = MochiRoundedRectangle(12.dp),
+                color = containerColor,
+                contentColor = contentColor,
+                enabled = enabled,
+                onClick = { onSelect(building) },
+                modifier = Modifier.weight(1f),
               ) {
-                Text(
-                  text = building,
-                  style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                  ),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f),
-                )
-                if (count > 0 || hasQueried) {
-                  Spacer(modifier = Modifier.width(4.dp))
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
                   Text(
-                    text = "${count}间",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when {
-                      selected -> MaterialTheme.colorScheme.primary
-                      count == 0 -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
-                      else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    text = building,
+                    style = MochiTheme.textStyles.labelMedium.copy(
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    ),
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                   )
+                  if (count > 0 || hasQueried) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                      text = "${count}间",
+                      style = MochiTheme.textStyles.labelSmall,
+                      color = when {
+                        selected -> MochiTheme.colorScheme.primary
+                        count == 0 -> MochiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f)
+                        else -> MochiTheme.colorScheme.onSurfaceVariant
+                      },
+                    )
+                  }
                 }
               }
             }
-          }
-          if (pair.size == 1) {
-            Spacer(modifier = Modifier.weight(1f))
+            if (pair.size == 1) {
+              Spacer(modifier = Modifier.weight(1f))
+            }
           }
         }
       }
@@ -206,38 +213,42 @@ internal fun EmptyClassroomCard(
     isAfterHoursNotice -> "night"
     else -> "room"
   }
-  TguBentoCard {
+  TguMochiListCard(showDividers = false) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(vertical = 8.dp),
+        .padding(horizontal = 16.dp, vertical = 20.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Surface(
-        shape = RoundedCornerShape(18.dp),
+      MochiSurface(
+        shape = MochiRoundedRectangle(18.dp),
         color = if (isAfterHoursNotice) {
-          MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+          MochiTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
         } else {
-          MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+          MochiTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
         },
         contentColor = if (isAfterHoursNotice) {
-          MaterialTheme.colorScheme.onSecondaryContainer
+          MochiTheme.colorScheme.onSecondaryContainer
         } else {
-          MaterialTheme.colorScheme.primary
+          MochiTheme.colorScheme.primary
         },
         modifier = Modifier.size(52.dp),
       ) {
-        Box(contentAlignment = Alignment.Center) {
-          AnimatedContent(
+        Box(
+          modifier = Modifier.fillMaxSize(),
+          contentAlignment = Alignment.Center,
+        ) {
+          TguMochiSegmentContent(
             targetState = iconState,
-            transitionSpec = { TguMotion.glyphMorphTransition() },
+            direction = 0,
+            allowScale = true,
             label = "empty_room_icon",
           ) { stateKey ->
             when (stateKey) {
-              "loading" -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-              "night" -> Icon(Icons.Rounded.NightsStay, contentDescription = null, modifier = Modifier.size(26.dp))
-              else -> Icon(Icons.Rounded.MeetingRoom, contentDescription = null, modifier = Modifier.size(26.dp))
+              "loading" -> MochiProgressRing(progress = null, size = 24.dp, strokeWidth = 2.5.dp)
+              "night" -> TguIcon(name = TguIconNames.MOON, contentDescription = null, size = 26.dp)
+              else -> TguIcon(name = TguIconNames.FREE_CLASSROOM, contentDescription = null, size = 26.dp)
             }
           }
         }
@@ -251,8 +262,11 @@ internal fun EmptyClassroomCard(
           hasQueried -> "${selectedBuilding.ifBlank { selectedCampus.ifBlank { "当前时段" } }}暂无空闲教室"
           else -> "按天工大校区与教学楼实时查空教室"
         },
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        textAlign = TextAlign.Center,
+        style = MochiTheme.textStyles.titleSmall.copy(
+          fontWeight = FontWeight.SemiBold,
+          textAlign = TextAlign.Center,
+        ),
+        color = MochiTheme.colorScheme.onSurface,
       )
 
       Text(
@@ -263,51 +277,40 @@ internal fun EmptyClassroomCard(
           hasQueried -> "所选校区或教学楼在当前节次暂未返回空闲教室，可切换其他楼栋或节次"
           else -> "可先选择上方校区，点击「此刻有空」即可查看当下至晚间连空教室"
         },
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
+        style = MochiTheme.textStyles.bodySmall.copy(textAlign = TextAlign.Center),
+        color = MochiTheme.colorScheme.onSurfaceVariant,
       )
 
       if (!loading) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MochiButtonGroup {
           when {
             hasAnyLoaded -> {
-              FilledTonalButton(onClick = onClearFilters) {
-                Text("重置筛选")
+              MochiButton(onClick = onClearFilters, style = MochiButtonStyle.Tonal) {
+                Text("重置筛选", maxLines = 1, softWrap = false)
               }
             }
             hasQueried && selectedBuilding.isNotBlank() -> {
-              FilledTonalButton(onClick = onClearFilters) {
-                Text("查看全校区")
+              MochiButton(onClick = onClearFilters, style = MochiButtonStyle.Tonal) {
+                Text("查看全校区", maxLines = 1, softWrap = false)
               }
-              Button(onClick = onRetryCurrent) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("重新刷新")
+              MochiButton(onClick = onRetryCurrent) {
+                Text("重新刷新", maxLines = 1, softWrap = false)
               }
             }
             hasQueried -> {
-              FilledTonalButton(onClick = onRetryCurrent) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("重新刷新")
+              MochiButton(onClick = onRetryCurrent, style = MochiButtonStyle.Tonal) {
+                Text("重新刷新", maxLines = 1, softWrap = false)
               }
-              FilledTonalButton(onClick = onExpandTimePicker) {
-                Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("切换节次")
+              MochiButton(onClick = onExpandTimePicker, style = MochiButtonStyle.Tonal) {
+                Text("切换节次", maxLines = 1, softWrap = false)
               }
             }
             else -> {
-              Button(onClick = onRetryCurrent) {
-                Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("此刻有空")
+              MochiButton(onClick = onRetryCurrent) {
+                Text("此刻有空", maxLines = 1, softWrap = false)
               }
-              FilledTonalButton(onClick = onExpandTimePicker) {
-                Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("自选节次")
+              MochiButton(onClick = onExpandTimePicker, style = MochiButtonStyle.Tonal) {
+                Text("自选节次", maxLines = 1, softWrap = false)
               }
             }
           }
@@ -327,14 +330,14 @@ internal fun ClassroomDetailDialog(
 ) {
   val context = LocalContext.current
   val tier = LocalTguPerformanceTier.current
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   val meta = remember(room) { resolveRoomVisualMeta(room) }
   var copied by remember(room) { mutableStateOf(false) }
 
   val locationLine = listOf(room.campusName, room.buildingName)
     .filter { it.isNotBlank() }
     .distinct()
-    .joinToString(" · ")
+    .joinToString(" ")
     .ifBlank { "教学区" }
 
   val bellTimeHint = remember(meta.freePeriods, bellSlots) {
@@ -345,152 +348,15 @@ internal fun ClassroomDetailDialog(
     if (startStr.isNotBlank() && endStr.isNotBlank()) "$startStr–$endStr" else ""
   }
 
-  AlertDialog(
-    onDismissRequest = onDismiss,
-    title = {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.primaryContainer,
-          contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-          modifier = Modifier.size(40.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Text(
-              text = resolveBuildingMonogram(room.buildingName.ifBlank { room.classroomName }),
-              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            )
-          }
-        }
-        Column {
-          Text(
-            text = room.classroomName,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-          )
-          Text(
-            text = locationLine,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-    },
-    text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          DetailMetricPill(
-            icon = Icons.Rounded.Layers,
-            title = "楼层",
-            value = meta.floor?.let { "${it}F" } ?: "—",
-            modifier = Modifier.weight(1f),
-          )
-          DetailMetricPill(
-            icon = Icons.Rounded.EventSeat,
-            title = "容量",
-            value = if (room.seatCount > 0) "${room.seatCount} 座" else "未标注",
-            modifier = Modifier.weight(1f),
-          )
-        }
-
-        val scheduleSubtitle = listOf(room.roomType.ifBlank { slotLabel }, bellTimeHint)
-          .filter { it.isNotBlank() }
-          .joinToString(" · ")
-        if (scheduleSubtitle.isNotBlank()) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.Schedule,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text = scheduleSubtitle,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "今日 1–10 节空闲状态",
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            )
-            if (meta.periodRangeLabel.isNotBlank()) {
-              TguStatusPill(
-                label = meta.periodRangeLabel,
-                dotColor = if (meta.isLongFree) semantic.success else MaterialTheme.colorScheme.primary,
-              )
-            }
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            for (p in 1..10) {
-              val isFree = p in meta.freePeriods
-              val isCurrent = currentPeriod == p
-              val revealAlpha = remember(room, p) { Animatable(if (tier == VisualPerformanceTier.HIGH) 0f else 1f) }
-              if (tier == VisualPerformanceTier.HIGH) {
-                LaunchedEffect(room, p) {
-                  delay((p - 1) * 16L)
-                  revealAlpha.animateTo(1f, animationSpec = TguMotion.effectsFast())
-                }
-              }
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isFree) {
-                  if (meta.isLongFree) semantic.success.copy(alpha = 0.22f) else MaterialTheme.colorScheme.primaryContainer
-                } else {
-                  MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
-                },
-                contentColor = if (isFree) {
-                  if (meta.isLongFree) semantic.success else MaterialTheme.colorScheme.primary
-                } else {
-                  MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                },
-                border = if (isCurrent) BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary) else null,
-                modifier = Modifier
-                  .weight(1f)
-                  .graphicsLayer { alpha = revealAlpha.value },
-              ) {
-                Text(
-                  text = "$p",
-                  style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = if (isFree || isCurrent) FontWeight.Bold else FontWeight.Normal,
-                  ),
-                  textAlign = TextAlign.Center,
-                  modifier = Modifier.padding(vertical = 6.dp),
-                )
-              }
-            }
-          }
-          if (currentPeriod != null && currentPeriod in 1..10) {
-            Text(
-              text = "实线框标注当前第 $currentPeriod 节",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-      }
-    },
-    dismissButton = {
-      TextButton(
+  TguMochiSheet(
+    visible = true,
+    title = room.classroomName,
+    onDismiss = onDismiss,
+    detents = listOf(MochiSheetDetent.Medium),
+    initialDetent = MochiSheetDetent.Medium,
+    actions = {
+      MochiBarButton(
+        text = if (copied) "已复制" else "复制",
         onClick = {
           val copyText = listOf(room.campusName, room.buildingName, room.classroomName)
             .filter { it.isNotBlank() }
@@ -499,48 +365,123 @@ internal fun ClassroomDetailDialog(
           clipboard?.setPrimaryClip(ClipData.newPlainText("ToGoUni Classroom", copyText))
           copied = true
         },
-      ) {
-        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(if (copied) "已复制" else "复制位置")
-      }
+      )
     },
-    confirmButton = {
-      TextButton(onClick = onDismiss) { Text("知道了") }
-    },
-  )
-}
-
-@Composable
-private fun DetailMetricPill(
-  icon: ImageVector,
-  title: String,
-  value: String,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    shape = RoundedCornerShape(12.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    modifier = modifier,
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-      Column {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      val scheduleSubtitle = listOf(room.roomType.ifBlank { slotLabel }, bellTimeHint)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+      TguMochiSheetHeroStage(
+        eyebrow = meta.periodRangeLabel.ifBlank { locationLine },
+        eyebrowTone = if (meta.isLongFree) TguMochiTone.SUCCESS else TguMochiTone.PRIMARY,
+        headline = locationLine,
+        subtitle = scheduleSubtitle.takeIf { it.isNotBlank() },
+      )
+
+      TguMochiListSection(header = "教室概况") {
+        TguMochiListRow(
+          title = "所在楼层",
+          value = meta.floor?.let { "${it}F" } ?: "—",
+          leading = {
+            TguIcon(
+              name = TguIconNames.LAYERS,
+              contentDescription = null,
+              tint = MochiTheme.colorScheme.onSurfaceVariant,
+              size = 18.dp,
+            )
+          },
+          leadingStyle = MochiListLeadingStyle.Symbol,
         )
-        Text(
-          text = value,
-          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-          maxLines = 1,
+        TguMochiListRow(
+          title = "座位容量",
+          value = if (room.seatCount > 0) "${room.seatCount} 座" else "未标注",
+          leading = {
+            TguIcon(
+              name = TguIconNames.SEAT,
+              contentDescription = null,
+              tint = MochiTheme.colorScheme.onSurfaceVariant,
+              size = 18.dp,
+            )
+          },
+          leadingStyle = MochiListLeadingStyle.Symbol,
         )
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "今日 1–10 节空闲状态",
+            style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MochiTheme.colorScheme.onSurface,
+          )
+          if (meta.periodRangeLabel.isNotBlank()) {
+            TguMochiStatusChip(
+              text = meta.periodRangeLabel,
+              tone = if (meta.isLongFree) TguMochiTone.SUCCESS else TguMochiTone.PRIMARY,
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          for (p in 1..10) {
+            val isFree = p in meta.freePeriods
+            val isCurrent = currentPeriod == p
+            val revealAlpha = remember(room, p) { Animatable(if (tier == VisualPerformanceTier.HIGH) 0f else 1f) }
+            if (tier == VisualPerformanceTier.HIGH) {
+              LaunchedEffect(room, p) {
+                delay((p - 1) * 16L)
+                revealAlpha.animateTo(1f, animationSpec = tween(160))
+              }
+            }
+            val tileColor = when {
+              isCurrent && isFree -> MochiTheme.colorScheme.primary
+              isCurrent -> MochiTheme.colorScheme.secondary
+              isFree && meta.isLongFree -> semantic.success.copy(alpha = 0.22f)
+              isFree -> MochiTheme.colorScheme.primaryContainer
+              else -> MochiTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+            }
+            val tileFg = when {
+              isCurrent -> MochiTheme.colorScheme.onPrimary
+              isFree && meta.isLongFree -> semantic.success
+              isFree -> MochiTheme.colorScheme.primary
+              else -> MochiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            }
+            MochiSurface(
+              shape = MochiRoundedRectangle(8.dp),
+              color = tileColor,
+              contentColor = tileFg,
+              modifier = Modifier
+                .weight(1f)
+                .graphicsLayer { alpha = revealAlpha.value },
+            ) {
+              Text(
+                text = "$p",
+                style = MochiTheme.textStyles.labelSmall.copy(
+                  fontWeight = if (isFree || isCurrent) FontWeight.Bold else FontWeight.Normal,
+                  textAlign = TextAlign.Center,
+                ),
+                color = tileFg,
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .padding(vertical = 7.dp),
+              )
+            }
+          }
+        }
+        if (currentPeriod != null && currentPeriod in 1..10) {
+          Text(
+            text = "深色高亮格标注当前第 $currentPeriod 节",
+            style = MochiTheme.textStyles.labelSmall,
+            color = MochiTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     }
   }

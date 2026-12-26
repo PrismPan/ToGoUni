@@ -30,6 +30,8 @@ import com.togouni.connector.parcel.ParcelWebPolicy
 import com.togouni.core.model.protocol.ParcelTrackingParser
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
 
 /**
  * Pure-native silent 1dp WebView extractor for Baidu Mobile express tracking (`m.baidu.com/s?word=...`).
@@ -136,13 +138,14 @@ internal fun ParcelWaybillSilentExtractor(
   }
 
   key(activeRequest.requestId) {
-    Box(
-      modifier = Modifier
-        .size(1.dp)
-        .alpha(0.01f),
-    ) {
-      AndroidView(
-        modifier = Modifier.size(1.dp),
+    MochiMaterialsScope(MochiMaterials()) {
+      Box(
+        modifier = Modifier
+          .size(1.dp)
+          .alpha(0.01f),
+      ) {
+        AndroidView(
+          modifier = Modifier.size(1.dp),
         factory = { ctx ->
           val observerJs = ParcelWebPolicy.buildBaiduExpressObserverJs()
           val targetUrl = "https://m.baidu.com/s?word=${Uri.encode(activeRequest.waybillNumber)}"
@@ -195,6 +198,7 @@ internal fun ParcelWaybillSilentExtractor(
           }
         },
       )
+      }
     }
   }
 }

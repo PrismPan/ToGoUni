@@ -7,14 +7,18 @@ This product is licensed under the Apache License, Version 2.0.
 Third-Party Open-Source Dependencies
 ========================================================================
 
-- Android Jetpack (Compose, Material 3, Room, Glance, DataStore, WebKit,
-  Lifecycle, Activity, Core) — Apache License 2.0
-- Kotlin Standard Library, kotlinx.coroutines, kotlinx.serialization —
-  Apache License 2.0
+- Android Jetpack (Compose UI & Foundation, Room, Glance AppWidget,
+  DataStore, WebKit, Lifecycle, Activity, Core) — Apache License 2.0
+- Mochi Compose & Mochi Icons (feice11/mochi-compose) — Apache License 2.0
+  Includes transitive UI rendering primitives:
+  - Kyant0 Capsule / Backdrop / Shapes — Apache License 2.0
+  - MaterialKolor material-color-utilities — Apache License 2.0
+  - Lucide Icons (bundled via mochi-icons) — ISC License
+- Kotlin Standard Library, kotlinx.coroutines, kotlinx.serialization,
+  kotlinx.collections.immutable — Apache License 2.0
 - OkHttp (Square) — Apache License 2.0
 - Google Tink Crypto (tink-android) — Apache License 2.0
-- Haze (Chris Banes) — Apache License 2.0
-- ZXing & zxing-android-embedded — Apache License 2.0
+- ZXing Core (com.google.zxing:core) — Apache License 2.0
 - Jsoup HTML Parser — MIT License
 
 ========================================================================
@@ -32,6 +36,7 @@ Community Acknowledgements
 ========================================================================
 
 Design inspirations and ecosystem references:
+- feice11/mochi-compose (https://github.com/feice11/mochi-compose)
 - Alansmaolt/SchedR (https://github.com/Alansmaolt/SchedR)
 - baijuqi/ujing-mini (https://github.com/baijuqi/ujing-mini)
 - xianhe51920/handycode (https://github.com/xianhe51920/handycode)

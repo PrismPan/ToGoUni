@@ -22,35 +22,13 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -61,32 +39,57 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.togouni.app.ToGoUniApplication
 import com.togouni.connector.parcel.ParcelWebPolicy
-import com.togouni.core.designsystem.theme.TguTheme
+import com.togouni.core.data.TguAppPreferences
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguMochiRoot
 import com.togouni.core.designsystem.theme.TguThemeMode
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiBarButton
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupDropdownItem
+import ui.feice.mochi.basic.MochiBarGroupItem
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiLogView
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.navigation.MochiTitleBar
+import ui.feice.mochi.theme.MochiDefaults
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 
 /**
  * Isolated official H5 WebView container for Cainiao / Taobao / Pinduoduo / JD identity codes.
  * - Blocks forced shopping-app launch schemes (tbopen/pinduoduo/openapp.jdmobile/intent).
  * - Injects same-origin proxy shims at DOCUMENT_START via AndroidX WebKit before page scripts run.
  * - Temporarily boosts screen brightness for barcode scanning and honors FLAG_SECURE.
- * - Supports in-place target=_blank handling, full-page login fallback, and per-site cookie clearing.
+ * - Wraps AndroidView(WebView) in MochiMaterialsScope(MochiMaterials()) for Vulkan safety.
  */
 class ParcelWebIdentityActivity : ComponentActivity() {
 
   private var previousBrightness: Float = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 
-  @OptIn(ExperimentalMaterial3Api::class)
   @SuppressLint("SetJavaScriptEnabled")
   override fun onCreate(savedInstanceState: Bundle?) {
+    mochiEnableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
 
     val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "快递官方身份码" }
     val targetUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
@@ -114,8 +117,16 @@ class ParcelWebIdentityActivity : ComponentActivity() {
       return
     }
 
+    val prefsStore = (application as ToGoUniApplication).container.preferencesStore
+
     setContent {
-      TguTheme(themeMode = TguThemeMode.SYSTEM) {
+      val prefs by prefsStore.preferences.collectAsStateWithLifecycle(initialValue = TguAppPreferences())
+      TguMochiRoot(
+        themeMode = TguThemeMode.fromKey(prefs.themeModeKey),
+        pureBlackDark = prefs.pureBlackDark,
+        performanceTier = VisualPerformanceTier.fromKey(prefs.visualPerformanceTierKey),
+        enableThemeReveal = false,
+      ) {
         ParcelWebIdentityContent(
           title = title,
           targetUrl = targetUrl,
@@ -221,7 +232,6 @@ class ParcelWebIdentityActivity : ComponentActivity() {
   }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun ParcelWebIdentityContent(
@@ -254,7 +264,7 @@ private fun ParcelWebIdentityContent(
   var lastHttpError by remember { mutableStateOf("无") }
   var lastPageError by remember { mutableStateOf("无") }
   var lastJsError by remember { mutableStateOf("无") }
-  val snackbarHostState = remember { SnackbarHostState() }
+  val toastState = rememberMochiToastState()
   val scope = rememberCoroutineScope()
 
   val shimJs = remember(sameOriginFrom, sameOriginTo) {
@@ -263,6 +273,81 @@ private fun ParcelWebIdentityContent(
     } else {
       ""
     }
+  }
+
+  val resolvedLoginUrl = remember(loginUrl, targetUrl) {
+    when {
+      loginUrl.isBlank() -> ""
+      loginUrl.contains("?") -> loginUrl
+      else -> "$loginUrl?redirectURL=${Uri.encode(targetUrl)}"
+    }
+  }
+
+  val overflowItems = remember(resolvedLoginUrl, appPackage, appDeepLink, cookieDomains) {
+    buildList {
+      if (resolvedLoginUrl.isNotBlank()) {
+        add(
+          MochiItem(
+            label = "整页登录（登录后自动返回）",
+            icon = { tint -> TguIcon(TguIconNames.LOGIN, null, size = 18.dp, tint = tint) },
+            onClick = { webViewRef?.loadUrl(resolvedLoginUrl) },
+          ),
+        )
+      }
+      if (appPackage.isNotBlank() || appDeepLink.isNotBlank()) {
+        add(
+          MochiItem(
+            label = "在官方 App 打开",
+            icon = { tint -> TguIcon(TguIconNames.EXTERNAL_LINK, null, size = 18.dp, tint = tint) },
+            onClick = {
+              if (!onOpenOfficialApp()) {
+                scope.launch { toastState.show("未检测到对应的官方 App") }
+              }
+            },
+          ),
+        )
+      }
+      if (cookieDomains.isNotEmpty()) {
+        add(
+          MochiItem(
+            label = "清除当前平台登录态",
+            destructive = true,
+            icon = { tint -> TguIcon(TguIconNames.ERASER, null, size = 18.dp, tint = tint) },
+            onClick = {
+              ParcelWebIdentityActivity.clearPlatformCookies(cookieDomains)
+              webViewRef?.loadUrl(targetUrl)
+              scope.launch { toastState.show("已清除当前平台 Cookie，不影响其他平台") }
+            },
+          ),
+        )
+      }
+      add(
+        MochiItem(
+          label = "页面状态诊断",
+          icon = { tint -> TguIcon(TguIconNames.BUG, null, size = 18.dp, tint = tint) },
+          onClick = {
+            domSummary = "检测中…"
+            val wv = webViewRef
+            val viewDim = if (wv != null) "${wv.width}x${wv.height}" else "0x0"
+            val cmRaw = runCatching { CookieManager.getInstance().getCookie(targetUrl).orEmpty() }.getOrDefault("")
+            val cookieFlags = buildList {
+              if (cmRaw.contains("cookie2=")) add("cookie2")
+              if (cmRaw.contains("_m_h5_tk=")) add("_m_h5_tk")
+              if (cmRaw.contains("_tb_token_=")) add("_tb_token_")
+              if (cmRaw.contains("PDDAccessToken=")) add("pdd_token")
+              if (cmRaw.contains("pt_key=")) add("pt_key")
+              if (cmRaw.contains("pt_pin=")) add("pt_pin")
+            }.joinToString(",").ifEmpty { "无" }
+            wv?.evaluateJavascript(
+              "(function(){var b=document.body;var t=b?(b.innerText||'').trim().length:0;return document.readyState+' | 视口:'+window.innerWidth+'x'+window.innerHeight+' | 文本:'+t+'字 | img:'+document.images.length+' canvas:'+document.querySelectorAll('canvas').length+' svg:'+document.querySelectorAll('svg').length+' | 改写:'+(window.__tguRewriteCount||0)+'次 | rej:'+(window.__tguLastRej||'无');})()",
+            ) { raw ->
+              domSummary = "View:$viewDim | Cookie[$cookieFlags] | " + raw?.trim('"').orEmpty().ifBlank { "无法读取" }
+            }
+            showDiagDialog = true
+          },
+        ),
+      )
+    }.toImmutableList()
   }
 
   BackHandler {
@@ -284,347 +369,280 @@ private fun ParcelWebIdentityContent(
     }
   }
 
-  Scaffold(
-    topBar = {
-      TopAppBar(
-        title = {
-          Text(
-            text = title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(MochiDefaults.groupedBackground())
+      .navigationBarsPadding(),
+  ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      MochiTitleBar(
+        title = title,
         navigationIcon = {
-          IconButton(onClick = onClose) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-          }
+          MochiBackButton(onClick = onClose)
         },
         actions = {
-          val resolvedLoginUrl = remember(loginUrl, targetUrl) {
-            when {
-              loginUrl.isBlank() -> ""
-              loginUrl.contains("?") -> loginUrl
-              else -> "$loginUrl?redirectURL=${Uri.encode(targetUrl)}"
-            }
-          }
           if (resolvedLoginUrl.isNotBlank()) {
-            TextButton(onClick = { webViewRef?.loadUrl(resolvedLoginUrl) }) {
-              Text("登录")
-            }
+            MochiBarButton(
+              text = "登录",
+              onClick = { webViewRef?.loadUrl(resolvedLoginUrl) },
+            )
           }
-          IconButton(onClick = { webViewRef?.reload() }) {
-            Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
-          }
-          Box {
-            IconButton(onClick = { showOverflow = true }) {
-              Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
-            }
-            DropdownMenu(
-              expanded = showOverflow,
-              onDismissRequest = { showOverflow = false },
+          MochiBarGroup {
+            MochiBarGroupItem(
+              onClick = { webViewRef?.reload() },
+              contentKey = "parcel.web.reload",
             ) {
-              if (resolvedLoginUrl.isNotBlank()) {
-                DropdownMenuItem(
-                  text = { Text("整页登录（登录后自动返回）") },
-                  leadingIcon = {
-                    Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
-                  },
-                  onClick = {
-                    showOverflow = false
-                    webViewRef?.loadUrl(resolvedLoginUrl)
-                  },
-                )
-              }
-              if (appPackage.isNotBlank() || appDeepLink.isNotBlank()) {
-                DropdownMenuItem(
-                  text = { Text("在官方 App 打开") },
-                  leadingIcon = {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                  },
-                  onClick = {
-                    showOverflow = false
-                    if (!onOpenOfficialApp()) {
-                      scope.launch { snackbarHostState.showSnackbar("未检测到对应的官方 App") }
-                    }
-                  },
-                )
-              }
-              if (cookieDomains.isNotEmpty()) {
-                DropdownMenuItem(
-                  text = { Text("清除当前平台登录态") },
-                  leadingIcon = {
-                    Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                  },
-                  onClick = {
-                    showOverflow = false
-                    ParcelWebIdentityActivity.clearPlatformCookies(cookieDomains)
-                    webViewRef?.loadUrl(targetUrl)
-                    scope.launch { snackbarHostState.showSnackbar("已清除当前平台 Cookie，不影响其他平台") }
-                  },
-                )
-              }
-              DropdownMenuItem(
-                text = { Text("页面状态诊断") },
-                leadingIcon = {
-                  Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-                onClick = {
-                  showOverflow = false
-                  domSummary = "检测中…"
-                  val wv = webViewRef
-                  val viewDim = if (wv != null) "${wv.width}x${wv.height}" else "0x0"
-                  val cmRaw = runCatching { CookieManager.getInstance().getCookie(targetUrl).orEmpty() }.getOrDefault("")
-                  val cookieFlags = buildList {
-                    if (cmRaw.contains("cookie2=")) add("cookie2")
-                    if (cmRaw.contains("_m_h5_tk=")) add("_m_h5_tk")
-                    if (cmRaw.contains("_tb_token_=")) add("_tb_token_")
-                    if (cmRaw.contains("PDDAccessToken=")) add("pdd_token")
-                    if (cmRaw.contains("pt_key=")) add("pt_key")
-                    if (cmRaw.contains("pt_pin=")) add("pt_pin")
-                  }.joinToString(",").ifEmpty { "无" }
-                  wv?.evaluateJavascript(
-                    "(function(){var b=document.body;var t=b?(b.innerText||'').trim().length:0;return document.readyState+' | 视口:'+window.innerWidth+'x'+window.innerHeight+' | 文本:'+t+'字 | img:'+document.images.length+' canvas:'+document.querySelectorAll('canvas').length+' svg:'+document.querySelectorAll('svg').length+' | 改写:'+(window.__tguRewriteCount||0)+'次 | rej:'+(window.__tguLastRej||'无');})()",
-                  ) { raw ->
-                    domSummary = "View:$viewDim | Cookie[$cookieFlags] | " + raw?.trim('"').orEmpty().ifBlank { "无法读取" }
-                  }
-                  showDiagDialog = true
-                },
-              )
+              TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新")
+            }
+            MochiBarGroupDropdownItem(
+              expanded = showOverflow,
+              onExpandedChange = { showOverflow = it },
+              items = overflowItems,
+              onItemClick = { idx ->
+                showOverflow = false
+                overflowItems.getOrNull(idx)?.onClick?.invoke()
+              },
+              contentKey = "parcel.web.more",
+            ) {
+              TguIcon(name = TguIconNames.MORE, contentDescription = "更多操作")
             }
           }
         },
       )
-    },
-    snackbarHost = { SnackbarHost(snackbarHostState) },
-  ) { padding ->
-    Box(
-      modifier = Modifier
-        .fillMaxSize()
-        .padding(padding),
-    ) {
-      AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { ctx ->
-          WebView(ctx).apply {
-            layoutParams = ViewGroup.LayoutParams(
-              ViewGroup.LayoutParams.MATCH_PARENT,
-              ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            settings.apply {
-              javaScriptEnabled = true
-              domStorageEnabled = true
-              databaseEnabled = true
-              loadsImagesAutomatically = true
-              blockNetworkImage = false
-              useWideViewPort = true
-              loadWithOverviewMode = true
-              textZoom = 100
-              builtInZoomControls = false
-              displayZoomControls = false
-              mediaPlaybackRequiresUserGesture = false
-              // Keep target=_blank and window.open inside the same WebView so login/SMS popups preserve cookies
-              setSupportMultipleWindows(false)
-              javaScriptCanOpenWindowsAutomatically = true
-              allowContentAccess = true
-              allowFileAccess = false
-              // Allow HTTPS pages to render legacy HTTP CDN barcode/QR images
-              val isPdd = targetUrl.contains("pinduoduo", ignoreCase = true)
-              mixedContentMode = if (isPdd) {
-                WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-              } else {
-                WebSettings.MIXED_CONTENT_NEVER_ALLOW
-              }
-              cacheMode = WebSettings.LOAD_DEFAULT
-              // Keep default Android WebView UA for Taobao & JD; only clean UA for PDD
-              if (isPdd) {
-                userAgentString = userAgentString
-                  .replace("; wv)", ")")
-                  .replace("Version/4.0 ", "")
-              }
-            }
-            val webView = this
-            CookieManager.getInstance().apply {
-              setAcceptCookie(true)
-              setAcceptThirdPartyCookies(webView, true)
-            }
-            val diagRejectionJs = """
-              (function(){if(window.__tguRejHooked)return;window.__tguRejHooked=true;
-              window.addEventListener('unhandledrejection',function(e){
-                try{var r=e&&e.reason;if(!r)return;
-                var c=Array.isArray(r.ret)?r.ret.join(','):(r.ret||r.code||r.errorCode||'');
-                var m=r.message||r.msg||r.errorMsg||'';
-                var s=(c&&m&&String(m).indexOf(String(c))<0)?(c+':'+m):(c||m||r.name||typeof r);
-                window.__tguLastRej=String(s).replace(/https?:\/\/\S+/g,'[u]').replace(/\d{5,}/g,'***').slice(0,80);
-                }catch(_){}});})();
-            """.trimIndent()
-            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-              runCatching {
-                WebViewCompat.addDocumentStartJavaScript(webView, diagRejectionJs, setOf("*"))
-                if (shimJs.isNotEmpty()) {
-                  WebViewCompat.addDocumentStartJavaScript(webView, shimJs, setOf("*"))
-                  docStartInstalled = true
-                }
-              }
-            }
-            webViewClient = object : WebViewClient() {
-              override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?,
-              ): Boolean {
-                val url = request?.url?.toString().orEmpty()
-                if (ParcelWebPolicy.shouldBlockExternalScheme(url)) {
-                  blockedSchemeCount += 1
-                  return true
-                }
-                return false
-              }
 
-              override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                val path = runCatching {
-                  val u = Uri.parse(url.orEmpty())
-                  "${u.host.orEmpty()}${u.path.orEmpty()}"
-                }.getOrDefault("")
-                if (path.isNotBlank()) currentPath = path
-                if (shimJs.isNotEmpty() && !docStartInstalled) {
-                  view?.evaluateJavascript(shimJs, null)
-                }
-              }
-
-              override fun onPageFinished(view: WebView?, url: String?) {
-                if (shimJs.isNotEmpty() && !docStartInstalled) {
-                  view?.evaluateJavascript(shimJs, null)
-                }
-                val finished = url.orEmpty()
-                when {
-                  finished.contains("taobao", ignoreCase = true) ->
-                    view?.evaluateJavascript(ParcelWebPolicy.buildTaobaoIdentityHelperJs(), null)
-                  finished.contains("/identityCode", ignoreCase = true) ->
-                    view?.evaluateJavascript(ParcelWebPolicy.buildJdIdentityProjectionJs(), null)
-                  finished.contains("/login.html", ignoreCase = true) ->
-                    view?.evaluateJavascript(ParcelWebPolicy.buildPddQrLoginJs(), null)
-                }
-                CookieManager.getInstance().flush()
-              }
-
-              override fun onReceivedHttpError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                errorResponse: WebResourceResponse?,
-              ) {
-                val host = request?.url?.host.orEmpty()
-                val code = errorResponse?.statusCode ?: 0
-                if (code >= 400) {
-                  val scopeTag = if (request?.isForMainFrame == true) "主页面" else "子资源"
-                  lastHttpError = "$scopeTag HTTP $code ($host)"
-                }
-              }
-
-              override fun onReceivedError(
-                view: WebView?,
-                request: WebResourceRequest?,
-                error: WebResourceError?,
-              ) {
-                if (request?.isForMainFrame == true) {
-                  val host = request.url?.host.orEmpty()
-                  val code = error?.errorCode ?: 0
-                  lastPageError = "错误码 $code ($host)"
-                }
-              }
-            }
-            webChromeClient = object : WebChromeClient() {
-              override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                progress = newProgress
-              }
-
-              override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                val rawMsg = consoleMessage?.message().orEmpty()
-                if (rawMsg.startsWith("__TGU_PDD_QR_SAVE__:")) {
-                  val b64 = rawMsg.removePrefix("__TGU_PDD_QR_SAVE__:")
-                  ParcelIdentityLauncher.savePddQrAndOpenScanner(context, b64) { toast ->
-                    scope.launch { snackbarHostState.showSnackbar(toast) }
+      Box(
+        modifier = Modifier
+          .weight(1f)
+          .fillMaxWidth(),
+      ) {
+        MochiMaterialsScope(MochiMaterials()) {
+          AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+              WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                  ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                settings.apply {
+                  javaScriptEnabled = true
+                  domStorageEnabled = true
+                  databaseEnabled = true
+                  loadsImagesAutomatically = true
+                  blockNetworkImage = false
+                  useWideViewPort = true
+                  loadWithOverviewMode = true
+                  textZoom = 100
+                  builtInZoomControls = false
+                  displayZoomControls = false
+                  mediaPlaybackRequiresUserGesture = false
+                  setSupportMultipleWindows(false)
+                  javaScriptCanOpenWindowsAutomatically = true
+                  allowContentAccess = true
+                  allowFileAccess = false
+                  val isPdd = targetUrl.contains("pinduoduo", ignoreCase = true)
+                  mixedContentMode = if (isPdd) {
+                    WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                  } else {
+                    WebSettings.MIXED_CONTENT_NEVER_ALLOW
                   }
-                  return true
+                  cacheMode = WebSettings.LOAD_DEFAULT
+                  if (isPdd) {
+                    userAgentString = userAgentString
+                      .replace("; wv)", ")")
+                      .replace("Version/4.0 ", "")
+                  }
                 }
-                if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                  val safeMsg = rawMsg
-                    .replace(Regex("https?://\\S+"), "[url]")
-                    .replace(Regex("\\d{5,}"), "***")
-                    .take(64)
-                  lastJsError = "L${consoleMessage.lineNumber()}: $safeMsg"
+                val webView = this
+                CookieManager.getInstance().apply {
+                  setAcceptCookie(true)
+                  setAcceptThirdPartyCookies(webView, true)
                 }
-                return false
-              }
-
-              override fun onCreateWindow(
-                view: WebView?,
-                isDialog: Boolean,
-                isUserGesture: Boolean,
-                resultMsg: Message?,
-              ): Boolean {
-                val href = view?.hitTestResult?.extra
-                if (!href.isNullOrBlank() && !ParcelWebPolicy.shouldBlockExternalScheme(href)) {
-                  view.loadUrl(href)
-                  return false
+                val diagRejectionJs = """
+                  (function(){if(window.__tguRejHooked)return;window.__tguRejHooked=true;
+                  window.addEventListener('unhandledrejection',function(e){
+                    try{var r=e&&e.reason;if(!r)return;
+                    var c=Array.isArray(r.ret)?r.ret.join(','):(r.ret||r.code||r.errorCode||'');
+                    var m=r.message||r.msg||r.errorMsg||'';
+                    var s=(c&&m&&String(m).indexOf(String(c))<0)?(c+':'+m):(c||m||r.name||typeof r);
+                    window.__tguLastRej=String(s).replace(/https?:\/\/\S+/g,'[u]').replace(/\d{5,}/g,'***').slice(0,80);
+                    }catch(_){}});})();
+                """.trimIndent()
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                  runCatching {
+                    WebViewCompat.addDocumentStartJavaScript(webView, diagRejectionJs, setOf("*"))
+                    if (shimJs.isNotEmpty()) {
+                      WebViewCompat.addDocumentStartJavaScript(webView, shimJs, setOf("*"))
+                      docStartInstalled = true
+                    }
+                  }
                 }
-                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                val temp = WebView(ctx).apply {
-                  webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
-                      val nextUrl = req?.url?.toString().orEmpty()
-                      if (nextUrl.isNotBlank() && !ParcelWebPolicy.shouldBlockExternalScheme(nextUrl)) {
-                        webView.loadUrl(nextUrl)
-                      }
-                      v?.destroy()
+                webViewClient = object : WebViewClient() {
+                  override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                  ): Boolean {
+                    val url = request?.url?.toString().orEmpty()
+                    if (ParcelWebPolicy.shouldBlockExternalScheme(url)) {
+                      blockedSchemeCount += 1
                       return true
                     }
+                    return false
+                  }
+
+                  override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                    val path = runCatching {
+                      val u = Uri.parse(url.orEmpty())
+                      "${u.host.orEmpty()}${u.path.orEmpty()}"
+                    }.getOrDefault("")
+                    if (path.isNotBlank()) currentPath = path
+                    if (shimJs.isNotEmpty() && !docStartInstalled) {
+                      view?.evaluateJavascript(shimJs, null)
+                    }
+                  }
+
+                  override fun onPageFinished(view: WebView?, url: String?) {
+                    if (shimJs.isNotEmpty() && !docStartInstalled) {
+                      view?.evaluateJavascript(shimJs, null)
+                    }
+                    val finished = url.orEmpty()
+                    when {
+                      finished.contains("taobao", ignoreCase = true) ->
+                        view?.evaluateJavascript(ParcelWebPolicy.buildTaobaoIdentityHelperJs(), null)
+                      finished.contains("/identityCode", ignoreCase = true) ->
+                        view?.evaluateJavascript(ParcelWebPolicy.buildJdIdentityProjectionJs(), null)
+                      finished.contains("/login.html", ignoreCase = true) ->
+                        view?.evaluateJavascript(ParcelWebPolicy.buildPddQrLoginJs(), null)
+                    }
+                    CookieManager.getInstance().flush()
+                  }
+
+                  override fun onReceivedHttpError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    errorResponse: WebResourceResponse?,
+                  ) {
+                    val host = request?.url?.host.orEmpty()
+                    val code = errorResponse?.statusCode ?: 0
+                    if (code >= 400) {
+                      val scopeTag = if (request?.isForMainFrame == true) "主页面" else "子资源"
+                      lastHttpError = "$scopeTag HTTP $code ($host)"
+                    }
+                  }
+
+                  override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?,
+                  ) {
+                    if (request?.isForMainFrame == true) {
+                      val host = request.url?.host.orEmpty()
+                      val code = error?.errorCode ?: 0
+                      lastPageError = "错误码 $code ($host)"
+                    }
                   }
                 }
-                transport.webView = temp
-                resultMsg.sendToTarget()
-                return true
+                webChromeClient = object : WebChromeClient() {
+                  override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progress = newProgress
+                  }
+
+                  override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    val rawMsg = consoleMessage?.message().orEmpty()
+                    if (rawMsg.startsWith("__TGU_PDD_QR_SAVE__:")) {
+                      val b64 = rawMsg.removePrefix("__TGU_PDD_QR_SAVE__:")
+                      ParcelIdentityLauncher.savePddQrAndOpenScanner(context, b64) { toast ->
+                        scope.launch { toastState.show(toast) }
+                      }
+                      return true
+                    }
+                    if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                      val safeMsg = rawMsg
+                        .replace(Regex("https?://\\S+"), "[url]")
+                        .replace(Regex("\\d{5,}"), "***")
+                        .take(64)
+                      lastJsError = "L${consoleMessage.lineNumber()}: $safeMsg"
+                    }
+                    return false
+                  }
+
+                  override fun onCreateWindow(
+                    view: WebView?,
+                    isDialog: Boolean,
+                    isUserGesture: Boolean,
+                    resultMsg: Message?,
+                  ): Boolean {
+                    val href = view?.hitTestResult?.extra
+                    if (!href.isNullOrBlank() && !ParcelWebPolicy.shouldBlockExternalScheme(href)) {
+                      view.loadUrl(href)
+                      return false
+                    }
+                    val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                    val temp = WebView(ctx).apply {
+                      webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(v: WebView?, req: WebResourceRequest?): Boolean {
+                          val nextUrl = req?.url?.toString().orEmpty()
+                          if (nextUrl.isNotBlank() && !ParcelWebPolicy.shouldBlockExternalScheme(nextUrl)) {
+                            webView.loadUrl(nextUrl)
+                          }
+                          v?.destroy()
+                          return true
+                        }
+                      }
+                    }
+                    transport.webView = temp
+                    resultMsg.sendToTarget()
+                    return true
+                  }
+                }
+                loadUrl(targetUrl)
+                webViewRef = this
               }
-            }
-            loadUrl(targetUrl)
-            webViewRef = this
-          }
-        },
-      )
-      if (progress in 1..99) {
-        LinearProgressIndicator(
-          progress = { progress / 100f },
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(2.dp)
-            .align(Alignment.TopCenter),
-        )
+            },
+          )
+        }
+        if (progress in 1..99) {
+          MochiWavyProgressBar(
+            progress = progress / 100f,
+            active = false,
+            amplitude = 0.dp,
+            modifier = Modifier
+              .fillMaxWidth()
+              .align(Alignment.TopCenter),
+          )
+        }
       }
     }
+
+    MochiToastHost(toastState)
   }
 
   if (showDiagDialog) {
-    AlertDialog(
-      onDismissRequest = { showDiagDialog = false },
-      title = { Text("页面状态诊断（脱敏）") },
-      text = {
-        Text(
-          buildString {
-            appendLine("当前路径：${currentPath.ifBlank { "未知" }}")
-            appendLine("加载进度：$progress%")
-            appendLine("DOM 状态：$domSummary")
-            appendLine("Document-Start 改路：${if (shimJs.isEmpty()) "未启用" else if (docStartInstalled) "已生效" else "降级模式"}")
-            appendLine("拦截拉端跳转：${blockedSchemeCount} 次")
-            appendLine("最近 HTTP 异常：$lastHttpError")
-            appendLine("最近页面错误：$lastPageError")
-            append("最近脚本异常：$lastJsError")
-          },
-        )
-      },
-      confirmButton = {
-        TextButton(onClick = { showDiagDialog = false }) {
-          Text("关闭")
-        }
-      },
-    )
+    val lines = listOf(
+      "当前路径：${currentPath.ifBlank { "未知" }}",
+      "加载进度：$progress%",
+      "DOM 状态：$domSummary",
+      "Document-Start 改路：${if (shimJs.isEmpty()) "未启用" else if (docStartInstalled) "已生效" else "降级模式"}",
+      "拦截拉端跳转：${blockedSchemeCount} 次",
+      "最近 HTTP 异常：$lastHttpError",
+      "最近页面错误：$lastPageError",
+      "最近脚本异常：$lastJsError",
+    ).toImmutableList()
+    TguMochiSheet(
+      visible = true,
+      title = "页面状态诊断（脱敏）",
+      onDismiss = { showDiagDialog = false },
+      detents = listOf(MochiSheetDetent.Medium),
+      initialDetent = MochiSheetDetent.Medium,
+    ) {
+      MochiLogView(
+        lines = lines,
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 160.dp, max = 320.dp),
+      )
+    }
   }
 }

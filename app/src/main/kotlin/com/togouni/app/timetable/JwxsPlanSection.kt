@@ -1,9 +1,6 @@
 package com.togouni.app.timetable
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,21 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,10 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -57,13 +36,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.TguHubUiState
-import com.togouni.core.designsystem.charts.TguDonutChart
-import com.togouni.core.designsystem.charts.TguDonutSlice
-import com.togouni.core.designsystem.components.TguBentoCard
-import com.togouni.core.designsystem.components.TguStatusPill
+import com.togouni.core.designsystem.charts.TguMochiSectorChart
+import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiExpandable
+import com.togouni.core.designsystem.motion.TguMochiSegmentContent
+import com.togouni.core.designsystem.motion.rememberTguChevronRotation
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsPlanModule
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiHorizontalDivider
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.chart.MochiChartPoint
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.theme.MochiTheme
 
 private data class PlanRootNode(
   val module: JwxsPlanModule,
@@ -71,10 +66,10 @@ private data class PlanRootNode(
 )
 
 /**
- * V1.5 JWXS Curriculum Plan Completion — redesigned Material You Bento UI:
- * - Tonal Hero graduation donut + 3-column credit metric strip
- * - Zero-LazyRow 3-segment status filter (`全部 / 待补齐 / 已达标`)
- * - True hierarchical `parentId` root→descendant accordion cards (no flat parent/child duplication)
+ * Pure Mochi JWXS Curriculum Plan Completion:
+ * - Hero graduation progress sector chart + 3-column credit KPI strip
+ * - 3-segment status filter (`全部 / 待补齐 / 已达标`) via [MochiSegmentedControl]
+ * - Hierarchical `parentId` root -> descendant accordion cards
  */
 @Composable
 fun JwxsPlanSection(
@@ -82,7 +77,7 @@ fun JwxsPlanSection(
   bottomContentPadding: Dp,
   onSyncExpansion: () -> Unit,
 ) {
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   val view = LocalView.current
   val modules = state.jwxsAcademic.planModules
   val isLoading = state.jwxsAcademic.expansionLoading || state.jwxsLoading
@@ -111,261 +106,171 @@ fun JwxsPlanSection(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomContentPadding),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
+    verticalArrangement = Arrangement.spacedBy(20.dp),
+    flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
     if (modules.isEmpty()) {
       item {
-        TguBentoCard(
-          containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Surface(
-              shape = CircleShape,
-              color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-              contentColor = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(52.dp),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                if (isLoading) {
-                  CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.5.dp)
-                } else {
-                  Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(26.dp))
-                }
-              }
-            }
-            Text(
-              text = "尚未同步培养方案进度",
-              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            )
-            Text(
-              text = "同步后自动归类通识必修、专业必修、选修与实践环节学分，一目了然掌握毕业缺口。",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              textAlign = TextAlign.Center,
-            )
-            state.jwxsAcademic.expansionError?.takeIf { it.isNotBlank() }?.let { err ->
-              Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center,
-              )
-            }
-            Button(
-              onClick = onSyncExpansion,
-              enabled = !isLoading,
-              shape = RoundedCornerShape(14.dp),
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              if (isLoading) {
-                CircularProgressIndicator(
-                  modifier = Modifier.size(16.dp),
-                  strokeWidth = 2.dp,
-                  color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("同步培养方案中…")
-              } else {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("立即同步培养方案")
-              }
-            }
-          }
-        }
+        TguMochiEmptyState(
+          title = "尚未同步培养方案进度",
+          message = state.jwxsAcademic.expansionError?.takeIf { it.isNotBlank() }
+            ?: "同步后自动归类通识必修、专业必修、选修与实践环节学分，一目了然掌握毕业缺口。",
+          iconName = TguIconNames.JWXS,
+          actionLabel = if (isLoading) "同步培养方案中…" else "立即同步培养方案",
+          onAction = if (!isLoading) onSyncExpansion else null,
+        )
       }
       return@LazyColumn
     }
 
-    // 1. Tonal Hero Graduation Progress Card
-    item {
-      val remainingGap = (totalDeficit - totalInProgress).coerceAtLeast(0.0)
-      val slices = listOfNotNull(
-        TguDonutSlice(
-          label = "已获学分",
-          value = totalEarned.toFloat(),
-          valueText = "${"%.1f".format(totalEarned)} 分",
-          color = semantic.success,
-        ).takeIf { totalEarned > 0.0 },
-        TguDonutSlice(
-          label = "在修学分",
-          value = totalInProgress.toFloat(),
-          valueText = "${"%.1f".format(totalInProgress)} 分",
-          color = MaterialTheme.colorScheme.primary,
-        ).takeIf { totalInProgress > 0.0 },
-        TguDonutSlice(
-          label = "待修缺口",
-          value = remainingGap.toFloat(),
-          valueText = "${"%.1f".format(remainingGap)} 分",
-          color = MaterialTheme.colorScheme.outlineVariant,
-        ).takeIf { remainingGap > 0.0 },
-      )
+    // 1. Unboxed Mochi Graduation Progress Hero
+    item(key = "plan_hero") {
+      val allDone = totalRequired > 0.0 && totalDeficit <= 0.05
       val pct = if (totalRequired > 0.0) ((totalEarned / totalRequired) * 100.0).toInt().coerceIn(0, 100) else 0
+      val progressFrac = if (totalRequired > 0.0) (totalEarned / totalRequired).toFloat().coerceIn(0f, 1f) else 0f
+      val statusMeta = when {
+        totalRequired <= 0.0 -> "共 ${rootNodes.size} 项主模块 · 待核对学分"
+        allDone -> "共 ${rootNodes.size} 项主模块 · 全部达标"
+        else -> "共 ${rootNodes.size} 项主模块 · 已达标 $doneCount 项 · 还差 ${"%.1f".format(totalDeficit)} 分"
+      }
 
-      TguBentoCard(
-        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.44f),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+      TguMochiHeroStage(
+        eyebrow = "培养方案总进度",
+        eyebrowTone = if (allDone) TguMochiTone.SUCCESS else TguMochiTone.NEUTRAL,
+        headline = "$pct%",
+        subtitle = "已获 ${"%.1f".format(totalEarned)} / 应修 ${"%.1f".format(totalRequired)} 学分",
+        meta = statusMeta,
+        progress = progressFrac,
+      )
+    }
+
+    // 2. Credit Composition Sector Chart Card
+    item(key = "plan_composition") {
+      val remainingGap = (totalDeficit - totalInProgress).coerceAtLeast(0.0)
+      val sectorPoints = remember(totalEarned, totalInProgress, remainingGap) {
+        buildList {
+          if (totalEarned > 0.0) add(MochiChartPoint("已获学分", totalEarned.toFloat()))
+          if (totalInProgress > 0.0) add(MochiChartPoint("在修学分", totalInProgress.toFloat()))
+          if (remainingGap > 0.0) add(MochiChartPoint("待修缺口", remainingGap.toFloat()))
+        }.toImmutableList()
+      }
+      val pct = if (totalRequired > 0.0) ((totalEarned / totalRequired) * 100.0).toInt().coerceIn(0, 100) else 0
+      val allDoneKpi = totalRequired > 0.0 && totalDeficit <= 0.05
+
+      TguMochiListSection(header = "学分构成") {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-              text = "培养方案总进度",
-              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+          if (sectorPoints.isNotEmpty()) {
+            TguMochiSectorChart(
+              points = sectorPoints,
+              valueFormatter = { "${"%.1f".format(it)} 分" },
+              modifier = Modifier
+                .fillMaxWidth()
+                .height(190.dp),
+            ) { selectedIdx ->
+              val title = selectedIdx?.let { sectorPoints.getOrNull(it)?.label } ?: "总完成度"
+              val value = selectedIdx?.let { sectorPoints.getOrNull(it)?.value }?.let { "${"%.1f".format(it)} 分" }
+                ?: "$pct%"
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                  text = title,
+                  style = MochiTheme.textStyles.labelSmall,
+                  color = MochiTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                  text = value,
+                  style = MochiTheme.textStyles.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                  ),
+                  color = MochiTheme.colorScheme.onSurface,
+                )
+              }
+            }
+          }
+
+          MochiHorizontalDivider()
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            PlanKpiTile(
+              label = "已获学分",
+              value = "%.1f".format(totalEarned),
+              accent = MochiTheme.colorScheme.onSurface,
+              modifier = Modifier.weight(1f),
             )
-            Text(
-              text = "共 ${rootNodes.size} 项主模块 · 已达标 $doneCount 项",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            PlanKpiTile(
+              label = "应修总分",
+              value = "%.1f".format(totalRequired),
+              accent = MochiTheme.colorScheme.onSurface,
+              modifier = Modifier.weight(1f),
+            )
+            PlanKpiTile(
+              label = if (totalInProgress > 0.0 && allDoneKpi) "在修学分" else "待修缺口",
+              value = "%.1f".format(if (totalInProgress > 0.0 && allDoneKpi) totalInProgress else totalDeficit),
+              accent = if (allDoneKpi) semantic.success else MochiTheme.colorScheme.primary,
+              modifier = Modifier.weight(1f),
             )
           }
-          val allDone = totalRequired > 0.0 && totalDeficit <= 0.05
-          TguStatusPill(
-            label = when {
-              totalRequired <= 0.0 -> "待核对学分"
-              allDone -> "已全部达标"
-              else -> "还差 ${"%.1f".format(totalDeficit)} 分"
-            },
-            dotColor = if (allDone) semantic.success else MaterialTheme.colorScheme.primary,
-          )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        TguDonutChart(
-          slices = slices,
-          centerTitle = "总完成度",
-          centerValue = "$pct%",
-          emptyText = "暂无学分统计数据",
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 3-Column Credit KPI Strip
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          PlanKpiTile(
-            label = "已获学分",
-            value = "%.1f".format(totalEarned),
-            accent = semantic.success,
-            modifier = Modifier.weight(1f),
-          )
-          PlanKpiTile(
-            label = "应修总分",
-            value = "%.1f".format(totalRequired),
-            accent = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-          )
-          val allDoneKpi = totalRequired > 0.0 && totalDeficit <= 0.05
-          PlanKpiTile(
-            label = if (totalInProgress > 0.0 && allDoneKpi) "在修学分" else "待修缺口",
-            value = "%.1f".format(if (totalInProgress > 0.0 && allDoneKpi) totalInProgress else totalDeficit),
-            accent = if (allDoneKpi) semantic.success else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-          )
         }
       }
     }
 
-    // 2. Dimensionless drawBehind 3-Segment Status Filter Bar (zero LazyRow)
-    item {
-      val tabs = listOf(
-        "全部 (${rootNodes.size})",
-        "待补齐 ($deficitCount)",
-        "已达标 ($doneCount)",
-      )
-      val filterPos = animateFloatAsState(
-        targetValue = statusFilter.toFloat(),
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.85f),
-        label = "jwxsPlanStatusFilter",
-      )
-      val pillColor = MaterialTheme.colorScheme.primary
-      Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    // 3. 3-Segment Status Filter Bar
+    item(key = "plan_filter") {
+      MochiSegmentedControl(
+        selectedIndex = statusFilter,
+        onSelect = {
+          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+          statusFilter = it
+        },
+        items = persistentListOf(
+          "全部 (${rootNodes.size})",
+          "待补齐 ($deficitCount)",
+          "已达标 ($doneCount)",
+        ),
         modifier = Modifier.fillMaxWidth(),
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(3.dp)
-            .drawBehind {
-              val segW = size.width / tabs.size
-              drawRoundRect(
-                color = pillColor,
-                topLeft = Offset(filterPos.value * segW, 0f),
-                size = Size(segW, size.height),
-                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-              )
-            },
-        ) {
-          tabs.forEachIndexed { idx, label ->
-            val selected = statusFilter == idx
-            Box(
-              contentAlignment = Alignment.Center,
-              modifier = Modifier
-                .weight(1f)
-                .clip(CircleShape)
-                .clickable {
-                  if (statusFilter != idx) {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    statusFilter = idx
-                  }
-                }
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            ) {
-              Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                  fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                ),
-                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+      )
+    }
+
+    // 4. Hierarchical Root -> Child Module Section
+    item(key = "plan_modules_stage") {
+      TguMochiSegmentContent(
+        targetState = statusFilter,
+        directionProvider = { from, to -> to.compareTo(from) },
+        label = "plan_status_filter",
+      ) { filter ->
+        val filteredNodes = remember(rootNodes, filter) {
+          when (filter) {
+            1 -> rootNodes.filter { !isPlanModuleDone(it.module) }
+            2 -> rootNodes.filter { isPlanModuleDone(it.module) }
+            else -> rootNodes
+          }
+        }
+        if (filteredNodes.isEmpty()) {
+          TguMochiEmptyState(
+            title = if (filter == 1) "所有主模块学分均已达标" else "暂无符合条件的模块",
+            message = if (filter == 1) "当前培养方案主模块已无学分缺口。" else "切换上方筛选条件查看全部模块。",
+            iconName = TguIconNames.CHECK_CIRCLE,
+          )
+        } else {
+          TguMochiListSection(header = "培养模块") {
+            filteredNodes.forEach { node ->
+              PlanHierarchyRow(
+                node = node,
+                expanded = expandedId == node.module.id,
+                onToggle = { expandedId = if (expandedId == node.module.id) null else node.module.id },
               )
             }
           }
         }
-      }
-    }
-
-    // 3. Hierarchical Root -> Child Module Cards
-    if (visibleNodes.isEmpty()) {
-      item {
-        TguBentoCard {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = semantic.success, modifier = Modifier.size(18.dp))
-            Text(
-              text = if (statusFilter == 1) "所有主模块学分均已达标！" else "暂无符合筛选条件的培养模块",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-        }
-      }
-    } else {
-      items(visibleNodes, key = { it.module.id }) { node ->
-        PlanHierarchyCard(
-          node = node,
-          expanded = expandedId == node.module.id,
-          onToggle = { expandedId = if (expandedId == node.module.id) null else node.module.id },
-        )
       }
     }
   }
@@ -378,228 +283,159 @@ private fun PlanKpiTile(
   accent: Color,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    shape = RoundedCornerShape(13.dp),
-    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.74f),
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    modifier = modifier,
+  Column(
+    modifier = modifier.padding(vertical = 2.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      Text(
-        text = value,
-        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-        color = accent,
-        maxLines = 1,
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-      )
-    }
+    Text(
+      text = value,
+      style = MochiTheme.textStyles.titleMedium.copy(
+        fontWeight = FontWeight.SemiBold,
+        fontFeatureSettings = "tnum",
+      ),
+      color = accent,
+      maxLines = 1,
+    )
+    Text(
+      text = label,
+      style = MochiTheme.textStyles.footnote,
+      color = MochiTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+    )
   }
 }
 
 @Composable
-private fun PlanHierarchyCard(
+private fun PlanHierarchyRow(
   node: PlanRootNode,
   expanded: Boolean,
   onToggle: () -> Unit,
 ) {
-  val semantic = MaterialTheme.tguSemanticColors
+  val semantic = MochiTheme.tguSemanticColors
   val module = node.module
   val isDone = isPlanModuleDone(module)
-  val accentColor = when {
-    isDone -> semantic.success
-    module.completionRatio >= 0.6f -> MaterialTheme.colorScheme.primary
-    else -> MaterialTheme.colorScheme.tertiary
+  val accentColor = if (isDone) semantic.success else MochiTheme.colorScheme.primary
+  val creditText = if (module.requiredCredits > 0.0) {
+    "${"%.1f".format(module.earnedCredits)} / ${"%.1f".format(module.requiredCredits)}"
+  } else {
+    "${"%.1f".format(module.earnedCredits)} 分"
   }
-  val monogram = remember(module.categoryTag, module.moduleName) {
-    resolvePlanMonogram(module.categoryTag.ifBlank { module.moduleName })
-  }
-  val pct = (module.completionRatio * 100f).toInt().coerceIn(0, 100)
-
-  TguBentoCard(contentPadding = 14.dp, onClick = onToggle) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Row(
-        modifier = Modifier.weight(1f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Surface(
-          shape = RoundedCornerShape(12.dp),
-          color = accentColor.copy(alpha = 0.16f),
-          contentColor = accentColor,
-          modifier = Modifier.size(38.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Text(
-              text = monogram,
-              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-              maxLines = 1,
-            )
-          }
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = module.moduleName,
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          val subParts = buildList {
-            if (isDone) add("已达标") else add("缺 ${"%.1f".format(module.deficitCredits)} 分")
-            if (node.descendants.isNotEmpty()) add("含 ${node.descendants.size} 项子模块")
-            else if (module.totalCourses > 0) add("已过 ${module.passedCourses}/${module.totalCourses} 门")
-          }
-          Text(
-            text = subParts.joinToString(" · "),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isDone) semantic.success else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.width(8.dp))
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        Column(horizontalAlignment = Alignment.End) {
-          Text(
-            text = if (module.requiredCredits > 0.0) {
-              "${"%.1f".format(module.earnedCredits)}/${"%.1f".format(module.requiredCredits)}"
-            } else {
-              "${"%.1f".format(module.earnedCredits)} 分"
-            },
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
-          )
-          Text(
-            text = "$pct%",
-            style = MaterialTheme.typography.labelSmall,
-            color = accentColor,
-          )
-        }
-        Icon(
-          imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(18.dp),
-        )
-      }
+  val subParts = buildList {
+    if (isDone) add("已达标") else add("缺 ${"%.1f".format(module.deficitCredits)} 分")
+    if (node.descendants.isNotEmpty()) {
+      add("含 ${node.descendants.size} 项子模块")
+    } else if (module.totalCourses > 0) {
+      add("已过 ${module.passedCourses}/${module.totalCourses} 门")
     }
+  }
 
-    Spacer(modifier = Modifier.height(10.dp))
+  val chevronRotation = rememberTguChevronRotation(expanded)
+  Column(modifier = Modifier.fillMaxWidth()) {
+    TguMochiListRow(
+      title = module.moduleName,
+      subtitle = subParts.joinToString(" · "),
+      value = creditText,
+      trailing = {
+        TguIcon(
+          name = TguIconNames.CHEVRON_DOWN,
+          contentDescription = null,
+          tint = MochiTheme.colorScheme.onSurfaceVariant,
+          size = 16.dp,
+          modifier = Modifier.rotate(chevronRotation),
+        )
+      },
+      onClick = onToggle,
+    )
 
-    // Slim 6dp tonal progress track
+    // Subtle hairline progress indicator directly below row content
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(6.dp)
-        .clip(RoundedCornerShape(999.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        .padding(start = 16.dp, end = 16.dp, bottom = if (expanded) 10.dp else 12.dp)
+        .height(4.dp)
+        .clip(MochiCapsule)
+        .background(MochiTheme.colorScheme.surfaceContainerHighest),
     ) {
       Box(
         modifier = Modifier
           .fillMaxWidth(module.completionRatio.coerceIn(0f, 1f))
           .fillMaxHeight()
-          .clip(RoundedCornerShape(999.dp))
+          .clip(MochiCapsule)
           .background(accentColor),
       )
     }
 
-    if (expanded) {
-      Spacer(modifier = Modifier.height(10.dp))
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-      Spacer(modifier = Modifier.height(8.dp))
-
-      if (node.descendants.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    TguMochiExpandable(
+      visible = expanded,
+      label = "plan_module_${module.id}",
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        if (node.descendants.isNotEmpty()) {
           node.descendants.forEach { child ->
             val childDone = isPlanModuleDone(child)
-            val childColor = if (childDone) semantic.success else MaterialTheme.colorScheme.primary
-            Surface(
-              shape = RoundedCornerShape(11.dp),
-              color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
-              contentColor = MaterialTheme.colorScheme.onSurface,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+            val childColor = if (childDone) semantic.success else MochiTheme.colorScheme.primary
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
               ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  Text(
-                    text = child.moduleName,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text = if (child.requiredCredits > 0.0) {
-                      "${"%.1f".format(child.earnedCredits)} / ${"%.1f".format(child.requiredCredits)} 分"
-                    } else if (child.earnedCredits > 0.0) {
-                      "已修 ${"%.1f".format(child.earnedCredits)} 分"
-                    } else {
-                      "不限最低分"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (child.requiredCredits <= 0.0 && child.earnedCredits <= 0.0) {
-                      MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                      childColor
-                    },
-                  )
-                }
+                Text(
+                  text = child.moduleName,
+                  style = MochiTheme.textStyles.subhead,
+                  color = MochiTheme.colorScheme.onSurface,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                  text = if (child.requiredCredits > 0.0) {
+                    "${"%.1f".format(child.earnedCredits)} / ${"%.1f".format(child.requiredCredits)} 分"
+                  } else if (child.earnedCredits > 0.0) {
+                    "已修 ${"%.1f".format(child.earnedCredits)} 分"
+                  } else {
+                    "不限最低分"
+                  },
+                  style = MochiTheme.textStyles.footnote.copy(fontFeatureSettings = "tnum"),
+                  color = MochiTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .height(3.dp)
+                  .clip(MochiCapsule)
+                  .background(MochiTheme.colorScheme.surfaceContainerHighest),
+              ) {
                 Box(
                   modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ) {
-                  Box(
-                    modifier = Modifier
-                      .fillMaxWidth(child.completionRatio.coerceIn(0f, 1f))
-                      .fillMaxHeight()
-                      .clip(RoundedCornerShape(999.dp))
-                      .background(childColor),
-                  )
-                }
+                    .fillMaxWidth(child.completionRatio.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(MochiCapsule)
+                    .background(childColor),
+                )
               }
             }
           }
+        } else {
+          val extra = buildList {
+            if (module.inProgressCredits > 0.0) add("本学期在修 ${"%.1f".format(module.inProgressCredits)} 学分")
+            if (module.totalCourses > 0) add("已通过 ${module.passedCourses}/${module.totalCourses} 门")
+            if (!isDone) add("还需修读 ${"%.1f".format(module.deficitCredits)} 学分达标")
+          }.joinToString(" · ")
+          Text(
+            text = extra.ifBlank { "已完成该模块全部已同步学分记录" },
+            style = MochiTheme.textStyles.footnote,
+            color = MochiTheme.colorScheme.onSurfaceVariant,
+          )
         }
-      } else {
-        val extra = buildList {
-          if (module.inProgressCredits > 0.0) add("本学期在修 ${"%.1f".format(module.inProgressCredits)} 学分")
-          if (module.totalCourses > 0) add("已通过 ${module.passedCourses}/${module.totalCourses} 门")
-          if (!isDone) add("还需修读 ${"%.1f".format(module.deficitCredits)} 学分达标")
-        }.joinToString(" · ")
-        Text(
-          text = extra.ifBlank { "已完成该模块全部已同步学分记录" },
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
       }
     }
   }

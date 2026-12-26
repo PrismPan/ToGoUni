@@ -1,6 +1,5 @@
 package com.togouni.app.ujing
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,47 +7,52 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.NotificationsNone
-import androidx.compose.material.icons.rounded.PushPin
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.connector.ujing.UjingRechargeItem
-import com.togouni.core.designsystem.theme.tguSemanticColors
+import com.togouni.core.designsystem.components.TguMochiConfirmDialog
+import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
+import com.togouni.core.designsystem.components.TguMochiStatusChip
+import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.MoneyFen
 import com.togouni.core.model.UjingBalance
 import com.togouni.core.model.UjingDevice
 import com.togouni.core.model.UjingOrderRecord
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDropdown
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 internal fun UjingAuthLoginForm(
@@ -65,26 +69,27 @@ internal fun UjingAuthLoginForm(
   modifier: Modifier = Modifier,
 ) {
   Column(
-    modifier = modifier.verticalScroll(rememberScrollState()),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    modifier = modifier.verticalScroll(
+      state = rememberScrollState(),
+      flingBehavior = MochiScrollDefaults.flingBehavior(),
+    ),
+    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Surface(
-      shape = RoundedCornerShape(16.dp),
-      color = MaterialTheme.colorScheme.surfaceContainer,
-      modifier = Modifier.fillMaxWidth(),
-    ) {
+    TguMochiHeroStage(
+      eyebrow = "U 净校园生活",
+      headline = "登录账号",
+      subtitle = "绑定手机号后可管理全校洗烘、饮水、洗浴与吹风设备",
+    )
+
+    TguMochiListCard(showDividers = false) {
       Column(
-        modifier = Modifier.padding(14.dp),
+        modifier = Modifier.padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Text(
-          text = "U 净手机号验证码登录",
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        )
-        OutlinedTextField(
+        MochiTextField(
           value = mobile,
           onValueChange = { onMobileChange(it.filter(Char::isDigit).take(11)) },
-          label = { Text("手机号") },
+          placeholder = "手机号",
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
           modifier = Modifier.fillMaxWidth(),
@@ -94,22 +99,23 @@ internal fun UjingAuthLoginForm(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          OutlinedTextField(
+          MochiTextField(
             value = captcha,
             onValueChange = { onCaptchaChange(it.filter(Char::isDigit).take(6)) },
-            label = { Text("短信验证码") },
+            placeholder = "短信验证码",
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(1f),
           )
-          FilledTonalButton(
+          MochiButton(
             onClick = onSendCaptcha,
             enabled = !loading && mobile.length == 11 && cooldownSec == 0,
+            style = MochiButtonStyle.Tonal,
           ) {
-            Text(if (cooldownSec > 0) "${cooldownSec}s" else "获取验证码")
+            Text(if (cooldownSec > 0) "${cooldownSec}s" else "获取验证码", maxLines = 1, softWrap = false)
           }
         }
-        Button(
+        MochiButton(
           onClick = onLogin,
           enabled = !loading && mobile.length == 11 && captcha.length >= 4,
           modifier = Modifier.fillMaxWidth(),
@@ -119,13 +125,12 @@ internal fun UjingAuthLoginForm(
       }
     }
 
-    OutlinedButton(
+    MochiButton(
       onClick = onOpenOfficialUjing,
+      style = MochiButtonStyle.Tonal,
       modifier = Modifier.fillMaxWidth(),
     ) {
-      Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-      Spacer(modifier = Modifier.width(6.dp))
-      Text("直接打开官方 U 净 App / 小程序")
+      Text("直接打开官方 U 净 App / 小程序", maxLines = 1, softWrap = false)
     }
 
     if (bottomContentPadding > 0.dp) {
@@ -151,177 +156,122 @@ internal fun UjingDialogsHost(
   onDismissRecharge: () -> Unit,
   onSubmitRecharge: (UjingRechargeItem) -> Unit,
 ) {
-  val semantic = MaterialTheme.tguSemanticColors
-
   pendingConfirmAction?.let { (confirmTitle, confirmMessage, onConfirm) ->
-    AlertDialog(
+    TguMochiConfirmDialog(
+      visible = true,
+      title = confirmTitle,
+      message = confirmMessage,
+      confirmLabel = "确认",
+      onConfirm = {
+        onDismissConfirm()
+        onConfirm()
+      },
       onDismissRequest = onDismissConfirm,
-      title = { Text(confirmTitle) },
-      text = {
-        Text(
-          text = confirmMessage,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      },
-      confirmButton = {
-        Button(
-          onClick = {
-            onDismissConfirm()
-            onConfirm()
-          },
-        ) {
-          Text("确认")
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = onDismissConfirm) {
-          Text("取消")
-        }
-      },
     )
   }
 
   renamingDevice?.let { (devId, _) ->
-    AlertDialog(
-      onDismissRequest = onDismissRename,
-      title = { Text("设置设备备注") },
-      text = {
-        OutlinedTextField(
+    TguMochiSheet(
+      visible = true,
+      title = "设置设备备注",
+      onDismiss = onDismissRename,
+      detents = listOf(MochiSheetDetent.Medium),
+      initialDetent = MochiSheetDetent.Medium,
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        MochiTextField(
           value = renameDraft,
           onValueChange = { onRenameDraftChange(it.take(30)) },
-          label = { Text("自定义名称（如：东苑5号楼3层1号机）") },
+          placeholder = "自定义名称（如：东苑5号楼3层1号机）",
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
         )
-      },
-      confirmButton = {
-        Button(
+        MochiButton(
           onClick = { onConfirmRename(devId, renameDraft.trim()) },
           enabled = renameDraft.isNotBlank(),
+          modifier = Modifier.fillMaxWidth(),
         ) {
-          Text("保存")
+          Text("保存备注")
         }
-      },
-      dismissButton = {
-        TextButton(onClick = onDismissRename) { Text("取消") }
-      },
-    )
+      }
+    }
   }
 
   if (uiState.rechargeDialogOpen) {
     val selectedItem = uiState.rechargeItems.firstOrNull { it.itemId == selectedRechargeItemId }
       ?: uiState.rechargeItems.firstOrNull()
-    AlertDialog(
-      onDismissRequest = { if (!uiState.rechargeLoading) onDismissRecharge() },
-      title = { Text("U 净小票余额充值") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text(
-            text = "当前余额：${balance?.totalBalance?.formatYuan() ?: "--"}（全校洗烘、饮水、洗浴通用）",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          if (!uiState.rechargeError.isNullOrBlank()) {
-            Surface(
-              shape = RoundedCornerShape(10.dp),
-              color = MaterialTheme.colorScheme.errorContainer,
-              contentColor = MaterialTheme.colorScheme.onErrorContainer,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text(
-                text = uiState.rechargeError,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+    TguMochiSheet(
+      visible = true,
+      title = "小票余额充值",
+      onDismiss = { if (!uiState.rechargeLoading) onDismissRecharge() },
+      detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+      initialDetent = MochiSheetDetent.Medium,
+    ) {
+      Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        TguMochiSheetHeroStage(
+          eyebrow = "当前余额",
+          headline = balance?.totalBalance?.formatYuan() ?: "--",
+          subtitle = "全校洗烘 · 饮水 · 洗浴通用",
+        )
+        if (!uiState.rechargeError.isNullOrBlank()) {
+          MochiSurface(
+            shape = MochiRoundedRectangle(14.dp),
+            color = MochiTheme.colorScheme.errorContainer,
+            contentColor = MochiTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = uiState.rechargeError,
+              style = MochiTheme.textStyles.bodySmall,
+              color = MochiTheme.colorScheme.onErrorContainer,
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+          }
+        }
+        if (uiState.rechargeLoading && uiState.rechargeItems.isEmpty()) {
+          TguMochiListSection(header = "官方充值档位") {
+            TguMochiListRow(
+              title = "正在拉取官方充值档位…",
+              loading = true,
+            )
+          }
+        } else if (uiState.rechargeItems.isNotEmpty()) {
+          TguMochiListSection(header = "选择充值档位") {
+            uiState.rechargeItems.forEach { item ->
+              val picked = selectedItem?.itemId == item.itemId
+              TguMochiListRow(
+                title = MoneyFen(item.amountFen).formatYuan(),
+                subtitle = item.tag.takeIf { it.isNotBlank() },
+                checked = picked,
+                enabled = !uiState.rechargeLoading,
+                onClick = { onSelectRechargeItem(item.itemId) },
               )
             }
           }
-          if (uiState.rechargeLoading && uiState.rechargeItems.isEmpty()) {
-            Row(
-              modifier = Modifier.padding(vertical = 12.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-              Text("正在拉取官方充值档位…", style = MaterialTheme.typography.bodySmall)
+          MochiButton(
+            onClick = { selectedItem?.let(onSubmitRecharge) },
+            enabled = selectedItem != null && !uiState.rechargeLoading,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            if (uiState.rechargeLoading) {
+              MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
+              Spacer(modifier = Modifier.width(6.dp))
             }
-          } else if (uiState.rechargeItems.isNotEmpty()) {
-            uiState.rechargeItems.chunked(2).forEach { pair ->
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                pair.forEach { item ->
-                  val picked = selectedItem?.itemId == item.itemId
-                  Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (picked) {
-                      MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                      MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    contentColor = if (picked) {
-                      MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                      MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier
-                      .weight(1f)
-                      .clip(RoundedCornerShape(14.dp))
-                      .clickable(enabled = !uiState.rechargeLoading) { onSelectRechargeItem(item.itemId) },
-                  ) {
-                    Column(
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                      horizontalAlignment = Alignment.CenterHorizontally,
-                      verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                      Text(
-                        text = MoneyFen(item.amountFen).formatYuan(),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (picked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                      )
-                      if (item.tag.isNotBlank()) {
-                        Text(
-                          text = item.tag,
-                          style = MaterialTheme.typography.labelSmall,
-                          color = if (picked) MaterialTheme.colorScheme.primary else semantic.success,
-                          maxLines = 1,
-                          overflow = TextOverflow.Ellipsis,
-                        )
-                      }
-                    }
-                  }
-                }
-                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-              }
-            }
-          } else {
-            OutlinedButton(
-              onClick = onOpenRecharge,
-              modifier = Modifier.fillMaxWidth(),
-            ) {
-              Text("重试加载充值档位")
-            }
+            Text(selectedItem?.let { "支付宝充 ${MoneyFen(it.amountFen).formatYuan()}" } ?: "支付宝充值")
+          }
+        } else {
+          MochiButton(
+            onClick = onOpenRecharge,
+            style = MochiButtonStyle.Tonal,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("重试加载充值档位")
           }
         }
-      },
-      confirmButton = {
-        Button(
-          onClick = { selectedItem?.let(onSubmitRecharge) },
-          enabled = selectedItem != null && !uiState.rechargeLoading,
-        ) {
-          if (uiState.rechargeLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(modifier = Modifier.width(6.dp))
-          }
-          Text(selectedItem?.let { "支付宝充 ${MoneyFen(it.amountFen).formatYuan()}" } ?: "支付宝充值")
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = onDismissRecharge, enabled = !uiState.rechargeLoading) { Text("取消") }
-      },
-    )
+      }
+    }
   }
 }
 
@@ -332,100 +282,45 @@ internal fun UjingRecentOrdersCard(
   loading: Boolean,
   onRefresh: () -> Unit,
 ) {
-  Surface(
-    shape = RoundedCornerShape(16.dp),
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column(
-      modifier = Modifier.padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = title,
-          style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+  TguMochiListSection(header = title) {
+    if (orders.isEmpty()) {
+      TguMochiListRow(
+        title = if (loading) "正在拉取最近账单…" else "暂无最近账单记录",
+        loading = loading,
+      )
+    } else {
+      orders.take(8).forEach { order ->
+        val primaryTitle = listOfNotNull(
+          order.storeName.takeIf { it.isNotBlank() },
+          order.deviceNo.takeIf { it.isNotBlank() }?.let { "${it}号机" },
+        ).joinToString(" ").ifBlank { order.statusText.ifBlank { title.removePrefix("最近") } }
+        val meta = listOfNotNull(
+          order.statusText.takeIf { it.isNotBlank() && it != primaryTitle },
+          order.extraMeta.takeIf { it.isNotBlank() },
+          order.timeText.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        TguMochiListRow(
+          title = primaryTitle,
+          subtitle = meta.takeIf { it.isNotBlank() },
+          value = order.amountText.takeIf { it.isNotBlank() },
         )
-        TextButton(
-          onClick = onRefresh,
-          enabled = !loading,
-        ) {
-          if (loading) {
-            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-            Spacer(modifier = Modifier.width(6.dp))
-          } else {
-            Icon(Icons.Rounded.Refresh, contentDescription = "刷新账单", modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(4.dp))
-          }
-          Text(if (loading) "同步中…" else "刷新")
-        }
-      }
-      if (orders.isEmpty()) {
-        Text(
-          text = if (loading) "正在拉取最近账单…" else "暂无最近账单记录",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      } else {
-        orders.take(8).forEach { order ->
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-              ) {
-                val primaryTitle = listOfNotNull(
-                  order.storeName.takeIf { it.isNotBlank() },
-                  order.deviceNo.takeIf { it.isNotBlank() }?.let { "${it}号机" },
-                ).joinToString(" · ").ifBlank { order.statusText.ifBlank { title.removePrefix("最近") } }
-                Text(
-                  text = primaryTitle,
-                  style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                val meta = listOfNotNull(
-                  order.statusText.takeIf { it.isNotBlank() && it != primaryTitle },
-                  order.extraMeta.takeIf { it.isNotBlank() },
-                  order.timeText.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (meta.isNotBlank()) {
-                  Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              }
-              if (order.amountText.isNotBlank()) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                  text = order.amountText,
-                  style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                  color = MaterialTheme.colorScheme.primary,
-                )
-              }
-            }
-          }
-        }
       }
     }
+    TguMochiListRow(
+      title = if (loading) "正在同步账单…" else "刷新$title",
+      leading = {
+        TguIcon(
+          name = TguIconNames.REFRESH,
+          contentDescription = null,
+          tint = MochiTheme.colorScheme.onSurfaceVariant,
+          size = 18.dp,
+        )
+      },
+      leadingStyle = MochiListLeadingStyle.Symbol,
+      loading = loading,
+      enabled = !loading,
+      onClick = onRefresh,
+    )
   }
 }
 
@@ -440,70 +335,71 @@ internal fun SavedDeviceManageRow(
   onRename: () -> Unit,
   onDelete: () -> Unit,
 ) {
-  Surface(
-    shape = RoundedCornerShape(14.dp),
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    modifier = Modifier
-      .fillMaxWidth()
-      .clip(RoundedCornerShape(14.dp))
-      .clickable(onClick = onReconnect),
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-      horizontalArrangement = Arrangement.SpaceBetween,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = device.label,
-          style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = if (isIdleWatched) "$actionHint · 空闲盯梢中" else actionHint,
-          style = MaterialTheme.typography.labelSmall,
-          color = if (isIdleWatched) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      if (onToggleIdleWatch != null) {
-        IconButton(onClick = onToggleIdleWatch, modifier = Modifier.size(40.dp)) {
-          Icon(
-            imageVector = if (isIdleWatched) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
-            contentDescription = if (isIdleWatched) "取消空闲盯梢" else "空闲盯梢（蹲空机）",
-            tint = if (isIdleWatched) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-          )
+  var menuExpanded by remember(device.deviceId) { mutableStateOf(false) }
+  val menuItems = remember(device.pinned) {
+    listOf(
+      MochiItem(label = "编辑备注"),
+      MochiItem(label = if (device.pinned) "取消置顶" else "置顶常用"),
+      MochiItem(label = "删除设备"),
+    ).toImmutableList()
+  }
+  val subtitleText = buildString {
+    append(actionHint)
+    if (device.pinned) append(" · 已置顶")
+  }
+
+  TguMochiListRow(
+    title = device.label,
+    subtitle = subtitleText,
+    onClick = onReconnect,
+    status = if (isIdleWatched) {
+      { TguMochiStatusChip(text = "盯梢中", tone = TguMochiTone.PRIMARY) }
+    } else {
+      null
+    },
+    trailing = {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onToggleIdleWatch != null) {
+          MochiIconButton(
+            onClick = onToggleIdleWatch,
+            size = MochiButtonDefaults.IconSizeSmall,
+            style = MochiButtonStyle.Text,
+          ) {
+            TguIcon(
+              name = if (isIdleWatched) TguIconNames.BELL else TguIconNames.BELL_OFF,
+              contentDescription = if (isIdleWatched) "取消空闲盯梢" else "空闲盯梢（蹲空机）",
+              tint = if (isIdleWatched) MochiTheme.colorScheme.primary else MochiTheme.colorScheme.onSurfaceVariant,
+              size = 18.dp,
+            )
+          }
+        }
+        MochiDropdown(
+          expanded = menuExpanded,
+          onExpandedChange = { menuExpanded = it },
+          items = menuItems,
+          onItemClick = { idx ->
+            menuExpanded = false
+            when (idx) {
+              0 -> onRename()
+              1 -> onTogglePin()
+              2 -> onDelete()
+            }
+          },
+        ) {
+          MochiIconButton(
+            onClick = { menuExpanded = true },
+            size = MochiButtonDefaults.IconSizeSmall,
+            style = MochiButtonStyle.Text,
+          ) {
+            TguIcon(
+              name = TguIconNames.MORE,
+              contentDescription = "设备操作",
+              tint = MochiTheme.colorScheme.onSurfaceVariant,
+              size = 18.dp,
+            )
+          }
         }
       }
-      IconButton(onClick = onRename, modifier = Modifier.size(40.dp)) {
-        Icon(
-          imageVector = Icons.Rounded.Edit,
-          contentDescription = "编辑备注",
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(18.dp),
-        )
-      }
-      IconButton(onClick = onTogglePin, modifier = Modifier.size(40.dp)) {
-        Icon(
-          imageVector = Icons.Rounded.PushPin,
-          contentDescription = if (device.pinned) "取消置顶" else "置顶常用",
-          tint = if (device.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(18.dp),
-        )
-      }
-      IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-        Icon(
-          imageVector = Icons.Rounded.DeleteOutline,
-          contentDescription = "删除设备",
-          tint = MaterialTheme.colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(18.dp),
-        )
-      }
-    }
-  }
+    },
+  )
 }

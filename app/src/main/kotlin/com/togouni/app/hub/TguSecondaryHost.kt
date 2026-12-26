@@ -1,68 +1,25 @@
 package com.togouni.app.hub
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.AssignmentTurnedIn
-import androidx.compose.material.icons.rounded.AutoGraph
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.EventSeat
-import androidx.compose.material.icons.rounded.FactCheck
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.KeyOff
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.LocalLaundryService
-import androidx.compose.material.icons.rounded.LocalShipping
-import androidx.compose.material.icons.rounded.MeetingRoom
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Shower
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Sync
-import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.togouni.app.card.CampusCardSheetContent
 import com.togouni.app.chaoxing.ChaoxingHubSheetContent
@@ -71,25 +28,53 @@ import com.togouni.app.parcel.ParcelHubContent
 import com.togouni.app.parcel.ParcelIdentityLauncher
 import com.togouni.app.parcel.ParcelIdentitySlot
 import com.togouni.app.parcel.ParcelSilentSyncDiagDialog
+import com.togouni.app.parcel.ParcelSilentSyncWebHost
+import com.togouni.app.parcel.rememberParcelSilentSyncController
 import com.togouni.app.timetable.JwxsSecondaryContent
 import com.togouni.app.ujing.UJING_HUB_TAB_ORDER
 import com.togouni.app.ujing.UjingHubSheetContent
-import com.togouni.core.designsystem.components.GlassSubTab
-import com.togouni.core.designsystem.components.TguSecondaryScaffold
-import com.togouni.core.designsystem.motion.TguMotion
-import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
+import com.togouni.core.designsystem.components.TguMochiConfirmDialog
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
+import com.togouni.core.designsystem.components.TguMochiSecondaryScaffold
+import com.togouni.core.designsystem.icons.TguIcon
+import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiMotion
+import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.model.CampusConnectorId
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupDropdownItem
+import ui.feice.mochi.basic.MochiBarGroupItem
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiBarIconDropdown
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiItem
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSheetDetent
+import ui.feice.mochi.basic.MochiTabItem
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text as MochiText
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.theme.MochiTheme
 
 /**
- * In-window full-screen secondary page host launched from [CampusHubTab].
- * Keeps [TguAppShell] lean while providing unified PredictiveBack, [FloatingSubTabBar],
- * top-bar overflow menus, and non-occluded bottom clearance across all campus services.
+ * Route content renderer for secondary campus services pushed onto the root [ui.feice.mochi.navigation.MochiNavHost].
+ * System predictive back and full-screen swipe-back are owned by [ui.feice.mochi.navigation.MochiNavHost];
+ * legacy [TguSecondaryScaffold] instances therefore keep `backEnabled = false` to avoid competing back handlers.
  */
 @Composable
-internal fun TguSecondaryHost(
+internal fun TguSecondaryRouteContent(
+  activeService: CampusConnectorId,
   state: TguHubUiState,
-  hasOpenModalSheet: Boolean,
+  onNavigateBack: () -> Unit,
   navActions: TguNavAndPrefsActions,
   jwxsActions: TguJwxsActions,
   cardActions: TguCardAndPayActions,
@@ -98,75 +83,101 @@ internal fun TguSecondaryHost(
   parcelActions: TguParcelActions,
   onJumpToTimetable: () -> Unit,
 ) {
-  val tier = LocalTguPerformanceTier.current
-  var lastRenderedService by remember { mutableStateOf(state.activeSecondaryService) }
-  LaunchedEffect(state.activeSecondaryService) {
-    if (state.activeSecondaryService != null) {
-      lastRenderedService = state.activeSecondaryService
-    }
+  when (activeService) {
+    CampusConnectorId.WXYKT -> WxyktSecondaryScreen(
+      state = state,
+      backEnabled = false,
+      isDismissing = false,
+      statusBanner = null,
+      onDismissBanner = navActions.onDismissBanner,
+      onNavigateBack = onNavigateBack,
+      cardActions = cardActions,
+    )
+    CampusConnectorId.UJING -> UjingSecondaryScreen(
+      state = state,
+      backEnabled = false,
+      isDismissing = false,
+      statusBanner = null,
+      onDismissBanner = navActions.onDismissBanner,
+      onNavigateBack = onNavigateBack,
+      ujingActions = ujingActions,
+    )
+    CampusConnectorId.CHAOXING -> ChaoxingSecondaryScreen(
+      state = state,
+      backEnabled = false,
+      isDismissing = false,
+      statusBanner = null,
+      onDismissBanner = navActions.onDismissBanner,
+      onNavigateBack = onNavigateBack,
+      chaoxingActions = chaoxingActions,
+    )
+    CampusConnectorId.JWXS -> JwxsSecondaryScreen(
+      state = state,
+      backEnabled = false,
+      isDismissing = false,
+      statusBanner = null,
+      onDismissBanner = navActions.onDismissBanner,
+      onNavigateBack = onNavigateBack,
+      jwxsActions = jwxsActions,
+      onJumpToTimetable = onJumpToTimetable,
+      onOpenChaoxingUrl = chaoxingActions.onOpenOfficialChaoxing,
+    )
+    CampusConnectorId.PARCEL -> ParcelSecondaryScreen(
+      state = state,
+      backEnabled = false,
+      isDismissing = false,
+      statusBanner = null,
+      onDismissBanner = navActions.onDismissBanner,
+      onNavigateBack = onNavigateBack,
+      onShowBanner = navActions.onShowBanner,
+      parcelActions = parcelActions,
+    )
+  }
+}
+
+/**
+ * Single-flight pager tab controller shared by all pager-backed secondary workbenches.
+ * Eliminates MochiTabBar indicator bounce on tap jumps while smoothly animating across both
+ * adjacent and non-adjacent tabs using [TguMochiMotion.page] (honoring [rememberTguMotionPolicy]).
+ */
+@Composable
+private fun rememberSecondaryPagerSelection(
+  pagerState: PagerState,
+  lastIndex: Int,
+): Pair<Int, (Int) -> Unit> {
+  val scope = rememberCoroutineScope()
+  val motionPolicy = rememberTguMotionPolicy()
+  var pendingTapTarget by remember { mutableStateOf<Int?>(null) }
+  var scrollJob by remember { mutableStateOf<Job?>(null) }
+
+  LaunchedEffect(pagerState) {
+    snapshotFlow { pagerState.isScrollInProgress }
+      .distinctUntilChanged()
+      .collect { scrolling ->
+        if (!scrolling && scrollJob?.isActive != true) {
+          pendingTapTarget = null
+        }
+      }
   }
 
-  AnimatedVisibility(
-    visible = state.activeSecondaryService != null,
-    enter = TguMotion.secondaryEnter(tier),
-    exit = TguMotion.secondaryExit(tier),
-  ) {
-    val activeService = state.activeSecondaryService ?: lastRenderedService ?: return@AnimatedVisibility
-    val bannerMessage = if (hasOpenModalSheet) null else state.statusBanner
-    val backEnabled = !state.isPayCodeOpen
-    val isDismissing = state.activeSecondaryService == null
-
-    when (activeService) {
-      CampusConnectorId.WXYKT -> WxyktSecondaryScreen(
-        state = state,
-        backEnabled = backEnabled,
-        isDismissing = isDismissing,
-        statusBanner = bannerMessage,
-        onDismissBanner = navActions.onDismissBanner,
-        onNavigateBack = navActions.onDismissSecondaryService,
-        cardActions = cardActions,
-      )
-      CampusConnectorId.UJING -> UjingSecondaryScreen(
-        state = state,
-        backEnabled = backEnabled,
-        isDismissing = isDismissing,
-        statusBanner = bannerMessage,
-        onDismissBanner = navActions.onDismissBanner,
-        onNavigateBack = navActions.onDismissSecondaryService,
-        ujingActions = ujingActions,
-      )
-      CampusConnectorId.CHAOXING -> ChaoxingSecondaryScreen(
-        state = state,
-        backEnabled = backEnabled,
-        isDismissing = isDismissing,
-        statusBanner = bannerMessage,
-        onDismissBanner = navActions.onDismissBanner,
-        onNavigateBack = navActions.onDismissSecondaryService,
-        chaoxingActions = chaoxingActions,
-      )
-      CampusConnectorId.JWXS -> JwxsSecondaryScreen(
-        state = state,
-        backEnabled = backEnabled,
-        isDismissing = isDismissing,
-        statusBanner = bannerMessage,
-        onDismissBanner = navActions.onDismissBanner,
-        onNavigateBack = navActions.onDismissSecondaryService,
-        jwxsActions = jwxsActions,
-        onJumpToTimetable = onJumpToTimetable,
-        onOpenChaoxingUrl = chaoxingActions.onOpenOfficialChaoxing,
-      )
-      CampusConnectorId.PARCEL -> ParcelSecondaryScreen(
-        state = state,
-        backEnabled = backEnabled,
-        isDismissing = isDismissing,
-        statusBanner = bannerMessage,
-        onDismissBanner = navActions.onDismissBanner,
-        onNavigateBack = navActions.onDismissSecondaryService,
-        onShowBanner = navActions.onShowBanner,
-        parcelActions = parcelActions,
-      )
+  val selectedIndex = (pendingTapTarget ?: pagerState.currentPage).coerceIn(0, lastIndex)
+  val selectTab: (Int) -> Unit = { rawIdx ->
+    val idx = rawIdx.coerceIn(0, lastIndex)
+    pendingTapTarget = idx
+    scrollJob?.cancel()
+    scrollJob = scope.launch {
+      try {
+        if (motionPolicy.enablePageMotion) {
+          pagerState.animateScrollToPage(idx, animationSpec = TguMochiMotion.page)
+        } else {
+          pagerState.scrollToPage(idx)
+        }
+      } finally {
+        if (pendingTapTarget == idx) pendingTapTarget = null
+      }
     }
   }
+  return selectedIndex to selectTab
 }
 
 @Composable
@@ -183,80 +194,88 @@ private fun WxyktSecondaryScreen(
     initialPage = state.campusCardLastSection.coerceIn(0, 2),
     pageCount = { 3 },
   )
-  val scope = rememberCoroutineScope()
+  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(pagerState, lastIndex = 2)
   var forceShowLogin by remember { mutableStateOf(false) }
   var showOverflowMenu by remember { mutableStateOf(false) }
 
   val subTabs = remember(state.transactions.size) {
-    listOf(
-      GlassSubTab("electricity", "宿舍电费", Icons.Rounded.Bolt),
-      GlassSubTab("turnover", "消费流水", Icons.AutoMirrored.Rounded.ReceiptLong, badgeCount = state.transactions.size),
-      GlassSubTab("more", "更多业务", Icons.Rounded.CreditCard),
+    persistentListOf(
+      MochiTabItem(
+        label = "宿舍电费",
+        selectedIcon = { tint -> TguIcon(TguIconNames.ELECTRICITY, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.ELECTRICITY, null, tint = tint) },
+      MochiTabItem(
+        label = "消费流水",
+        badge = if (state.transactions.isNotEmpty()) "" else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.RECEIPT, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.RECEIPT, null, tint = tint) },
+      MochiTabItem(
+        label = "更多业务",
+        selectedIcon = { tint -> TguIcon(TguIconNames.CAMPUS_CARD, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.CAMPUS_CARD, null, tint = tint) },
     )
   }
 
-  TguSecondaryScaffold(
+  val overflowItems = remember(forceShowLogin) {
+    persistentListOf(
+      MochiItem(
+        label = "极速付款码",
+        icon = { tint -> TguIcon(TguIconNames.PAY_CODE, null, size = 18.dp, tint = tint) },
+        onClick = cardActions.onOpenPayCode,
+      ),
+      MochiItem(
+        label = "校园身份码",
+        icon = { tint -> TguIcon(TguIconNames.AUTH_CODE, null, size = 18.dp, tint = tint) },
+        onClick = cardActions.onOpenAuthCode,
+      ),
+      MochiItem(
+        label = if (forceShowLogin) "返回一卡通主页" else "切换一卡通账号",
+        icon = { tint -> TguIcon(TguIconNames.SWAP, null, size = 18.dp, tint = tint) },
+        onClick = { forceShowLogin = !forceShowLogin },
+      ),
+    )
+  }
+
+  TguMochiSecondaryScaffold(
     title = "校园一卡通",
     subtitle = if (state.isWxyktAuthenticated) {
-      state.wallet?.totalAssets?.formatYuan()?.let { "总余额 $it" } ?: "电费 · 消费流水 · 离线校园码"
+      state.wallet?.totalAssets?.formatYuan()?.let { "余额 $it" } ?: "电费、流水与校园码"
     } else {
-      "绑定天工大一卡通"
+      "绑定校园一卡通"
     },
     onNavigateBack = onNavigateBack,
-    backEnabled = backEnabled,
-    isDismissing = isDismissing,
     subTabs = subTabs,
-    selectedSubTabIndex = pagerState.targetPage.coerceIn(0, 2),
+    selectedSubTabIndex = selectedSubTab,
     onSelectSubTab = { idx ->
       cardActions.onSelectCampusCardSection(idx)
-      scope.launch {
-        pagerState.animateScrollToPage(idx, animationSpec = tween(200, easing = FastOutSlowInEasing))
-      }
+      selectPagerTab(idx)
     },
     showSubTabBar = state.isWxyktAuthenticated && !forceShowLogin,
-    statusBanner = statusBanner,
-    onDismissBanner = onDismissBanner,
     trailingActions = {
       if (state.isWxyktAuthenticated) {
-        IconButton(onClick = cardActions.onRefreshWxykt, enabled = !state.wxyktLoading) {
-          if (state.wxyktLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-          } else {
-            Icon(Icons.Rounded.Refresh, contentDescription = "刷新一卡通")
-          }
-        }
-        Box {
-          IconButton(onClick = { showOverflowMenu = true }) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "更多一卡通操作")
-          }
-          DropdownMenu(
-            expanded = showOverflowMenu,
-            onDismissRequest = { showOverflowMenu = false },
+        MochiBarGroup {
+          MochiBarGroupItem(
+            onClick = cardActions.onRefreshWxykt,
+            enabled = !state.wxyktLoading,
+            contentKey = "wxykt.refresh",
           ) {
-            DropdownMenuItem(
-              text = { Text("极速付款码") },
-              leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                cardActions.onOpenPayCode()
-              },
-            )
-            DropdownMenuItem(
-              text = { Text("校园身份码") },
-              leadingIcon = { Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                cardActions.onOpenAuthCode()
-              },
-            )
-            DropdownMenuItem(
-              text = { Text(if (forceShowLogin) "返回一卡通主页" else "切换一卡通账号") },
-              leadingIcon = { Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                forceShowLogin = !forceShowLogin
-              },
-            )
+            if (state.wxyktLoading) {
+              MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+            } else {
+              TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新一卡通")
+            }
+          }
+          MochiBarGroupDropdownItem(
+            expanded = showOverflowMenu,
+            onExpandedChange = { showOverflowMenu = it },
+            items = overflowItems,
+            onItemClick = { idx ->
+              showOverflowMenu = false
+              overflowItems.getOrNull(idx)?.onClick?.invoke()
+            },
+            contentKey = "wxykt.more",
+          ) {
+            TguIcon(name = TguIconNames.MORE, contentDescription = "更多一卡通操作")
           }
         }
       }
@@ -287,7 +306,6 @@ private fun WxyktSecondaryScreen(
       onRefresh = cardActions.onRefreshWxykt,
       onLoadMonthlyHistory = cardActions.onLoadWxyktMonthlyHistory,
       onClearMonthlyHistory = cardActions.onClearWxyktMonthlyHistory,
-      // In-window PayCodeOverlay renders above TguSecondaryScaffold; do NOT dismiss secondary screen.
       onOpenPayCode = cardActions.onOpenPayCode,
       onOpenAuthCode = cardActions.onOpenAuthCode,
       onStartElectricityPicker = cardActions.onStartElectricityPicker,
@@ -336,7 +354,7 @@ private fun JwxsSecondaryScreen(
     initialPage = state.jwxsLastSection.coerceIn(0, 3),
     pageCount = { 4 },
   )
-  val scope = rememberCoroutineScope()
+  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(pagerState, lastIndex = 3)
   var showOverflowMenu by remember { mutableStateOf(false) }
 
   val hasJwxsData = state.courses.isNotEmpty() ||
@@ -349,80 +367,99 @@ private fun JwxsSecondaryScreen(
   }
 
   val subTabs = remember(state.jwxsAcademic.grades.size, upcomingJwxsExamCount) {
-    listOf(
-      GlassSubTab("overview", "概览", Icons.Rounded.Dashboard, badgeCount = upcomingJwxsExamCount),
-      GlassSubTab("grades", "成绩", Icons.Rounded.AutoGraph, badgeCount = state.jwxsAcademic.grades.size),
-      GlassSubTab("plan", "方案", Icons.Rounded.School),
-      GlassSubTab("rooms", "教室", Icons.Rounded.MeetingRoom),
+    persistentListOf(
+      MochiTabItem(
+        label = "概览",
+        badge = if (upcomingJwxsExamCount > 0) "" else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.CAMPUS, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.CAMPUS, null, tint = tint) },
+      MochiTabItem(
+        label = "成绩",
+        badge = if (state.jwxsAcademic.grades.isNotEmpty()) "" else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.TREND, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.TREND, null, tint = tint) },
+      MochiTabItem(
+        label = "方案",
+        selectedIcon = { tint -> TguIcon(TguIconNames.JWXS, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.JWXS, null, tint = tint) },
+      MochiTabItem(
+        label = "教室",
+        selectedIcon = { tint -> TguIcon(TguIconNames.FREE_CLASSROOM, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.FREE_CLASSROOM, null, tint = tint) },
     )
   }
 
-  TguSecondaryScaffold(
+  val overflowItems = remember(
+    state.jwxsAcademic.expansionLoading,
+    state.jwxsRememberCredentials,
+    state.developerModeEnabled,
+    state.jwxsAcademic.diagLoading,
+  ) {
+    buildList {
+      add(
+        MochiItem(
+          label = "同步成绩与培养方案",
+          icon = { tint -> TguIcon(TguIconNames.REFRESH, null, size = 18.dp, tint = tint) },
+          onClick = { if (!state.jwxsAcademic.expansionLoading) jwxsActions.onSyncJwxsAcademicExpansion() },
+        ),
+      )
+      if (state.jwxsRememberCredentials) {
+        add(
+          MochiItem(
+            label = "清除本机记住的教务密码",
+            destructive = true,
+            icon = { tint -> TguIcon(TguIconNames.KEY, null, size = 18.dp, tint = tint) },
+            onClick = { jwxsActions.onToggleJwxsRememberCredentials(false) },
+          ),
+        )
+      }
+      if (state.developerModeEnabled) {
+        add(
+          MochiItem(
+            label = if (state.jwxsAcademic.diagLoading) "正在检测教务连接…" else "教务数据连接检测",
+            icon = { tint -> TguIcon(TguIconNames.BUG, null, size = 18.dp, tint = tint) },
+            onClick = { if (!state.jwxsAcademic.diagLoading) jwxsActions.onDiagnoseJwxsAcademic() },
+          ),
+        )
+      }
+    }.toImmutableList()
+  }
+
+  TguMochiSecondaryScaffold(
     title = "教务系统",
-    subtitle = state.termCode.ifBlank { "天津工业大学教务系统" },
+    subtitle = state.termCode.ifBlank { "天工大教务" },
     onNavigateBack = onNavigateBack,
-    backEnabled = backEnabled,
-    isDismissing = isDismissing,
     subTabs = subTabs,
-    selectedSubTabIndex = pagerState.targetPage.coerceIn(0, 3),
+    selectedSubTabIndex = selectedSubTab,
     onSelectSubTab = { idx ->
       jwxsActions.onSelectJwxsSection(idx)
-      scope.launch {
-        pagerState.animateScrollToPage(idx, animationSpec = tween(200, easing = FastOutSlowInEasing))
-      }
+      selectPagerTab(idx)
     },
     showSubTabBar = hasJwxsData,
-    statusBanner = statusBanner,
-    onDismissBanner = onDismissBanner,
     trailingActions = {
-      IconButton(
-        onClick = jwxsActions.onTriggerJwxsSync,
-        enabled = !state.jwxsLoading && !state.jwxsAcademic.expansionLoading,
-      ) {
-        if (state.jwxsLoading || state.jwxsAcademic.expansionLoading) {
-          CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-          Icon(Icons.Rounded.Refresh, contentDescription = "同步教务")
-        }
-      }
-      Box {
-        IconButton(onClick = { showOverflowMenu = true }) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "更多教务操作")
-        }
-        DropdownMenu(
-          expanded = showOverflowMenu,
-          onDismissRequest = { showOverflowMenu = false },
+      MochiBarGroup {
+        MochiBarGroupItem(
+          onClick = jwxsActions.onTriggerJwxsSync,
+          enabled = !state.jwxsLoading && !state.jwxsAcademic.expansionLoading,
+          contentKey = "jwxs.refresh",
         ) {
-          DropdownMenuItem(
-            text = { Text("同步成绩与培养方案") },
-            leadingIcon = { Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            enabled = !state.jwxsAcademic.expansionLoading,
-            onClick = {
-              showOverflowMenu = false
-              jwxsActions.onSyncJwxsAcademicExpansion()
-            },
-          )
-          if (state.jwxsRememberCredentials) {
-            DropdownMenuItem(
-              text = { Text("清除本机记住的教务密码") },
-              leadingIcon = { Icon(Icons.Rounded.KeyOff, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                jwxsActions.onToggleJwxsRememberCredentials(false)
-              },
-            )
+          if (state.jwxsLoading || state.jwxsAcademic.expansionLoading) {
+            MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+          } else {
+            TguIcon(name = TguIconNames.REFRESH, contentDescription = "同步教务")
           }
-          if (state.developerModeEnabled) {
-            DropdownMenuItem(
-              text = { Text(if (state.jwxsAcademic.diagLoading) "正在检测教务连接…" else "教务数据连接检测") },
-              leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              enabled = !state.jwxsAcademic.diagLoading,
-              onClick = {
-                showOverflowMenu = false
-                jwxsActions.onDiagnoseJwxsAcademic()
-              },
-            )
-          }
+        }
+        MochiBarGroupDropdownItem(
+          expanded = showOverflowMenu,
+          onExpandedChange = { showOverflowMenu = it },
+          items = overflowItems,
+          onItemClick = { idx ->
+            showOverflowMenu = false
+            overflowItems.getOrNull(idx)?.onClick?.invoke()
+          },
+          contentKey = "jwxs.more",
+        ) {
+          TguIcon(name = TguIconNames.MORE, contentDescription = "更多教务操作")
         }
       }
     },
@@ -441,10 +478,10 @@ private fun JwxsSecondaryScreen(
 @Composable
 private fun UjingSecondaryScreen(
   state: TguHubUiState,
-  backEnabled: Boolean,
-  isDismissing: Boolean,
-  statusBanner: String?,
-  onDismissBanner: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") backEnabled: Boolean,
+  @Suppress("UNUSED_PARAMETER") isDismissing: Boolean,
+  @Suppress("UNUSED_PARAMETER") statusBanner: String?,
+  @Suppress("UNUSED_PARAMETER") onDismissBanner: () -> Unit,
   onNavigateBack: () -> Unit,
   ujingActions: TguUjingActions,
 ) {
@@ -453,7 +490,10 @@ private fun UjingSecondaryScreen(
     initialPage = initialIdx,
     pageCount = { UJING_HUB_TAB_ORDER.size },
   )
-  val scope = rememberCoroutineScope()
+  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(
+    pagerState,
+    lastIndex = UJING_HUB_TAB_ORDER.lastIndex,
+  )
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
 
@@ -462,73 +502,108 @@ private fun UjingSecondaryScreen(
     if (tracked > 0) tracked else if (state.activeUjingSession != null) 1 else 0
   }
   val subTabs = remember(activeTrackingCount) {
-    listOf(
-      GlassSubTab("washer", "洗烘", Icons.Rounded.LocalLaundryService),
-      GlassSubTab("water", "饮水", Icons.Rounded.WaterDrop),
-      GlassSubTab("shower", "洗浴", Icons.Rounded.Shower),
-      GlassSubTab("dryer", "吹风", Icons.Rounded.Air),
-      GlassSubTab("stats", "统计", Icons.Rounded.BarChart, badgeCount = activeTrackingCount),
+    persistentListOf(
+      MochiTabItem(
+        label = "洗烘",
+        selectedIcon = { tint -> TguIcon(TguIconNames.UJING_WASHER, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.UJING_WASHER, null, tint = tint) },
+      MochiTabItem(
+        label = "饮水",
+        selectedIcon = { tint -> TguIcon(TguIconNames.UJING_WATER, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.UJING_WATER, null, tint = tint) },
+      MochiTabItem(
+        label = "洗浴",
+        selectedIcon = { tint -> TguIcon(TguIconNames.UJING_SHOWER, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.UJING_SHOWER, null, tint = tint) },
+      MochiTabItem(
+        label = "吹风",
+        selectedIcon = { tint -> TguIcon(TguIconNames.UJING_DRYER, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.UJING_DRYER, null, tint = tint) },
+      MochiTabItem(
+        label = "统计",
+        badge = if (activeTrackingCount > 0) activeTrackingCount.toString() else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.STATS, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.STATS, null, tint = tint) },
     )
   }
 
-  TguSecondaryScaffold(
+  val overflowItems = remember(state.ujingHub.isAuthenticated, state.ujingHub.scannedWasher?.qrCode) {
+    buildList {
+      add(
+        MochiItem(
+          label = "打开官方 U 净 App / 小程序",
+          icon = { tint -> TguIcon(TguIconNames.EXTERNAL_LINK, null, size = 18.dp, tint = tint) },
+          onClick = { ujingActions.onOpenOfficialUjing(state.ujingHub.scannedWasher?.qrCode) },
+        ),
+      )
+      if (state.ujingHub.isAuthenticated) {
+        add(
+          MochiItem(
+            label = "退出 U 净账号",
+            destructive = true,
+            icon = { tint -> TguIcon(TguIconNames.LOGOUT, null, size = 18.dp, tint = tint) },
+            onClick = { showLogoutConfirm = true },
+          ),
+        )
+      }
+    }.toImmutableList()
+  }
+
+  TguMochiSecondaryScaffold(
     title = "U 净校园生活",
     subtitle = if (state.ujingHub.isAuthenticated) {
-      state.ujingHub.maskedPhone.ifBlank { "洗烘 · 饮水 · 洗浴 · 吹风 · 统计" }
+      state.ujingHub.maskedPhone.ifBlank { "洗烘与生活服务" }
     } else {
-      "洗衣房雷达 · 饮水 · 洗浴 · 吹风"
+      "洗烘、饮水、洗浴与吹风"
     },
     onNavigateBack = onNavigateBack,
-    backEnabled = backEnabled,
-    isDismissing = isDismissing,
     subTabs = subTabs,
-    selectedSubTabIndex = pagerState.targetPage.coerceIn(0, UJING_HUB_TAB_ORDER.lastIndex),
+    selectedSubTabIndex = selectedSubTab,
     onSelectSubTab = { idx ->
-      val targetTab = UJING_HUB_TAB_ORDER.getOrNull(idx) ?: return@TguSecondaryScaffold
+      val targetTab = UJING_HUB_TAB_ORDER.getOrNull(idx) ?: return@TguMochiSecondaryScaffold
       ujingActions.onSelectUjingTab(targetTab)
-      scope.launch {
-        pagerState.animateScrollToPage(idx, animationSpec = tween(200, easing = FastOutSlowInEasing))
-      }
+      selectPagerTab(idx)
     },
     showSubTabBar = state.ujingHub.isAuthenticated,
-    statusBanner = statusBanner,
-    onDismissBanner = onDismissBanner,
     trailingActions = {
       if (state.ujingHub.isAuthenticated) {
-        IconButton(onClick = ujingActions.onRefreshUjing, enabled = !state.ujingHub.loading) {
-          if (state.ujingHub.loading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-          } else {
-            Icon(Icons.Rounded.Refresh, contentDescription = "刷新 U 净")
+        MochiBarGroup {
+          MochiBarGroupItem(
+            onClick = ujingActions.onRefreshUjing,
+            enabled = !state.ujingHub.loading,
+            contentKey = "ujing.refresh",
+          ) {
+            if (state.ujingHub.loading) {
+              MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+            } else {
+              TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新 U 净")
+            }
           }
-        }
-      }
-      Box {
-        IconButton(onClick = { showOverflowMenu = true }) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "更多 U 净操作")
-        }
-        DropdownMenu(
-          expanded = showOverflowMenu,
-          onDismissRequest = { showOverflowMenu = false },
-        ) {
-          DropdownMenuItem(
-            text = { Text("打开官方 U 净 App / 小程序") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            onClick = {
+          MochiBarGroupDropdownItem(
+            expanded = showOverflowMenu,
+            onExpandedChange = { showOverflowMenu = it },
+            items = overflowItems,
+            onItemClick = { idx ->
               showOverflowMenu = false
-              ujingActions.onOpenOfficialUjing(state.ujingHub.scannedWasher?.qrCode)
+              overflowItems.getOrNull(idx)?.onClick?.invoke()
             },
-          )
-          if (state.ujingHub.isAuthenticated) {
-            DropdownMenuItem(
-              text = { Text("退出 U 净账号") },
-              leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                showLogoutConfirm = true
-              },
-            )
+            contentKey = "ujing.more",
+          ) {
+            TguIcon(name = TguIconNames.MORE, contentDescription = "更多 U 净操作")
           }
+        }
+      } else {
+        MochiBarIconDropdown(
+          expanded = showOverflowMenu,
+          onExpandedChange = { showOverflowMenu = it },
+          items = overflowItems,
+          onItemClick = { idx ->
+            showOverflowMenu = false
+            overflowItems.getOrNull(idx)?.onClick?.invoke()
+          },
+          contentKey = "ujing.more",
+        ) {
+          TguIcon(name = TguIconNames.MORE, contentDescription = "更多 U 净操作")
         }
       }
     },
@@ -586,35 +661,27 @@ private fun UjingSecondaryScreen(
     )
   }
 
-  if (showLogoutConfirm) {
-    AlertDialog(
-      onDismissRequest = { showLogoutConfirm = false },
-      title = { Text("确认退出 U 净") },
-      text = { Text("退出后将清除本机 U 净登录状态，下次使用需重新验证手机号，确定退出吗？") },
-      confirmButton = {
-        Button(
-          onClick = {
-            showLogoutConfirm = false
-            ujingActions.onLogoutUjing()
-          },
-        ) {
-          Text("确认退出")
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showLogoutConfirm = false }) { Text("取消") }
-      },
-    )
-  }
+  TguMochiConfirmDialog(
+    visible = showLogoutConfirm,
+    onDismissRequest = { showLogoutConfirm = false },
+    title = "确认退出 U 净",
+    message = "退出后将清除本机 U 净登录状态，下次使用需重新验证手机号，确定退出吗？",
+    confirmLabel = "确认退出",
+    destructive = true,
+    onConfirm = {
+      showLogoutConfirm = false
+      ujingActions.onLogoutUjing()
+    },
+  )
 }
 
 @Composable
 private fun ChaoxingSecondaryScreen(
   state: TguHubUiState,
-  backEnabled: Boolean,
-  isDismissing: Boolean,
-  statusBanner: String?,
-  onDismissBanner: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") backEnabled: Boolean,
+  @Suppress("UNUSED_PARAMETER") isDismissing: Boolean,
+  @Suppress("UNUSED_PARAMETER") statusBanner: String?,
+  @Suppress("UNUSED_PARAMETER") onDismissBanner: () -> Unit,
   onNavigateBack: () -> Unit,
   chaoxingActions: TguChaoxingActions,
 ) {
@@ -622,7 +689,7 @@ private fun ChaoxingSecondaryScreen(
     initialPage = state.chaoxingLastSection.coerceIn(0, 3),
     pageCount = { 4 },
   )
-  val scope = rememberCoroutineScope()
+  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(pagerState, lastIndex = 3)
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
   var activeSubPage by remember { mutableStateOf<ChaoxingSubPageHeader?>(null) }
@@ -636,116 +703,191 @@ private fun ChaoxingSecondaryScreen(
     if (ongoing > 0) ongoing else state.chaoxingNotices.count { it.isSignInRelated }
   }
   val subTabs = remember(pendingCount, activeReserveCount, state.chaoxingCourses.size, signInBadgeCount) {
-    listOf(
-      GlassSubTab("todos", "待办", Icons.Rounded.AssignmentTurnedIn, badgeCount = pendingCount),
-      GlassSubTab("seat", "选座", Icons.Rounded.EventSeat, badgeCount = activeReserveCount),
-      GlassSubTab("courses", "课程", Icons.AutoMirrored.Rounded.MenuBook, badgeCount = state.chaoxingCourses.size),
-      GlassSubTab("signin", "签到", Icons.Rounded.FactCheck, badgeCount = signInBadgeCount),
+    persistentListOf(
+      MochiTabItem(
+        label = "待办",
+        badge = if (pendingCount > 0) pendingCount.toString() else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.CHAOXING_TODO, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.CHAOXING_TODO, null, tint = tint) },
+      MochiTabItem(
+        label = "选座",
+        badge = if (activeReserveCount > 0) activeReserveCount.toString() else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.SEAT, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.SEAT, null, tint = tint) },
+      MochiTabItem(
+        label = "课程",
+        selectedIcon = { tint -> TguIcon(TguIconNames.CHAOXING_COURSE, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.CHAOXING_COURSE, null, tint = tint) },
+      MochiTabItem(
+        label = "签到",
+        badge = if (signInBadgeCount > 0) signInBadgeCount.toString() else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.CHAOXING_SIGNIN, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.CHAOXING_SIGNIN, null, tint = tint) },
     )
   }
+  val overflowItems = remember(
+    state.developerModeEnabled,
+    state.isChaoxingAuthenticated,
+    state.chaoxingExpansion.diagLoading,
+  ) {
+    buildList {
+      add(
+        MochiItem(
+          label = "打开官方学习通 App",
+          icon = { tint -> TguIcon(TguIconNames.EXTERNAL_LINK, null, size = 18.dp, tint = tint) },
+          onClick = { chaoxingActions.onOpenOfficialChaoxing(null) },
+        ),
+      )
+      if (state.developerModeEnabled && state.isChaoxingAuthenticated) {
+        add(
+          MochiItem(
+            label = if (state.chaoxingExpansion.diagLoading) "正在检测学习通连接…" else "学习通连接检测",
+            icon = { tint -> TguIcon(TguIconNames.BUG, null, size = 18.dp, tint = tint) },
+            onClick = {
+              if (!state.chaoxingExpansion.diagLoading) {
+                chaoxingActions.onDiagnoseChaoxingV16()
+              }
+            },
+          ),
+        )
+      }
+      if (state.isChaoxingAuthenticated) {
+        add(
+          MochiItem(
+            label = "退出学习通账号",
+            destructive = true,
+            icon = { tint -> TguIcon(TguIconNames.LOGOUT, null, size = 18.dp, tint = tint) },
+            onClick = { showLogoutConfirm = true },
+          ),
+        )
+      }
+    }.toImmutableList()
+  }
   val defaultSubtitle = if (state.isChaoxingAuthenticated) {
-    state.chaoxingAccountHint.ifBlank { "待办草稿 · 选座 · 课程章节 · 手动签到" }
+    state.chaoxingAccountHint.ifBlank { "待办、选座、课程与签到" }
   } else {
-    "作业草稿 · 选座 · 章节 · 手动签到"
+    "待办、选座、章节与签到"
   }
 
-  TguSecondaryScaffold(
+  TguMochiSecondaryScaffold(
     title = activeSubPage?.title ?: "超星学习通",
     subtitle = activeSubPage?.subtitle?.takeIf(String::isNotBlank) ?: defaultSubtitle,
     onNavigateBack = {
       val sub = activeSubPage
       if (sub != null) sub.onBack() else onNavigateBack()
     },
-    backEnabled = backEnabled && activeSubPage == null,
-    isDismissing = isDismissing,
     subTabs = subTabs,
-    selectedSubTabIndex = pagerState.targetPage.coerceIn(0, 3),
+    selectedSubTabIndex = selectedSubTab,
     onSelectSubTab = { idx ->
       activeSubPage = null
       chaoxingActions.onSelectChaoxingSection(idx)
-      scope.launch {
-        pagerState.animateScrollToPage(idx, animationSpec = tween(200, easing = FastOutSlowInEasing))
-      }
+      selectPagerTab(idx)
     },
     showSubTabBar = state.isChaoxingAuthenticated && activeSubPage == null,
-    statusBanner = statusBanner,
-    onDismissBanner = onDismissBanner,
     trailingActions = {
       val sub = activeSubPage
       if (sub != null) {
-        sub.onToggleFavorite?.let { toggleFav ->
-          val isFav = sub.isFavorite == true
-          IconButton(onClick = toggleFav) {
-            Icon(
-              imageVector = if (isFav) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-              contentDescription = if (isFav) "取消收藏" else "收藏",
-              tint = if (isFav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val subActionCount = listOfNotNull(sub.onToggleFavorite, sub.onOpenWeb, sub.onRefresh).size
+        if (subActionCount >= 2) {
+          MochiBarGroup {
+            sub.onToggleFavorite?.let { toggleFav ->
+              val isFav = sub.isFavorite == true
+              MochiBarGroupItem(onClick = toggleFav, contentKey = "cx.sub.fav") {
+                TguIcon(
+                  name = TguIconNames.BOOKMARK,
+                  contentDescription = if (isFav) "取消收藏" else "收藏",
+                  tint = if (isFav) MochiTheme.colorScheme.primary else MochiTheme.colorScheme.onSurfaceVariant,
+                  style = if (isFav) MochiIconStyle.Filled else MochiIconStyle.Outline,
+                )
+              }
+            }
+            sub.onOpenWeb?.let { openWeb ->
+              MochiBarGroupItem(onClick = openWeb, contentKey = "cx.sub.web") {
+                TguIcon(name = TguIconNames.EXTERNAL_LINK, contentDescription = "打开课程主页")
+              }
+            }
+            sub.onRefresh?.let { refreshSub ->
+              MochiBarGroupItem(
+                onClick = refreshSub,
+                enabled = !sub.refreshBusy,
+                contentKey = "cx.sub.refresh",
+              ) {
+                if (sub.refreshBusy) {
+                  MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+                } else {
+                  TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新")
+                }
+              }
+            }
           }
-        }
-        sub.onOpenWeb?.let { openWeb ->
-          IconButton(onClick = openWeb) {
-            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "打开课程主页")
+        } else {
+          sub.onToggleFavorite?.let { toggleFav ->
+            val isFav = sub.isFavorite == true
+            MochiBarIconButton(onClick = toggleFav) {
+              TguIcon(
+                name = TguIconNames.BOOKMARK,
+                contentDescription = if (isFav) "取消收藏" else "收藏",
+                tint = if (isFav) MochiTheme.colorScheme.primary else MochiTheme.colorScheme.onSurfaceVariant,
+                style = if (isFav) MochiIconStyle.Filled else MochiIconStyle.Outline,
+              )
+            }
           }
-        }
-        sub.onRefresh?.let { refreshSub ->
-          IconButton(onClick = refreshSub, enabled = !sub.refreshBusy) {
-            if (sub.refreshBusy) {
-              CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            } else {
-              Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+          sub.onOpenWeb?.let { openWeb ->
+            MochiBarIconButton(onClick = openWeb) {
+              TguIcon(name = TguIconNames.EXTERNAL_LINK, contentDescription = "打开课程主页")
+            }
+          }
+          sub.onRefresh?.let { refreshSub ->
+            MochiBarIconButton(onClick = refreshSub, enabled = !sub.refreshBusy) {
+              if (sub.refreshBusy) {
+                MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+              } else {
+                TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新")
+              }
             }
           }
         }
       } else {
-      if (state.isChaoxingAuthenticated) {
-        IconButton(onClick = chaoxingActions.onRefreshChaoxing, enabled = !state.chaoxingLoading) {
-          if (state.chaoxingLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-          } else {
-            Icon(Icons.Rounded.Refresh, contentDescription = "刷新学习通")
+        if (state.isChaoxingAuthenticated) {
+          MochiBarGroup {
+            MochiBarGroupItem(
+              onClick = chaoxingActions.onRefreshChaoxing,
+              enabled = !state.chaoxingLoading,
+              contentKey = "cx.refresh",
+            ) {
+              if (state.chaoxingLoading) {
+                MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+              } else {
+                TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新学习通")
+              }
+            }
+            MochiBarGroupDropdownItem(
+              expanded = showOverflowMenu,
+              onExpandedChange = { showOverflowMenu = it },
+              items = overflowItems,
+              onItemClick = { idx ->
+                showOverflowMenu = false
+                overflowItems.getOrNull(idx)?.onClick?.invoke()
+              },
+              contentKey = "cx.more",
+            ) {
+              TguIcon(name = TguIconNames.MORE, contentDescription = "更多学习通操作")
+            }
           }
-        }
-      }
-      Box {
-        IconButton(onClick = { showOverflowMenu = true }) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "更多学习通操作")
-        }
-        DropdownMenu(
-          expanded = showOverflowMenu,
-          onDismissRequest = { showOverflowMenu = false },
-        ) {
-          DropdownMenuItem(
-            text = { Text("打开官方学习通 App") },
-            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            onClick = {
+        } else {
+          MochiBarIconDropdown(
+            expanded = showOverflowMenu,
+            onExpandedChange = { showOverflowMenu = it },
+            items = overflowItems,
+            onItemClick = { idx ->
               showOverflowMenu = false
-              chaoxingActions.onOpenOfficialChaoxing(null)
+              overflowItems.getOrNull(idx)?.onClick?.invoke()
             },
-          )
-          if (state.developerModeEnabled && state.isChaoxingAuthenticated) {
-            DropdownMenuItem(
-              text = { Text(if (state.chaoxingExpansion.diagLoading) "正在检测学习通连接…" else "学习通连接检测") },
-              leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              enabled = !state.chaoxingExpansion.diagLoading,
-              onClick = {
-                showOverflowMenu = false
-                chaoxingActions.onDiagnoseChaoxingV16()
-              },
-            )
-          }
-          if (state.isChaoxingAuthenticated) {
-            DropdownMenuItem(
-              text = { Text("退出学习通账号") },
-              leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                showLogoutConfirm = true
-              },
-            )
+            contentKey = "cx.more",
+          ) {
+            TguIcon(name = TguIconNames.MORE, contentDescription = "更多学习通操作")
           }
         }
-      }
       }
     },
   ) { bottomClearance ->
@@ -780,45 +922,33 @@ private fun ChaoxingSecondaryScreen(
     )
   }
 
-  if (showLogoutConfirm) {
-    AlertDialog(
-      onDismissRequest = { showLogoutConfirm = false },
-      title = { Text("确认退出学习通") },
-      text = { Text("退出后将清除本机学习通登录状态与缓存数据，确认退出吗？") },
-      confirmButton = {
-        Button(
-          onClick = {
-            showLogoutConfirm = false
-            chaoxingActions.onLogoutChaoxing()
-          },
-        ) {
-          Text("确认退出")
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showLogoutConfirm = false }) { Text("取消") }
-      },
-    )
-  }
+  TguMochiConfirmDialog(
+    visible = showLogoutConfirm,
+    onDismissRequest = { showLogoutConfirm = false },
+    title = "确认退出学习通",
+    message = "退出后将清除本机学习通登录状态与缓存数据，确认退出吗？",
+    confirmLabel = "确认退出",
+    destructive = true,
+    onConfirm = {
+      showLogoutConfirm = false
+      chaoxingActions.onLogoutChaoxing()
+    },
+  )
 }
 
 @Composable
 private fun ParcelSecondaryScreen(
   state: TguHubUiState,
-  backEnabled: Boolean,
-  isDismissing: Boolean,
-  statusBanner: String?,
-  onDismissBanner: () -> Unit,
+  @Suppress("UNUSED_PARAMETER") backEnabled: Boolean,
+  @Suppress("UNUSED_PARAMETER") isDismissing: Boolean,
+  @Suppress("UNUSED_PARAMETER") statusBanner: String?,
+  @Suppress("UNUSED_PARAMETER") onDismissBanner: () -> Unit,
   onNavigateBack: () -> Unit,
   onShowBanner: (String) -> Unit,
   parcelActions: TguParcelActions,
 ) {
   val context = LocalContext.current
-  val pagerState = rememberPagerState(
-    initialPage = state.parcelHub.selectedSection.coerceIn(0, 2),
-    pageCount = { 3 },
-  )
-  val scope = rememberCoroutineScope()
+  val selectedSection = state.parcelHub.selectedSection.coerceIn(0, 2)
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showSyncDiagDialog by remember { mutableStateOf(false) }
   var editingSlot by remember { mutableStateOf<ParcelIdentitySlot?>(null) }
@@ -830,98 +960,125 @@ private fun ParcelSecondaryScreen(
     state.parcelWaybills.count { !it.isArchived }
   }
   val subTabs = remember(pendingCount, activeWaybills) {
-    listOf(
-      GlassSubTab("pickup", "取件", Icons.Rounded.Inventory2, badgeCount = pendingCount),
-      GlassSubTab("identity", "身份码", Icons.Rounded.QrCode2),
-      GlassSubTab("waybill", "物流", Icons.Rounded.LocalShipping, badgeCount = activeWaybills),
+    persistentListOf(
+      MochiTabItem(
+        label = "取件",
+        badge = if (pendingCount > 0) pendingCount.toString() else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.PARCEL, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.PARCEL, null, tint = tint) },
+      MochiTabItem(
+        label = "身份码",
+        selectedIcon = { tint -> TguIcon(TguIconNames.PAY_CODE, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.PAY_CODE, null, tint = tint) },
+      MochiTabItem(
+        label = "物流",
+        badge = if (activeWaybills > 0) activeWaybills.toString() else null,
+        selectedIcon = { tint -> TguIcon(TguIconNames.PARCEL_WAYBILL, null, tint = tint, style = MochiIconStyle.Filled) },
+      ) { tint -> TguIcon(TguIconNames.PARCEL_WAYBILL, null, tint = tint) },
     )
   }
 
-  TguSecondaryScaffold(
-    title = "快递聚合",
-    subtitle = if (pendingCount > 0) "$pendingCount 件待取 · 身份码 · 运单追踪" else "本机取件码看板 · 官方身份码 · 物流",
-    onNavigateBack = onNavigateBack,
-    backEnabled = backEnabled,
-    isDismissing = isDismissing,
-    subTabs = subTabs,
-    selectedSubTabIndex = pagerState.targetPage.coerceIn(0, 2),
-    onSelectSubTab = { idx ->
-      parcelActions.onSelectSection(idx)
-      scope.launch {
-        pagerState.animateScrollToPage(idx, animationSpec = tween(200, easing = FastOutSlowInEasing))
-      }
-    },
-    showSubTabBar = true,
-    statusBanner = statusBanner,
-    onDismissBanner = onDismissBanner,
-    trailingActions = {
-      Box {
-        IconButton(onClick = { showOverflowMenu = true }) {
-          Icon(Icons.Rounded.MoreVert, contentDescription = "更多快递操作")
-        }
-        DropdownMenu(
-          expanded = showOverflowMenu,
-          onDismissRequest = { showOverflowMenu = false },
-        ) {
-          DropdownMenuItem(
-            text = { Text("打开淘宝校园待取（原页）") },
-            leadingIcon = { Icon(Icons.Rounded.LocalShipping, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            onClick = {
-              showOverflowMenu = false
-              ParcelIdentityLauncher.launchIdentityContainer(
-                context = context,
-                slot = ParcelIdentitySlot.CAINIAO_SECONDARY,
-                antiScreenshot = state.payCodeAntiScreenshot,
-              )
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("同步状态诊断（脱敏）") },
-            leadingIcon = { Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(18.dp)) },
-            onClick = {
-              showOverflowMenu = false
-              showSyncDiagDialog = true
-            },
-          )
-          ParcelIdentitySlot.entries.forEach { slot ->
-            DropdownMenuItem(
-              text = { Text("配置${slot.title}入口") },
-              leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp)) },
-              onClick = {
-                showOverflowMenu = false
-                editingSlot = slot
-              },
+  val overflowItems = remember(state.payCodeAntiScreenshot) {
+    buildList {
+      add(
+        MochiItem(
+          label = "打开淘宝校园待取（原页）",
+          icon = { tint -> TguIcon(TguIconNames.PARCEL_WAYBILL, null, size = 18.dp, tint = tint) },
+          onClick = {
+            ParcelIdentityLauncher.launchIdentityContainer(
+              context = context,
+              slot = ParcelIdentitySlot.CAINIAO_SECONDARY,
+              antiScreenshot = state.payCodeAntiScreenshot,
             )
-          }
-        }
-      }
-    },
-  ) { bottomClearance ->
-    ParcelHubContent(
-      hubState = state.parcelHub,
-      pickupItems = state.parcelPickupItems,
-      waybills = state.parcelWaybills,
-      pagerState = pagerState,
-      bottomContentPadding = bottomClearance,
-      actions = parcelActions,
-      onShowBanner = onShowBanner,
-      onOpenIdentityContainer = { platform, useSecondary ->
-        val slot = ParcelIdentitySlot.resolve(platform, useSecondary)
-        val opened = ParcelIdentityLauncher.launchIdentityContainer(
-          context = context,
-          slot = slot,
-          antiScreenshot = state.payCodeAntiScreenshot,
+          },
+        ),
+      )
+      add(
+        MochiItem(
+          label = "同步状态诊断（脱敏）",
+          icon = { tint -> TguIcon(TguIconNames.BUG, null, size = 18.dp, tint = tint) },
+          onClick = { showSyncDiagDialog = true },
+        ),
+      )
+      ParcelIdentitySlot.entries.forEach { slot ->
+        add(
+          MochiItem(
+            label = "配置${slot.title}入口",
+            icon = { tint -> TguIcon(TguIconNames.LINK, null, size = 18.dp, tint = tint) },
+            onClick = { editingSlot = slot },
+          ),
         )
-        if (!opened) {
-          editingSlot = slot
+      }
+    }.toImmutableList()
+  }
+
+  val syncController = rememberParcelSilentSyncController()
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    // Hoist the silent background WebView host OUTSIDE TguMochiSecondaryScaffold's mochiBackdropSource
+    // so Tab 0 (取件) and Tab 2 (物流) enjoy full live Liquid Glass parity with zero WebView sampling.
+    MochiMaterialsScope(MochiMaterials()) {
+      CompositionLocalProvider(LocalMochiBackdrop provides null) {
+        ParcelSilentSyncWebHost(
+          controller = syncController,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+    }
+
+    TguMochiSecondaryScaffold(
+      title = "校园快递",
+      subtitle = if (pendingCount > 0) "$pendingCount 件待取" else "取件、身份码与物流",
+      onNavigateBack = onNavigateBack,
+      subTabs = subTabs,
+      selectedSubTabIndex = selectedSection,
+      onSelectSubTab = { idx -> parcelActions.onSelectSection(idx) },
+      showSubTabBar = true,
+      // Only Tab 1 (身份码) embeds an inline WebView; disable backdrop sampling solely on Tab 1
+      // while keeping identical Liquid Glass chrome on MochiTitleBar & MochiTabBar across all tabs.
+      enableBackdropSampling = selectedSection != 1,
+      trailingActions = {
+        MochiBarIconDropdown(
+          expanded = showOverflowMenu,
+          onExpandedChange = { showOverflowMenu = it },
+          items = overflowItems,
+          onItemClick = { idx ->
+            showOverflowMenu = false
+            overflowItems.getOrNull(idx)?.onClick?.invoke()
+          },
+          contentKey = "parcel.more",
+        ) {
+          TguIcon(name = TguIconNames.MORE, contentDescription = "更多快递操作")
         }
       },
-      onOpenOfficialApp = { platform ->
-        if (!ParcelIdentityLauncher.openOfficialApp(context, platform)) {
-          onShowBanner("未检测到对应的官方 App，请先安装或配置官方 H5 入口")
-        }
-      },
-    )
+    ) { bottomClearance ->
+      ParcelHubContent(
+        hubState = state.parcelHub,
+        pickupItems = state.parcelPickupItems,
+        waybills = state.parcelWaybills,
+        selectedSection = selectedSection,
+        bottomContentPadding = bottomClearance,
+        externalSyncController = syncController,
+        actions = parcelActions,
+        onShowBanner = onShowBanner,
+        onOpenIdentityContainer = { platform, useSecondary ->
+          val slot = ParcelIdentitySlot.resolve(platform, useSecondary)
+          val opened = ParcelIdentityLauncher.launchIdentityContainer(
+            context = context,
+            slot = slot,
+            antiScreenshot = state.payCodeAntiScreenshot,
+          )
+          if (!opened) {
+            editingSlot = slot
+          }
+        },
+        onOpenOfficialApp = { platform ->
+          if (!ParcelIdentityLauncher.openOfficialApp(context, platform)) {
+            onShowBanner("未检测到对应的官方 App，请先安装或配置官方 H5 入口")
+          }
+        },
+      )
+    }
   }
 
   if (showSyncDiagDialog) {
@@ -938,48 +1095,58 @@ private fun ParcelSecondaryScreen(
     )
   }
 
-  editingSlot?.let { slot ->
+  TguMochiPayloadSheet(
+    value = editingSlot,
+    title = { slot -> "配置${slot.title}" },
+    onDismiss = { editingSlot = null },
+    detents = listOf(MochiSheetDetent.Medium),
+  ) { slot ->
     var urlInput by remember(slot) { mutableStateOf(ParcelIdentityLauncher.getSavedUrl(context, slot)) }
     val savedRule = remember(slot) { ParcelIdentityLauncher.getSameOriginRule(context, slot) }
     var sameOriginFrom by remember(slot) { mutableStateOf(savedRule.first) }
     var sameOriginTo by remember(slot) { mutableStateOf(savedRule.second) }
-    AlertDialog(
-      onDismissRequest = { editingSlot = null },
-      title = { Text("配置${slot.title}") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = "${slot.subtitle}。请粘贴以 https:// 开头的官方页面链接，配置仅保存在本机。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          OutlinedTextField(
-            value = urlInput,
-            onValueChange = { urlInput = it },
-            label = { Text("官方 H5 链接 (https://...)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
-          if (slot == ParcelIdentitySlot.PINDUODUO) {
-            OutlinedTextField(
-              value = sameOriginFrom,
-              onValueChange = { sameOriginFrom = it },
-              label = { Text("可选：跨域接口前缀") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-              value = sameOriginTo,
-              onValueChange = { sameOriginTo = it },
-              label = { Text("可选：同源代理前缀") },
-              singleLine = true,
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      MochiText(
+        text = "${slot.subtitle}。请粘贴以 https:// 开头的官方页面链接，配置仅保存在本机。",
+        style = MochiTheme.textStyles.bodySmall,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+      )
+      MochiTextField(
+        value = urlInput,
+        onValueChange = { urlInput = it },
+        placeholder = "官方 H5 链接 (https://...)",
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      if (slot == ParcelIdentitySlot.PINDUODUO) {
+        MochiTextField(
+          value = sameOriginFrom,
+          onValueChange = { sameOriginFrom = it },
+          placeholder = "可选：跨域接口前缀",
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+        MochiTextField(
+          value = sameOriginTo,
+          onValueChange = { sameOriginTo = it },
+          placeholder = "可选：同源代理前缀",
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        MochiButton(
+          onClick = { editingSlot = null },
+          style = MochiButtonStyle.Tonal,
+          modifier = Modifier.weight(1f),
+        ) {
+          MochiText("取消")
         }
-      },
-      confirmButton = {
-        Button(
+        MochiButton(
           enabled = ParcelIdentityLauncher.isValidHttpsUrl(urlInput),
           onClick = {
             ParcelIdentityLauncher.saveUrl(context, slot, urlInput)
@@ -993,15 +1160,11 @@ private fun ParcelSecondaryScreen(
               antiScreenshot = state.payCodeAntiScreenshot,
             )
           },
+          modifier = Modifier.weight(1f),
         ) {
-          Text("保存并打开")
+          MochiText("保存并打开")
         }
-      },
-      dismissButton = {
-        TextButton(onClick = { editingSlot = null }) {
-          Text("取消")
-        }
-      },
-    )
+      }
+    }
   }
 }
