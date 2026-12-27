@@ -695,20 +695,20 @@ private fun UjingSecondaryScreen(
       onSubmitRecharge = ujingActions.onSubmitUjingRecharge,
       onOpenOfficialUjing = ujingActions.onOpenOfficialUjing,
     )
-  }
 
-  TguMochiConfirmDialog(
-    visible = showLogoutConfirm,
-    onDismissRequest = { showLogoutConfirm = false },
-    title = "确认退出 U 净",
-    message = "退出后将清除本机 U 净登录状态，下次使用需重新验证手机号，确定退出吗？",
-    confirmLabel = "确认退出",
-    destructive = true,
-    onConfirm = {
-      showLogoutConfirm = false
-      ujingActions.onLogoutUjing()
-    },
-  )
+    TguMochiConfirmDialog(
+      visible = showLogoutConfirm,
+      onDismissRequest = { showLogoutConfirm = false },
+      title = "确认退出 U 净",
+      message = "退出后将清除本机 U 净登录状态，下次使用需重新验证手机号，确定退出吗？",
+      confirmLabel = "确认退出",
+      destructive = true,
+      onConfirm = {
+        showLogoutConfirm = false
+        ujingActions.onLogoutUjing()
+      },
+    )
+  }
 }
 
 @Composable
@@ -967,20 +967,20 @@ private fun ChaoxingSecondaryScreen(
       hasActiveSubPage = activeSubPage != null,
       onSubPageHeaderChange = { activeSubPage = it },
     )
-  }
 
-  TguMochiConfirmDialog(
-    visible = showLogoutConfirm,
-    onDismissRequest = { showLogoutConfirm = false },
-    title = "确认退出学习通",
-    message = "退出后将清除本机学习通登录状态与缓存数据，确认退出吗？",
-    confirmLabel = "确认退出",
-    destructive = true,
-    onConfirm = {
-      showLogoutConfirm = false
-      chaoxingActions.onLogoutChaoxing()
-    },
-  )
+    TguMochiConfirmDialog(
+      visible = showLogoutConfirm,
+      onDismissRequest = { showLogoutConfirm = false },
+      title = "确认退出学习通",
+      message = "退出后将清除本机学习通登录状态与缓存数据，确认退出吗？",
+      confirmLabel = "确认退出",
+      destructive = true,
+      onConfirm = {
+        showLogoutConfirm = false
+        chaoxingActions.onLogoutChaoxing()
+      },
+    )
+  }
 }
 
 @Composable
@@ -1259,112 +1259,112 @@ private fun ParcelSecondaryScreen(
           }
         },
       )
-    }
-  }
 
-  TguMochiConfirmDialog(
-    visible = showListenerRationaleDialog,
-    title = "开启本机取件通知自动识别",
-    message = "授权「通知使用权」后，ToGoUni 仅在手机本地筛选含取件码关键词的快递/短信通知并自动收入看板，绝不读取聊天记录、绝不上传任何文本或取件码至云端。你可以随时在右上角「⋯」关闭开关或撤销系统权限。",
-    confirmLabel = "去授权并开启",
-    cancelLabel = "暂不开启",
-    onConfirm = {
-      showListenerRationaleDialog = false
-      TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, true)
-      if (!TguParcelNotificationListener.isSystemAccessGranted(context)) {
-        runCatching {
-          context.startActivity(TguParcelNotificationListener.createNotificationAccessSettingsIntent())
-        }
-      } else {
-        listenerEnabled = true
-        onShowBanner("本机取件通知自动识别已开启")
-      }
-    },
-    onDismissRequest = { showListenerRationaleDialog = false },
-  )
-
-  if (showSyncDiagDialog) {
-    ParcelSilentSyncDiagDialog(
-      onOpenTaobaoPendingPage = {
-        ParcelIdentityLauncher.launchIdentityContainer(
-          context = context,
-          slot = ParcelIdentitySlot.CAINIAO_SECONDARY,
-          antiScreenshot = state.payCodeAntiScreenshot,
-        )
-      },
-      onShowBanner = onShowBanner,
-      onDismiss = { showSyncDiagDialog = false },
-    )
-  }
-
-  TguMochiPayloadSheet(
-    value = editingSlot,
-    title = { slot -> "配置${slot.title}" },
-    onDismiss = { editingSlot = null },
-    detents = listOf(MochiSheetDetent.Medium),
-  ) { slot ->
-    var urlInput by remember(slot) { mutableStateOf(ParcelIdentityLauncher.getSavedUrl(context, slot)) }
-    val savedRule = remember(slot) { ParcelIdentityLauncher.getSameOriginRule(context, slot) }
-    var sameOriginFrom by remember(slot) { mutableStateOf(savedRule.first) }
-    var sameOriginTo by remember(slot) { mutableStateOf(savedRule.second) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      MochiText(
-        text = "${slot.subtitle}。请粘贴以 https:// 开头的官方页面链接，配置仅保存在本机。",
-        style = MochiTheme.textStyles.bodySmall,
-        color = MochiTheme.colorScheme.onSurfaceVariant,
-      )
-      MochiTextField(
-        value = urlInput,
-        onValueChange = { urlInput = it },
-        placeholder = "官方 H5 链接 (https://...)",
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-      )
-      if (slot == ParcelIdentitySlot.PINDUODUO) {
-        MochiTextField(
-          value = sameOriginFrom,
-          onValueChange = { sameOriginFrom = it },
-          placeholder = "可选：跨域接口前缀",
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        MochiTextField(
-          value = sameOriginTo,
-          onValueChange = { sameOriginTo = it },
-          placeholder = "可选：同源代理前缀",
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-      }
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        MochiButton(
-          onClick = { editingSlot = null },
-          style = MochiButtonStyle.Tonal,
-          modifier = Modifier.weight(1f),
-        ) {
-          MochiText("取消")
-        }
-        MochiButton(
-          enabled = ParcelIdentityLauncher.isValidHttpsUrl(urlInput),
-          onClick = {
-            ParcelIdentityLauncher.saveUrl(context, slot, urlInput)
-            if (slot == ParcelIdentitySlot.PINDUODUO) {
-              ParcelIdentityLauncher.saveSameOriginRule(context, slot, sameOriginFrom, sameOriginTo)
+      TguMochiConfirmDialog(
+        visible = showListenerRationaleDialog,
+        title = "开启本机取件通知自动识别",
+        message = "授权「通知使用权」后，ToGoUni 仅在手机本地筛选含取件码关键词的快递/短信通知并自动收入看板，绝不读取聊天记录、绝不上传任何文本或取件码至云端。你可以随时在右上角「⋯」关闭开关或撤销系统权限。",
+        confirmLabel = "去授权并开启",
+        cancelLabel = "暂不开启",
+        onConfirm = {
+          showListenerRationaleDialog = false
+          TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, true)
+          if (!TguParcelNotificationListener.isSystemAccessGranted(context)) {
+            runCatching {
+              context.startActivity(TguParcelNotificationListener.createNotificationAccessSettingsIntent())
             }
-            editingSlot = null
+          } else {
+            listenerEnabled = true
+            onShowBanner("本机取件通知自动识别已开启")
+          }
+        },
+        onDismissRequest = { showListenerRationaleDialog = false },
+      )
+
+      if (showSyncDiagDialog) {
+        ParcelSilentSyncDiagDialog(
+          onOpenTaobaoPendingPage = {
             ParcelIdentityLauncher.launchIdentityContainer(
               context = context,
-              slot = slot,
+              slot = ParcelIdentitySlot.CAINIAO_SECONDARY,
               antiScreenshot = state.payCodeAntiScreenshot,
             )
           },
-          modifier = Modifier.weight(1f),
-        ) {
-          MochiText("保存并打开")
+          onShowBanner = onShowBanner,
+          onDismiss = { showSyncDiagDialog = false },
+        )
+      }
+
+      TguMochiPayloadSheet(
+        value = editingSlot,
+        title = { slot -> "配置${slot.title}" },
+        onDismiss = { editingSlot = null },
+        detents = listOf(MochiSheetDetent.Medium),
+      ) { slot ->
+        var urlInput by remember(slot) { mutableStateOf(ParcelIdentityLauncher.getSavedUrl(context, slot)) }
+        val savedRule = remember(slot) { ParcelIdentityLauncher.getSameOriginRule(context, slot) }
+        var sameOriginFrom by remember(slot) { mutableStateOf(savedRule.first) }
+        var sameOriginTo by remember(slot) { mutableStateOf(savedRule.second) }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          MochiText(
+            text = "${slot.subtitle}。请粘贴以 https:// 开头的官方页面链接，配置仅保存在本机。",
+            style = MochiTheme.textStyles.bodySmall,
+            color = MochiTheme.colorScheme.onSurfaceVariant,
+          )
+          MochiTextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            placeholder = "官方 H5 链接 (https://...)",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          if (slot == ParcelIdentitySlot.PINDUODUO) {
+            MochiTextField(
+              value = sameOriginFrom,
+              onValueChange = { sameOriginFrom = it },
+              placeholder = "可选：跨域接口前缀",
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+            MochiTextField(
+              value = sameOriginTo,
+              onValueChange = { sameOriginTo = it },
+              placeholder = "可选：同源代理前缀",
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth(),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            MochiButton(
+              onClick = { editingSlot = null },
+              style = MochiButtonStyle.Tonal,
+              modifier = Modifier.weight(1f),
+            ) {
+              MochiText("取消")
+            }
+            MochiButton(
+              enabled = ParcelIdentityLauncher.isValidHttpsUrl(urlInput),
+              onClick = {
+                ParcelIdentityLauncher.saveUrl(context, slot, urlInput)
+                if (slot == ParcelIdentitySlot.PINDUODUO) {
+                  ParcelIdentityLauncher.saveSameOriginRule(context, slot, sameOriginFrom, sameOriginTo)
+                }
+                editingSlot = null
+                ParcelIdentityLauncher.launchIdentityContainer(
+                  context = context,
+                  slot = slot,
+                  antiScreenshot = state.payCodeAntiScreenshot,
+                )
+              },
+              modifier = Modifier.weight(1f),
+            ) {
+              MochiText("保存并打开")
+            }
+          }
         }
       }
     }

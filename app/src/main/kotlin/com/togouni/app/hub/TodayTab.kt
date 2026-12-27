@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -591,12 +592,13 @@ fun TodayTab(
 
   val liveMinute = remember(liveNow) { liveNow.truncatedTo(ChronoUnit.MINUTES) }
   val nowEpochMs = remember(liveMinute) { liveNow.atZone(TODAY_CHINA_ZONE).toInstant().toEpochMilli() }
-  var activePeekWidget by remember { mutableStateOf<TodayWidgetType?>(null) }
-  var peekRequestSeq by remember { mutableIntStateOf(0) }
+  val peekController = remember { TodayPeekSheetController() }
   val openPeek: (TodayWidgetType) -> Unit = { type ->
-    peekRequestSeq++
-    liveNow = LocalDateTime.now(TODAY_CHINA_ZONE)
-    activePeekWidget = type
+    val freshNow = LocalDateTime.now(TODAY_CHINA_ZONE)
+    if (freshNow.truncatedTo(ChronoUnit.MINUTES) != liveMinute) {
+      liveNow = freshNow
+    }
+    peekController.open(type)
   }
   val dispatchTarget: (TodayHeroTarget) -> Unit = { target ->
     when (target) {
@@ -899,11 +901,55 @@ fun TodayTab(
     }
   }
 
-  // Payload-retaining Peek drawer hosted in pure MochiSheet (zero blank-body flash on close,
-  // interruptible mid-close re-open via requestKey)
+  // Isolate peek sheet visibility/request reads from TodayTab's LazyColumn scope so tapping any
+  // home summary card opens the Liquid Glass drawer without recomposing TodayTab on frame 0.
+  TodayPeekSheetHost(
+    controller = peekController,
+    state = state,
+    upcoming = upcoming,
+    now = liveNow,
+    onOpenPayCode = onOpenPayCode,
+    onOpenAuthCode = onOpenAuthCode,
+    onQuickScanUjing = onQuickScanUjing,
+    onOpenTimetable = onOpenTimetable,
+    onOpenSecondaryService = onOpenSecondaryService,
+    onShowBanner = onShowBanner,
+  )
+}
+
+@Stable
+private class TodayPeekSheetController {
+  var activeWidget by mutableStateOf<TodayWidgetType?>(null)
+    private set
+  var requestSeq by mutableIntStateOf(0)
+    private set
+
+  fun open(type: TodayWidgetType) {
+    requestSeq++
+    activeWidget = type
+  }
+
+  fun dismiss() {
+    activeWidget = null
+  }
+}
+
+@Composable
+private fun TodayPeekSheetHost(
+  controller: TodayPeekSheetController,
+  state: TguHubUiState,
+  upcoming: ClassReminderScheduler.UpcomingCourse?,
+  now: LocalDateTime,
+  onOpenPayCode: () -> Unit,
+  onOpenAuthCode: () -> Unit,
+  onQuickScanUjing: () -> Unit,
+  onOpenTimetable: () -> Unit,
+  onOpenSecondaryService: (CampusConnectorId) -> Unit,
+  onShowBanner: (String) -> Unit,
+) {
   TguMochiPayloadSheet(
-    value = activePeekWidget,
-    requestKey = peekRequestSeq,
+    value = controller.activeWidget,
+    requestKey = controller.requestSeq,
     title = { peek ->
       when (peek) {
         TodayWidgetType.NEXT_CLASS -> "今日课程"
@@ -915,7 +961,7 @@ fun TodayTab(
         TodayWidgetType.QUICK_ACTIONS -> ""
       }
     },
-    onDismiss = { activePeekWidget = null },
+    onDismiss = controller::dismiss,
   ) { activePeek ->
     val activeHiddenSections = remember(activePeek, state.todayWidgets) {
       state.todayWidgets.firstOrNull { it.type == activePeek }?.hiddenPeekSections.orEmpty()
@@ -924,9 +970,9 @@ fun TodayTab(
       widgetType = activePeek,
       state = state,
       upcoming = upcoming,
-      now = liveNow,
+      now = now,
       hiddenSections = activeHiddenSections,
-      onDismiss = { activePeekWidget = null },
+      onDismiss = controller::dismiss,
       onOpenPayCode = onOpenPayCode,
       onOpenAuthCode = onOpenAuthCode,
       onQuickScanUjing = onQuickScanUjing,

@@ -27,20 +27,34 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
 import com.togouni.app.hub.JwxsAcademicState
 import com.togouni.app.hub.TguHubUiState
+import com.togouni.app.hub.TguJwxsActions
+import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
+import com.togouni.core.model.JwxsExamItem
+import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.rememberMochiNavigator
 import com.togouni.core.designsystem.components.DynamicHealthShieldIcon
+import com.togouni.core.designsystem.components.LocalTguOverlayBackdrop
+import com.togouni.core.designsystem.components.LocalTguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.ShieldHealthState
+import com.togouni.core.designsystem.components.TguDemandBackdropBox
 import com.togouni.core.designsystem.components.TguMochiConfirmDialog
 import com.togouni.core.designsystem.components.TguMochiFilterDropdown
+import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiIconDropdown
 import com.togouni.core.designsystem.components.TguMochiLazySheet
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListPickerRow
 import com.togouni.core.designsystem.components.TguMochiListRow
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSecondaryScaffold
 import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiTabScaffold
+import com.togouni.core.designsystem.components.TguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.TguTopBar
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
@@ -63,6 +77,9 @@ import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
+import ui.feice.mochi.theme.MochiDefaults
 
 class JwxsFreeClassroomRenderTest {
 
@@ -725,5 +742,389 @@ class JwxsFreeClassroomRenderTest {
     Thread.sleep(450L)
     composeRule.waitForIdle()
     composeRule.onNodeWithText("选座", useUnmergedTree = true).assertExists()
+  }
+
+  @Test
+  fun rootDemandBackdrop_tabPeekPayloadSheet_andDiagnosticsSheet_acquireAndReleaseWithoutCycle() {
+    val tabs = persistentListOf(
+      MochiTabItem(label = "今日", icon = { TguIcon(name = TguIconNames.TODAY, contentDescription = null) }),
+      MochiTabItem(label = "课表", icon = { TguIcon(name = TguIconNames.TIMETABLE, contentDescription = null) }),
+    )
+    lateinit var shellDemand: TguOverlayBackdropDemand
+    var topBarSawSolidBackdrop = false
+    var tabBodySawNullBackdrop = false
+    var tabBodyCompositions = 0
+
+    composeRule.setContent {
+      TguMochiRoot(performanceTier = VisualPerformanceTier.HIGH) {
+        val groupedBg = MochiDefaults.groupedBackground()
+        val shellBackdrop = rememberMochiBackdrop(groupedBg)
+        shellDemand = remember { TguOverlayBackdropDemand() }
+        var selectedTab by remember { mutableIntStateOf(0) }
+        val showDiagnosticsState = remember { mutableStateOf(false) }
+        val activePeekState = remember { mutableStateOf<String?>(null) }
+        val peekSeqState = remember { mutableIntStateOf(0) }
+        val diagPickerIdxState = remember { mutableIntStateOf(0) }
+        var tabQuery by remember { mutableStateOf("") }
+        var tabSortIdx by remember { mutableIntStateOf(0) }
+
+        CompositionLocalProvider(
+          LocalTguOverlayBackdrop provides shellBackdrop,
+          LocalTguOverlayBackdropDemand provides shellDemand,
+        ) {
+          TguDemandBackdropBox(
+            backdrop = shellBackdrop,
+            demand = shellDemand,
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            CompositionLocalProvider(LocalMochiBackdrop provides null) {
+              TguMochiTabScaffold(
+                items = tabs,
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it },
+                topBar = {
+                  topBarSawSolidBackdrop = LocalMochiBackdrop.current != null
+                  TguTopBar(
+                    title = "今日",
+                    trailingActions = {
+                      DynamicHealthShieldIcon(
+                        state = ShieldHealthState.OK,
+                        onClick = { showDiagnosticsState.value = true },
+                      )
+                    },
+                  )
+                },
+              ) {
+                tabBodySawNullBackdrop = LocalMochiBackdrop.current == null
+                tabBodyCompositions += 1
+                Column(
+                  modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                  verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                  MochiSearchBar(
+                    query = tabQuery,
+                    onQueryChange = { tabQuery = it },
+                    placeholder = "主页搜索",
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                  TguMochiFilterDropdown(
+                    options = persistentListOf("全部服务", "仅在线"),
+                    selectedIndex = tabSortIdx,
+                    onSelect = { tabSortIdx = it },
+                    modifier = Modifier.fillMaxWidth(),
+                  )
+                  MochiButton(
+                    onClick = {
+                      peekSeqState.intValue += 1
+                      activePeekState.value = "校园一卡通"
+                    },
+                  ) {
+                    Text("打开主页小组件")
+                  }
+                }
+
+                TestTabPeekHost(
+                  activePeekState = activePeekState,
+                  peekSeqState = peekSeqState,
+                )
+              }
+            }
+          }
+
+          TestRootDiagnosticsHost(
+            showDiagnosticsState = showDiagnosticsState,
+            diagPickerIdxState = diagPickerIdxState,
+          )
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    assertTrue("TguTopBar must receive solid glass backdrop in HIGH tier", topBarSawSolidBackdrop)
+    assertTrue("Tab body must keep LocalMochiBackdrop == null to prevent RenderNode cycles", tabBodySawNullBackdrop)
+    assertTrue("Shell backdrop demand must stay idle before any root sheet opens", !shellDemand.hasReaders)
+
+    // 1. Exercise in-tab MochiSearchBar + TguMochiFilterDropdown under demand-driven tab backdrop
+    composeRule.onNode(hasSetTextAction()).performClick()
+    composeRule.waitForIdle()
+    composeRule.onNode(hasSetTextAction()).performTextInput("一卡通")
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("全部服务").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("仅在线").performClick()
+    Thread.sleep(450L)
+    composeRule.waitForIdle()
+    assertTrue("In-tab dropdown must NOT trigger root shell backdrop capture", !shellDemand.hasReaders)
+
+    // 2. Open, dismiss, and re-open in-tab TguMochiPayloadSheet (simulating repeated Home widget
+    //    taps): must keep shellDemand idle AND cause 0 recompositions of the tab body.
+    val compositionsBeforePeek = tabBodyCompositions
+    repeat(2) {
+      composeRule.onNodeWithText("打开主页小组件").performClick()
+      composeRule.waitUntil(timeoutMillis = 3_000L) {
+        runCatching { composeRule.onNodeWithText("速览内容：校园一卡通").assertExists(); true }.getOrDefault(false)
+      }
+      assertTrue("In-tab peek sheet must NOT trigger root shell backdrop capture", !shellDemand.hasReaders)
+      composeRule.onNodeWithContentDescription("关闭").performClick()
+      Thread.sleep(500L)
+      composeRule.waitForIdle()
+    }
+    assertEquals(
+      "Opening/closing in-tab peek sheet must NOT recompose the tab body",
+      compositionsBeforePeek,
+      tabBodyCompositions,
+    )
+
+    // 3. Open root-level Diagnostics sheet (acquires shellDemand without recomposing tab body),
+    //    open inner MochiPageMenuHost lazy Liquid Glass picker, dismiss, and verify release.
+    val compositionsBeforeDiagnostics = tabBodyCompositions
+    composeRule.onNodeWithContentDescription("服务状态：正常").performClick()
+    composeRule.waitUntil(timeoutMillis = 3_000L) {
+      runCatching { composeRule.onNodeWithText("服务连接状态").assertExists(); true }.getOrDefault(false)
+    }
+    assertTrue("Root Diagnostics sheet must acquire shell backdrop demand", shellDemand.hasReaders)
+    assertEquals(
+      "Opening root Diagnostics sheet must NOT recompose the active tab body",
+      compositionsBeforeDiagnostics,
+      tabBodyCompositions,
+    )
+    composeRule.onNodeWithText("自动检测").performClick()
+    composeRule.waitUntil(timeoutMillis = 3_000L) {
+      runCatching { composeRule.onNodeWithText("仅手动").assertExists(); true }.getOrDefault(false)
+    }
+    composeRule.onNodeWithText("仅手动").performClick()
+    Thread.sleep(450L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithContentDescription("关闭").performClick()
+    composeRule.waitUntil(timeoutMillis = 3_000L) {
+      !shellDemand.hasReaders
+    }
+    assertTrue("Shell backdrop demand must release cleanly after sheet exit spring", !shellDemand.hasReaders)
+  }
+
+  @Test
+  fun adaptiveTypography_longHeroTitleAndMarqueeListRows_renderCleanlyUnderHighTier() {
+    composeRule.setContent {
+      TguMochiRoot(performanceTier = VisualPerformanceTier.HIGH) {
+        TguMochiSheet(
+          visible = true,
+          title = "学习通考务详情",
+          onDismiss = {},
+        ) {
+          TguMochiHeroStage(
+            eyebrow = "第 17 周 · 周日",
+            headline = "周一 08:20",
+            subtitle = "高等数学C(理三1)",
+            modifier = Modifier.testTag("numeric_hero_stage"),
+          )
+          TguMochiSheetHeroStage(
+            eyebrow = "课程通知",
+            headline = "《大学生健康教育（2026秋）》",
+            subtitle = "期末集中考试 · 剩 15 天",
+          )
+          TguMochiListCard {
+            TguMochiListRow(
+              title = "考试时间",
+              value = "20周 2027-01-11 星期一 08:30-10:30",
+            )
+            TguMochiListRow(
+              title = "考场地点",
+              value = "东区 第二公共教学楼 A217",
+            )
+            TguMochiListRow(
+              title = "座位号",
+              value = "暂未分配",
+            )
+          }
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    val heroBounds = composeRule.onNodeWithTag("numeric_hero_stage").fetchSemanticsNode().boundsInRoot
+    val headlineBounds = composeRule.onNodeWithText("周一 08:20", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val heroCenterX = (heroBounds.left + heroBounds.right) / 2f
+    val headlineCenterX = (headlineBounds.left + headlineBounds.right) / 2f
+    assertTrue(
+      "Numeric Hero headline must stay horizontally centered (heroCenter=$heroCenterX, headlineCenter=$headlineCenterX)",
+      abs(heroCenterX - headlineCenterX) <= 4f,
+    )
+    composeRule.onNodeWithText("《大学生健康教育（2026秋）》").assertExists()
+    composeRule.onNodeWithText("20周 2027-01-11 星期一 08:30-10:30", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithText("东区 第二公共教学楼 A217", useUnmergedTree = true).assertExists()
+    composeRule.onNodeWithText("暂未分配", useUnmergedTree = true).assertExists()
+  }
+
+  @Test
+  fun coldStart_openJwxsAndTapExam_rendersExamDetailSheetContent() {
+    val exam = JwxsExamItem(
+      id = "exam_math_1",
+      courseName = "高等数学C(理三1)",
+      examName = "期末集中考试",
+      timeText = "20周 2027-01-11 星期一 10:30-12:10",
+      place = "东区 第二公共教学楼 A217",
+      seat = "",
+      startEpochMs = System.currentTimeMillis() + 15L * 86_400_000L,
+      courseCode = "10811156-02",
+      examNotice = "",
+      admissionTicket = "",
+    )
+    val openJwxs = mutableStateOf(false)
+    composeRule.setContent {
+      TguMochiRoot(performanceTier = VisualPerformanceTier.HIGH) {
+        val nav = rememberMochiNavigator("root")
+        val groupedBg = MochiDefaults.groupedBackground()
+        val shellBackdrop = rememberMochiBackdrop(groupedBg)
+        val shellDemand = remember { TguOverlayBackdropDemand() }
+        val state = TguHubUiState(
+          currentWeek = 17,
+          totalWeeks = 19,
+          termCode = "2026-2027-1-1",
+          savedJwxsExams = listOf(exam),
+          visualPerformanceTier = VisualPerformanceTier.HIGH,
+        )
+        LaunchedEffect(openJwxs.value) {
+          if (openJwxs.value && nav.current != "service/jwxs") {
+            nav.push("service/jwxs")
+          }
+        }
+        CompositionLocalProvider(
+          LocalTguOverlayBackdrop provides shellBackdrop,
+          LocalTguOverlayBackdropDemand provides shellDemand,
+        ) {
+          TguDemandBackdropBox(
+            backdrop = shellBackdrop,
+            demand = shellDemand,
+            modifier = Modifier.fillMaxSize(),
+          ) {
+            CompositionLocalProvider(LocalMochiBackdrop provides null) {
+              MochiNavHost(
+                navigator = nav,
+                defaultTransition = resolveTguNavPageTransition(VisualPerformanceTier.HIGH, false),
+                windowGlass = false,
+                modifier = Modifier.fillMaxSize(),
+              ) { route ->
+                if (route == "service/jwxs") {
+                  val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+                  val subTabs = remember {
+                    persistentListOf(
+                      MochiTabItem(label = "概览") { tint -> TguIcon(TguIconNames.CAMPUS, null, tint = tint) },
+                      MochiTabItem(label = "成绩") { tint -> TguIcon(TguIconNames.TREND, null, tint = tint) },
+                      MochiTabItem(label = "方案") { tint -> TguIcon(TguIconNames.JWXS, null, tint = tint) },
+                      MochiTabItem(label = "教室") { tint -> TguIcon(TguIconNames.FREE_CLASSROOM, null, tint = tint) },
+                    )
+                  }
+                  TguMochiSecondaryScaffold(
+                    title = "教务系统",
+                    subtitle = state.termCode,
+                    onNavigateBack = { nav.pop() },
+                    subTabs = subTabs,
+                    selectedSubTabIndex = pagerState.currentPage,
+                    onSelectSubTab = {},
+                  ) { bottomClearance ->
+                    JwxsSecondaryContent(
+                      state = state,
+                      pagerState = pagerState,
+                      bottomContentPadding = bottomClearance,
+                      jwxsActions = TguJwxsActions(
+                        onToggleJwxsKeepAlive = {},
+                        onSubmitJwxsCookieLogin = {},
+                        onTriggerJwxsSync = {},
+                        onRefreshJwxsCaptcha = {},
+                        onSubmitJwxsLogin = { _, _, _ -> },
+                        onDismissJwxsLogin = {},
+                      ),
+                      onJumpToTimetable = {},
+                    )
+                  }
+                } else {
+                  Column(modifier = Modifier.fillMaxSize()) {
+                    MochiButton(onClick = { openJwxs.value = true }) { Text("打开教务系统") }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("打开教务系统").performClick()
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching { composeRule.onNodeWithText("高等数学C(理三1)").assertExists(); true }.getOrDefault(false)
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("高等数学C(理三1)").performClick()
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot.height > 20f
+      }.getOrDefault(false)
+    }
+    Thread.sleep(500L)
+    composeRule.waitForIdle()
+
+    val closeBounds = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
+    val titleBounds = composeRule.onNodeWithText("教务考务详情").fetchSemanticsNode().boundsInRoot
+    val timeLabelBounds = composeRule.onNodeWithText("考试时间", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val placeLabelBounds = composeRule.onNodeWithText("考场地点", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    assertTrue("Cold-start sheet close button must render with visible bounds: $closeBounds", closeBounds.width > 40f && closeBounds.height > 40f)
+    assertTrue("Cold-start sheet header title must render with visible bounds: $titleBounds", titleBounds.width > 60f && titleBounds.height > 20f)
+    assertTrue("Cold-start sheet body row must render with visible bounds: $timeLabelBounds", timeLabelBounds.width > 60f && timeLabelBounds.height > 20f)
+    assertTrue(
+      "Marquee trailing value must NOT encroach on left '考试时间' label (timeLabel=$timeLabelBounds, placeLabel=$placeLabelBounds)",
+      abs(timeLabelBounds.width - placeLabelBounds.width) <= 12f,
+    )
+
+    // Dismiss sheet cleanly and verify re-open also stays crisp
+    composeRule.onNodeWithContentDescription("关闭").performClick()
+    Thread.sleep(500L)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("高等数学C(理三1)").performClick()
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithText("教务考务详情").fetchSemanticsNode().boundsInRoot.height > 20f
+      }.getOrDefault(false)
+    }
+    val reopenCloseBounds = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
+    assertTrue("Reopened sheet close button must remain visible: $reopenCloseBounds", reopenCloseBounds.height > 40f)
+  }
+}
+
+@androidx.compose.runtime.Composable
+private fun TestTabPeekHost(
+  activePeekState: androidx.compose.runtime.MutableState<String?>,
+  peekSeqState: androidx.compose.runtime.MutableIntState,
+) {
+  TguMochiPayloadSheet(
+    value = activePeekState.value,
+    requestKey = peekSeqState.intValue,
+    title = { it },
+    onDismiss = { activePeekState.value = null },
+  ) { payload ->
+    Text("速览内容：$payload")
+  }
+}
+
+@androidx.compose.runtime.Composable
+private fun TestRootDiagnosticsHost(
+  showDiagnosticsState: androidx.compose.runtime.MutableState<Boolean>,
+  diagPickerIdxState: androidx.compose.runtime.MutableIntState,
+) {
+  TguMochiSheet(
+    visible = showDiagnosticsState.value,
+    title = "服务连接状态",
+    onDismiss = { showDiagnosticsState.value = false },
+  ) {
+    TguMochiListCard {
+      TguMochiListPickerRow(
+        title = "检测策略",
+        options = persistentListOf("自动检测", "仅手动"),
+        selectedIndex = diagPickerIdxState.intValue,
+        onSelect = { diagPickerIdxState.intValue = it },
+      )
+    }
   }
 }

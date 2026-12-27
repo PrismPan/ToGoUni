@@ -170,6 +170,7 @@ fun TguMochiHeroStage(
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
       contentAlignment = Alignment.Center,
+      minFontScale = 0.72f,
     )
     if (!subtitle.isNullOrBlank()) {
       TguMochiAnimatedText(
@@ -261,6 +262,7 @@ fun TguMochiSheetHeroStage(
       maxLines = 2,
       overflow = TextOverflow.Ellipsis,
       contentAlignment = Alignment.Center,
+      minFontScale = 0.72f,
     )
     if (progress != null) {
       MochiWavyProgressBar(

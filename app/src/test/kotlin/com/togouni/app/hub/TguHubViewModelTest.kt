@@ -582,4 +582,32 @@ class TguHubViewModelTest {
 
     job.cancel()
   }
+
+  @Test
+  fun withoutRootSheetModalFlags_isolatesRootSheetTogglesWhilePreservingPayCodeAndData() {
+    val base = TguHubUiState(selectedWeek = 6, isPayCodeOpen = true)
+    assertTrue(base.withoutRootSheetModalFlags() === base)
+
+    val withSheets = base.copy(
+      isDiagnosticsOpen = true,
+      isPersonalizationOpen = true,
+      isNotificationSettingsOpen = true,
+      isWidgetCustomizerOpen = true,
+      activeHelpTab = TguTab.TODAY,
+      isJwxsLoginOpen = true,
+      isCampusCardOpen = true,
+      isChaoxingOpen = true,
+    )
+    val stripped = withSheets.withoutRootSheetModalFlags()
+    assertEquals(base, stripped)
+    assertTrue(stripped.isPayCodeOpen)
+    assertFalse(stripped.isDiagnosticsOpen)
+    assertFalse(stripped.isPersonalizationOpen)
+    assertFalse(stripped.isNotificationSettingsOpen)
+    assertFalse(stripped.isWidgetCustomizerOpen)
+    assertNull(stripped.activeHelpTab)
+    assertFalse(stripped.isJwxsLoginOpen)
+    assertFalse(stripped.isCampusCardOpen)
+    assertFalse(stripped.isChaoxingOpen)
+  }
 }

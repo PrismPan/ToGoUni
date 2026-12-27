@@ -89,6 +89,7 @@ fun TguMochiFilterDropdown(
   val view = LocalView.current
   val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
   var expanded by remember { mutableStateOf(false) }
+  TguHoldOverlayBackdropDemand(active = expanded)
   val chevronRotation = rememberTguChevronRotation(expanded)
   val menuItems = remember(options) {
     options.map { label -> MochiItem(label = label) }.toImmutableList()
@@ -151,6 +152,7 @@ fun TguMochiFilterDropdown(
             overflow = TextOverflow.Ellipsis,
             enableNumericWheel = true,
             globalTierOnly = true,
+            marqueeOnOverflow = true,
             label = "tgu_filter_dropdown_label",
           )
         }
@@ -187,6 +189,7 @@ fun TguMochiFilterPopover(
   popoverContent: @Composable ColumnScope.() -> Unit,
 ) {
   val scheme = MochiTheme.colorScheme
+  TguHoldOverlayBackdropDemand(active = expanded)
   val chevronRotation = rememberTguChevronRotation(expanded)
   val triggerContainer = when {
     active && scheme.isDark -> scheme.surfaceContainerHighest
@@ -242,6 +245,7 @@ fun TguMochiFilterPopover(
             overflow = TextOverflow.Ellipsis,
             enableNumericWheel = true,
             globalTierOnly = true,
+            marqueeOnOverflow = true,
             label = "tgu_filter_popover_label",
           )
         }
@@ -278,6 +282,7 @@ fun TguMochiIconDropdown(
   content: @Composable () -> Unit,
 ) {
   val scheme = MochiTheme.colorScheme
+  TguHoldOverlayBackdropDemand(active = expanded)
   val buttonColor = if (scheme.isDark) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh
   val colors = MochiDropdownDefaults.iconDropdownColors(
     buttonColor = buttonColor,

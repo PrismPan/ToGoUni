@@ -1,5 +1,7 @@
 package com.togouni.core.designsystem.components
 
+import android.animation.ValueAnimator
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -39,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,15 +53,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -67,12 +74,14 @@ import com.togouni.core.designsystem.motion.TguMochiAnimatedText
 import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.TguMochiSegmentContent
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
+import com.togouni.core.designsystem.motion.tguVisualTextUnits
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.theme.resolveTguFloatingBarMaterials
 import com.togouni.core.designsystem.theme.resolveTguMochiMaterials
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiAlign
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -145,6 +154,115 @@ val LocalTguSheetDismiss = compositionLocalOf<(() -> Unit)?> { null }
 val LocalTguOverlayBackdrop = compositionLocalOf<MochiBackdrop?> { null }
 
 /**
+ * Reference-counted demand token paired with [TguDemandBackdropBox] so parent scaffolds only
+ * attach [mochiBackdropSource] while at least one modal sheet, dialog, or dropdown overlay is
+ * mounted/animating (`hasReaders == true`). When idle, the host pays zero offscreen `GraphicsLayer`
+ * allocation, recording, or nested-glass recomposition cost.
+ */
+@Stable
+class TguOverlayBackdropDemand {
+  private var readers by mutableIntStateOf(0)
+
+  val hasReaders: Boolean
+    get() = readers > 0
+
+  fun acquire() {
+    readers += 1
+  }
+
+  fun release() {
+    if (readers > 0) {
+      readers -= 1
+    }
+  }
+}
+
+/**
+ * Pairs with [LocalTguOverlayBackdrop] when the host uses demand-driven [TguDemandBackdropBox].
+ */
+val LocalTguOverlayBackdropDemand = compositionLocalOf<TguOverlayBackdropDemand?> { null }
+
+/**
+ * Demand-driven [mochiBackdropSource] host that isolates [TguOverlayBackdropDemand.hasReaders]
+ * reads inside its own minimal restart scope so toggling capture on overlay open/close never
+ * recomposes the parent scaffold or page content tree. Mirrors Mochi's own `MochiPageMenuHost`
+ * lazy capture pattern (`mochiBackdropSource(if (hasReaders) backdrop else null)`) using 100%
+ * public Mochi 0.7.0 APIs, while staying completely untouched when [enabled] is false (Parcel /
+ * WebView routes) for 100% Vulkan safety.
+ */
+@Composable
+fun TguDemandBackdropBox(
+  backdrop: MochiBackdrop?,
+  demand: TguOverlayBackdropDemand?,
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
+  content: @Composable BoxScope.() -> Unit,
+) {
+  val activeBackdrop = if (enabled && backdrop != null && demand != null && demand.hasReaders) {
+    backdrop
+  } else {
+    null
+  }
+  Box(
+    modifier = modifier.mochiBackdropSource(activeBackdrop),
+  ) {
+    TguDemandBackdropContentSlot(scope = this, content = content)
+  }
+}
+
+@Composable
+private fun TguDemandBackdropContentSlot(
+  scope: BoxScope,
+  content: @Composable BoxScope.() -> Unit,
+) {
+  scope.content()
+}
+
+/**
+ * Acquires [LocalTguOverlayBackdropDemand] synchronously while [active] is true and keeps capture
+ * alive through a short [exitGraceMs] window (scaled by system animator duration scale) after
+ * [active] clears so fade/morph exit animations finish with genuine Liquid Glass before returning
+ * to zero-overhead pass-through.
+ */
+@Composable
+internal fun TguHoldOverlayBackdropDemand(
+  active: Boolean,
+  exitGraceMs: Long = 350L,
+) {
+  val demand = LocalTguOverlayBackdropDemand.current ?: return
+  var hold by remember { mutableStateOf(false) }
+  if (active) {
+    hold = true
+  }
+  val effectiveGraceMs = remember(exitGraceMs) {
+    if (exitGraceMs <= 0L) {
+      0L
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val scale = runCatching { ValueAnimator.getDurationScale() }.getOrDefault(1f).coerceIn(0f, 3f)
+      if (scale <= 0f) 0L else (exitGraceMs * scale).toLong()
+    } else {
+      exitGraceMs
+    }
+  }
+  LaunchedEffect(active, effectiveGraceMs) {
+    if (!active && hold) {
+      if (effectiveGraceMs > 0L) {
+        delay(effectiveGraceMs)
+      }
+      hold = false
+    }
+  }
+  DisposableEffect(demand, hold) {
+    if (hold) {
+      demand.acquire()
+      onDispose { demand.release() }
+    } else {
+      onDispose {}
+    }
+  }
+}
+
+/**
  * Registrar exposed by [TguMochiTabScaffold] so each root tab can wire tap-active-tab-to-scroll-top
  * via [TguTabReselectHandler].
  */
@@ -208,7 +326,14 @@ fun TguMochiTabScaffold(
   if (motionPolicy.enableTabPageTransition) {
     val scaffoldState = rememberMochiTabScaffoldState(initialIndex = safeIndex)
     val latestOnSelect by rememberUpdatedState(onSelect)
-    val rootContentBackdrop = if (barMaterials.bar != null) rememberMochiBackdrop(background) else null
+    val needsTabOverlayGlass = globalMaterials.sheetGlass != null ||
+      globalMaterials.alertGlass != null ||
+      globalMaterials.menuGlass != null
+    val topBarBackdrop = if (barMaterials.bar != null) {
+      rememberMochiBackdrop(background)
+    } else {
+      null
+    }
 
     LaunchedEffect(safeIndex) {
       if (scaffoldState.selectedIndex != safeIndex) {
@@ -228,53 +353,65 @@ fun TguMochiTabScaffold(
               .fillMaxWidth()
               .zIndex(1f),
           ) {
+            if (topBarBackdrop != null) {
+              Box(
+                modifier = Modifier
+                  .matchParentSize()
+                  .background(background)
+                  .mochiBackdropSource(topBarBackdrop),
+              )
+            }
             MochiMaterialsScope(barMaterials) {
-              CompositionLocalProvider(LocalMochiBackdrop provides rootContentBackdrop) {
+              CompositionLocalProvider(LocalMochiBackdrop provides topBarBackdrop) {
                 topBar(safeIndex)
               }
             }
           }
         }
-        Box(
-          modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .then(if (rootContentBackdrop != null) Modifier.mochiBackdropSource(rootContentBackdrop) else Modifier),
-        ) {
-          // Provide LocalMochiBackdrop = null once at the single backdrop-source boundary so
-          // neither MochiTabScaffold nor any inline tab glass control can self-sample
-          // rootContentBackdrop, while exposing rootContentBackdrop via LocalTguOverlayBackdrop
-          // for InWindowOverlay popups (dropdowns, dialogs, sheets).
-          CompositionLocalProvider(
-            LocalMochiBackdrop provides null,
-            LocalTguOverlayBackdrop provides rootContentBackdrop,
-          ) {
-            MochiMaterialsScope(barMaterials) {
-              MochiTabScaffold(
-                items = items,
+        // Keep MochiTabScaffold (and its internal floating Liquid Glass MochiTabBar +
+        // mochiBottomBackdropSource) OUTSIDE any full-screen mochiBackdropSource so opening
+        // in-tab sheets never triggers nested offscreen glass capture or breaks MochiSheet's
+        // SharedBackdropPyramid.isFullyFrozen() fast path.
+        MochiMaterialsScope(barMaterials) {
+          MochiTabScaffold(
+            items = items,
+            modifier = Modifier
+              .weight(1f)
+              .fillMaxWidth(),
+            state = scaffoldState,
+            onSelect = { idx ->
+              val clamped = idx.coerceIn(0, items.lastIndex)
+              if (clamped != safeIndex) {
+                latestOnSelect(clamped)
+              }
+            },
+            behavior = behavior,
+            background = background,
+            swipeBetweenTabs = true,
+            collapseOnScroll = false,
+          ) { pageIdx ->
+            val tabOverlayBackdrop = if (needsTabOverlayGlass) {
+              rememberMochiBackdrop(background)
+            } else {
+              null
+            }
+            val tabOverlayDemand = remember { TguOverlayBackdropDemand() }
+            // Restore global materials (bar = null) inside tab bodies and capture only this tab's
+            // clean content subtree on demand while an in-tab sheet/dialog/menu is mounted.
+            MochiMaterialsScope(globalMaterials) {
+              TguDemandBackdropBox(
+                backdrop = tabOverlayBackdrop,
+                demand = tabOverlayDemand,
                 modifier = Modifier.fillMaxSize(),
-                state = scaffoldState,
-                onSelect = { idx ->
-                  val clamped = idx.coerceIn(0, items.lastIndex)
-                  if (clamped != safeIndex) {
-                    latestOnSelect(clamped)
-                  }
-                },
-                behavior = behavior,
-                background = background,
-                swipeBetweenTabs = true,
-                collapseOnScroll = false,
-              ) { pageIdx ->
-                // Restore global materials (bar = null, sheet = null) inside tab bodies so in-tab
-                // sheets never inherit bar glass via Mochi's sheet ?: bar fallback; popup menus
-                // sample the outer MochiPageMenuHost slot safely as a sibling overlay.
-                MochiMaterialsScope(globalMaterials) {
-                  CompositionLocalProvider(
-                    LocalUseNativeMochiTabScaffold provides true,
-                    LocalTguTabPageIndex provides pageIdx,
-                  ) {
-                    content(pageIdx)
-                  }
+              ) {
+                CompositionLocalProvider(
+                  LocalUseNativeMochiTabScaffold provides true,
+                  LocalTguTabPageIndex provides pageIdx,
+                  LocalMochiBackdrop provides null,
+                  LocalTguOverlayBackdrop provides tabOverlayBackdrop,
+                  LocalTguOverlayBackdropDemand provides if (tabOverlayBackdrop != null) tabOverlayDemand else null,
+                ) {
+                  content(pageIdx)
                 }
               }
             }
@@ -310,6 +447,8 @@ fun TguMochiTabScaffold(
     val useRail = MochiDefaults.widthClass(maxWidth) != MochiWidthClass.Compact
     val bottomInset = if (useRail) 0.dp else with(density) { measuredBarPx.toDp() }
     val barBackdrop = if (barMaterials.bar != null) rememberMochiBackdrop(background) else null
+    val topBarBackdrop = if (barBackdrop != null) rememberMochiBackdrop(background) else null
+    val railOverlayDemand = remember { TguOverlayBackdropDemand() }
     val effectiveBarMaterials = if (barBackdrop != null) barMaterials else globalMaterials
 
     CompositionLocalProvider(
@@ -338,22 +477,32 @@ fun TguMochiTabScaffold(
                   .fillMaxWidth()
                   .zIndex(1f),
               ) {
+                if (topBarBackdrop != null) {
+                  Box(
+                    modifier = Modifier
+                      .matchParentSize()
+                      .background(background)
+                      .mochiBackdropSource(topBarBackdrop),
+                  )
+                }
                 MochiMaterialsScope(effectiveBarMaterials) {
-                  CompositionLocalProvider(LocalMochiBackdrop provides barBackdrop) {
+                  CompositionLocalProvider(LocalMochiBackdrop provides topBarBackdrop) {
                     topBar(safeIndex)
                   }
                 }
               }
             }
-            Box(
+            TguDemandBackdropBox(
+              backdrop = barBackdrop,
+              demand = railOverlayDemand,
               modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .then(if (barBackdrop != null) Modifier.mochiBackdropSource(barBackdrop) else Modifier),
+                .fillMaxWidth(),
             ) {
               CompositionLocalProvider(
                 LocalMochiBackdrop provides null,
                 LocalTguOverlayBackdrop provides barBackdrop,
+                LocalTguOverlayBackdropDemand provides if (barBackdrop != null) railOverlayDemand else null,
                 LocalTguTabPageIndex provides safeIndex,
               ) {
                 holder.SaveableStateProvider(safeIndex) {
@@ -371,8 +520,16 @@ fun TguMochiTabScaffold(
                 .fillMaxWidth()
                 .zIndex(1f),
             ) {
+              if (topBarBackdrop != null) {
+                Box(
+                  modifier = Modifier
+                    .matchParentSize()
+                    .background(background)
+                    .mochiBackdropSource(topBarBackdrop),
+                )
+              }
               MochiMaterialsScope(effectiveBarMaterials) {
-                CompositionLocalProvider(LocalMochiBackdrop provides barBackdrop) {
+                CompositionLocalProvider(LocalMochiBackdrop provides topBarBackdrop) {
                   topBar(safeIndex)
                 }
               }
@@ -391,6 +548,7 @@ fun TguMochiTabScaffold(
               CompositionLocalProvider(
                 LocalMochiBackdrop provides null,
                 LocalTguOverlayBackdrop provides barBackdrop,
+                LocalTguOverlayBackdropDemand provides null,
                 LocalTguTabPageIndex provides safeIndex,
               ) {
                 holder.SaveableStateProvider(safeIndex) {
@@ -477,6 +635,47 @@ fun TguMochiListCard(
  * or passing [status] into Mochi 0.7.0's `status` slot (which misaligns chips downward alongside
  * multi-line subtitles).
  */
+/**
+ * Computes an adaptive horizontal budget for [TguMochiListRow]'s trailing [value] slot from the
+ * actual measured [rowWidthDp], [fontScale], and row chrome so trailing marquee values use
+ * available horizontal space on wide cards while NEVER encroaching on or truncating left-side
+ * labels (e.g. `"考试时间"`, `"考场地点"`) inside narrower `MochiSheet` rows or large font scales.
+ */
+fun resolveTguListRowValueMaxWidth(
+  title: String,
+  hasSubtitle: Boolean,
+  hasStatus: Boolean,
+  hasTrailing: Boolean,
+  hasChevron: Boolean,
+  rowWidthDp: Dp = Dp.Unspecified,
+  fontScale: Float = 1f,
+  hasLeading: Boolean = false,
+  leadingSize: Dp = 0.dp,
+): Dp {
+  val titleUnits = tguVisualTextUnits(title)
+  val clampedFontScale = fontScale.coerceIn(0.85f, 1.5f)
+  val titleReserveDp = ((titleUnits * 9.2f + 12f) * clampedFontScale).dp.coerceIn(72.dp, 168.dp)
+  var chromeReserveDp = 48.dp
+  if (hasLeading) chromeReserveDp += leadingSize.coerceAtLeast(20.dp) + 14.dp
+  if (hasChevron) chromeReserveDp += 22.dp
+  if (hasStatus) chromeReserveDp += 72.dp
+  if (hasTrailing) chromeReserveDp += 44.dp
+
+  val upperCap = when {
+    hasStatus || hasTrailing -> if (titleUnits <= 10) 156.dp else 136.dp
+    !hasSubtitle && !hasChevron && titleUnits <= 10 -> 224.dp
+    !hasSubtitle && titleUnits <= 10 -> 200.dp
+    titleUnits <= 12 -> 176.dp
+    else -> 156.dp
+  }
+  val effectiveRowWidthDp = if (rowWidthDp != Dp.Unspecified && rowWidthDp > 0.dp) {
+    rowWidthDp
+  } else {
+    320.dp
+  }
+  return (effectiveRowWidthDp - chromeReserveDp - titleReserveDp).coerceIn(76.dp, upperCap)
+}
+
 @Composable
 fun TguMochiListRow(
   title: String,
@@ -497,7 +696,21 @@ fun TguMochiListRow(
   leadingStyle: MochiListLeadingStyle = MochiListLeadingStyle.Symbol,
   leadingSize: Dp = MochiListDefaults.LeadingSize,
 ) {
+  val density = LocalDensity.current
+  var rowWidthPx by remember { mutableIntStateOf(0) }
+  val rowWidthDp = if (rowWidthPx > 0) with(density) { rowWidthPx.toDp() } else Dp.Unspecified
   val valueTextColor = if (enabled) colors.secondary else colors.secondary.copy(alpha = 0.45f)
+  val valueMaxWidth = resolveTguListRowValueMaxWidth(
+    title = title,
+    hasSubtitle = subtitle != null,
+    hasStatus = status != null,
+    hasTrailing = trailing != null,
+    hasChevron = chevron,
+    rowWidthDp = rowWidthDp,
+    fontScale = density.fontScale,
+    hasLeading = leading != null,
+    leadingSize = leadingSize,
+  )
   val mergedTrailing: (@Composable () -> Unit)? = if (status != null || value != null || trailing != null) {
     {
       Row(
@@ -518,8 +731,9 @@ fun TguMochiListRow(
             contentAlignment = Alignment.CenterEnd,
             enableNumericWheel = true,
             globalTierOnly = true,
+            marqueeOnOverflow = true,
             label = "tgu_list_row_value",
-            modifier = Modifier.widthIn(max = 168.dp),
+            modifier = Modifier.widthIn(max = valueMaxWidth),
           )
         }
         if (trailing != null) {
@@ -533,7 +747,11 @@ fun TguMochiListRow(
 
   MochiListRow(
     title = title,
-    modifier = modifier,
+    modifier = modifier.onSizeChanged { size ->
+      if (size.width != rowWidthPx) {
+        rowWidthPx = size.width
+      }
+    },
     onClick = onClick,
     subtitle = subtitle,
     value = null,
@@ -568,14 +786,22 @@ fun TguMochiListPickerRow(
 ) {
   if (options.isEmpty()) return
   val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+  val density = LocalDensity.current
+  var rowWidthPx by remember { mutableIntStateOf(0) }
+  val rowWidthDp = if (rowWidthPx > 0) with(density) { rowWidthPx.toDp() } else Dp.Unspecified
   var expanded by remember { mutableStateOf(false) }
+  TguHoldOverlayBackdropDemand(active = expanded)
   val menuItems = remember(options) {
     options.map { option -> MochiItem(label = option) }.toImmutableList()
   }
 
   TguMochiListRow(
     title = title,
-    modifier = modifier,
+    modifier = modifier.onSizeChanged { size ->
+      if (size.width != rowWidthPx) {
+        rowWidthPx = size.width
+      }
+    },
     enabled = enabled,
     colors = colors,
     onClick = if (enabled) {
@@ -602,6 +828,15 @@ fun TguMochiListPickerRow(
             }
           },
         ) {
+          val pickerValueMaxWidth = resolveTguListRowValueMaxWidth(
+            title = title,
+            hasSubtitle = false,
+            hasStatus = false,
+            hasTrailing = false,
+            hasChevron = true,
+            rowWidthDp = rowWidthDp,
+            fontScale = density.fontScale,
+          )
           TguMochiAnimatedText(
             text = options[safeIndex],
             style = MochiTheme.textStyles.subhead.copy(fontFeatureSettings = "tnum"),
@@ -612,8 +847,9 @@ fun TguMochiListPickerRow(
             contentAlignment = Alignment.CenterEnd,
             enableNumericWheel = true,
             globalTierOnly = true,
+            marqueeOnOverflow = true,
             label = "tgu_picker_row_value",
-            modifier = Modifier.widthIn(max = 168.dp),
+            modifier = Modifier.widthIn(max = pickerValueMaxWidth),
           )
         }
       }
@@ -721,6 +957,7 @@ fun TguMochiSecondaryScaffold(
             CompositionLocalProvider(
               LocalMochiBackdrop provides null,
               LocalTguOverlayBackdrop provides if (enableBackdropSampling) barBackdrop else null,
+              LocalTguOverlayBackdropDemand provides null,
             ) {
               content(bottomClearance)
             }
@@ -825,6 +1062,36 @@ fun TguMochiIconBadge(
  * passing through Mochi's overlay mid-close can immediately re-open or switch sheet content
  * (canceling the exit spring seamlessly).
  */
+/**
+ * Guards against Mochi 0.7.0's `MochiSheet` cold-start 0-height layout bug: on the very first open
+ * of a fresh `MochiSheetState` (`state.height == 0f`), Mochi's internal `Column` `LayoutElement`
+ * measures sheet content with `Constraints.fixed(width, 0)` before `onSizeChanged` sets
+ * `state.height > 0f`, leaving the header and body collapsed to `0px` height while the Liquid Glass
+ * shell + grabber still slide into view. Nudging `maxHeight` by 1px for a single recovery frame
+ * after `state.height > 0f` forces Mochi's own `LayoutElement` to re-run with full native detents
+ * and IME handling.
+ */
+private fun Modifier.tguSheetColdStartRemeasureNudge(phase: Int): Modifier =
+  if (phase == 1) {
+    this.layout { measurable, constraints ->
+      val targetHeight = (constraints.maxHeight - 1).coerceAtLeast(0)
+      val nudgedConstraints = if (constraints.hasFixedHeight && constraints.maxHeight > 1) {
+        Constraints.fixed(constraints.maxWidth, targetHeight)
+      } else {
+        constraints.copy(
+          minHeight = constraints.minHeight.coerceAtMost(targetHeight),
+          maxHeight = targetHeight,
+        )
+      }
+      val placeable = measurable.measure(nudgedConstraints)
+      layout(constraints.maxWidth, constraints.maxHeight) {
+        placeable.place(0, 0)
+      }
+    }
+  } else {
+    this
+  }
+
 @Composable
 fun TguMochiSheet(
   visible: Boolean,
@@ -874,12 +1141,22 @@ fun TguMochiSheet(
   }
 
   val overlayBackdrop = LocalTguOverlayBackdrop.current
-  val sheetSurfaceBg = MochiTheme.colorScheme.surfaceContainerLow
+  val overlayDemand = LocalTguOverlayBackdropDemand.current
+  var coldStartRemeasurePhase by remember { mutableIntStateOf(0) }
+  var observedZeroHeight by remember { mutableStateOf(false) }
+  DisposableEffect(overlayDemand, visible) {
+    if (visible && overlayDemand != null) {
+      overlayDemand.acquire()
+      onDispose { overlayDemand.release() }
+    } else {
+      onDispose {}
+    }
+  }
 
   CompositionLocalProvider(LocalMochiBackdrop provides overlayBackdrop) {
     MochiSheet(
       state = sheetState,
-      modifier = modifier,
+      modifier = modifier.tguSheetColdStartRemeasureNudge(coldStartRemeasurePhase),
       navigator = navigator,
       onDismiss = {
         if (latestVisible && !sheetState.isVisible) {
@@ -890,39 +1167,64 @@ fun TguMochiSheet(
         }
       },
     ) {
-      val sheetOverlayBackdrop = if (MochiTheme.materials.menuGlass != null) {
-        rememberMochiBackdrop(sheetSurfaceBg)
-      } else {
-        null
+      // Hold parent demand through the entire MochiSheet lifetime (including ~350ms exit spring)
+      // and rely on MochiPageMenuHost's lazy on-demand menuBackdrop (fallbackReaders > 0) instead
+      // of eagerly attaching a full-sheet offscreen mochiBackdropSource on every sheet frame.
+      DisposableEffect(overlayDemand) {
+        if (overlayDemand != null) {
+          overlayDemand.acquire()
+          onDispose { overlayDemand.release() }
+        } else {
+          onDispose {}
+        }
       }
-      Box(
+      LaunchedEffect(observedZeroHeight) {
+        if (observedZeroHeight) {
+          try {
+            repeat(4) { attempt ->
+              withFrameNanos { }
+              if (!observedZeroHeight) return@LaunchedEffect
+              coldStartRemeasurePhase = if (attempt % 2 == 0) 1 else 2
+            }
+          } finally {
+            coldStartRemeasurePhase = 0
+          }
+        } else if (coldStartRemeasurePhase != 0) {
+          coldStartRemeasurePhase = 0
+        }
+      }
+      MochiPageMenuHost(
         modifier = Modifier
           .fillMaxSize()
-          .then(if (sheetOverlayBackdrop != null) Modifier.mochiBackdropSource(sheetOverlayBackdrop) else Modifier),
+          .onSizeChanged { size ->
+            val isCollapsed = size.width > 0 && size.height == 0
+            if (observedZeroHeight != isCollapsed) {
+              observedZeroHeight = isCollapsed
+            }
+          },
       ) {
-        MochiPageMenuHost(modifier = Modifier.fillMaxSize()) {
-          CompositionLocalProvider(
-            LocalTguSheetDismiss provides dismissSheet,
-            LocalMochiBackdrop provides null,
-            LocalTguOverlayBackdrop provides sheetOverlayBackdrop,
-          ) {
-            MochiSheetScaffold(
-              header = {
-                MochiSheetHeader(
-                  title = title,
-                  navigationIcon = {
-                    MochiBarIconButton(onClick = dismissSheet) {
-                      TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
-                    }
-                  },
-                  actions = actions,
-                )
-              },
-              contentPadding = contentPadding,
-              verticalArrangement = verticalArrangement,
-              content = content,
-            )
-          }
+        CompositionLocalProvider(
+          LocalTguSheetDismiss provides dismissSheet,
+          LocalMochiBackdrop provides null,
+          LocalTguOverlayBackdrop provides null,
+          LocalTguOverlayBackdropDemand provides null,
+        ) {
+          MochiSheetScaffold(
+            header = {
+              MochiSheetHeader(
+                title = title,
+                navigationIcon = {
+                  MochiBarIconButton(onClick = dismissSheet) {
+                    TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
+                  }
+                },
+                actions = actions,
+              )
+            },
+            contentPadding = contentPadding,
+            verticalArrangement = verticalArrangement,
+            content = content,
+          )
         }
       }
     }
@@ -1043,12 +1345,22 @@ fun TguMochiLazySheet(
   }
 
   val overlayBackdrop = LocalTguOverlayBackdrop.current
-  val sheetSurfaceBg = MochiTheme.colorScheme.surfaceContainerLow
+  val overlayDemand = LocalTguOverlayBackdropDemand.current
+  var coldStartRemeasurePhase by remember { mutableIntStateOf(0) }
+  var observedZeroHeight by remember { mutableStateOf(false) }
+  DisposableEffect(overlayDemand, visible) {
+    if (visible && overlayDemand != null) {
+      overlayDemand.acquire()
+      onDispose { overlayDemand.release() }
+    } else {
+      onDispose {}
+    }
+  }
 
   CompositionLocalProvider(LocalMochiBackdrop provides overlayBackdrop) {
     MochiSheet(
       state = sheetState,
-      modifier = modifier,
+      modifier = modifier.tguSheetColdStartRemeasureNudge(coldStartRemeasurePhase),
       onDismiss = {
         if (latestVisible && !sheetState.isVisible) {
           latestOnDismiss()
@@ -1058,38 +1370,60 @@ fun TguMochiLazySheet(
         }
       },
     ) {
-      val sheetOverlayBackdrop = if (MochiTheme.materials.menuGlass != null) {
-        rememberMochiBackdrop(sheetSurfaceBg)
-      } else {
-        null
+      DisposableEffect(overlayDemand) {
+        if (overlayDemand != null) {
+          overlayDemand.acquire()
+          onDispose { overlayDemand.release() }
+        } else {
+          onDispose {}
+        }
       }
-      Box(
+      LaunchedEffect(observedZeroHeight) {
+        if (observedZeroHeight) {
+          try {
+            repeat(4) { attempt ->
+              withFrameNanos { }
+              if (!observedZeroHeight) return@LaunchedEffect
+              coldStartRemeasurePhase = if (attempt % 2 == 0) 1 else 2
+            }
+          } finally {
+            coldStartRemeasurePhase = 0
+          }
+        } else if (coldStartRemeasurePhase != 0) {
+          coldStartRemeasurePhase = 0
+        }
+      }
+      MochiPageMenuHost(
         modifier = Modifier
           .fillMaxSize()
-          .then(if (sheetOverlayBackdrop != null) Modifier.mochiBackdropSource(sheetOverlayBackdrop) else Modifier),
+          .onSizeChanged { size ->
+            val isCollapsed = size.width > 0 && size.height == 0
+            if (observedZeroHeight != isCollapsed) {
+              observedZeroHeight = isCollapsed
+            }
+          },
       ) {
-        MochiPageMenuHost(modifier = Modifier.fillMaxSize()) {
-          CompositionLocalProvider(
-            LocalTguSheetDismiss provides dismissSheet,
-            LocalMochiBackdrop provides null,
-            LocalTguOverlayBackdrop provides sheetOverlayBackdrop,
-          ) {
-            MochiLazySheetScaffold(
-              header = {
-                MochiSheetHeader(
-                  title = title,
-                  navigationIcon = {
-                    MochiBarIconButton(onClick = dismissSheet) {
-                      TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
-                    }
-                  },
-                  actions = actions,
-                )
-              },
-              listState = listState,
-              content = content,
-            )
-          }
+        CompositionLocalProvider(
+          LocalTguSheetDismiss provides dismissSheet,
+          LocalMochiBackdrop provides null,
+          LocalTguOverlayBackdrop provides null,
+          LocalTguOverlayBackdropDemand provides null,
+        ) {
+          MochiLazySheetScaffold(
+            header = {
+              MochiSheetHeader(
+                title = title,
+                navigationIcon = {
+                  MochiBarIconButton(onClick = dismissSheet) {
+                    TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
+                  }
+                },
+                actions = actions,
+              )
+            },
+            listState = listState,
+            content = content,
+          )
         }
       }
     }
@@ -1109,6 +1443,7 @@ fun TguMochiDialog(
   message: String? = null,
   dismissOnOutsideTap: Boolean = false,
 ) {
+  TguHoldOverlayBackdropDemand(active = visible)
   CompositionLocalProvider(LocalMochiBackdrop provides LocalTguOverlayBackdrop.current) {
     MochiDialog(
       visible = visible,
@@ -1138,6 +1473,7 @@ fun TguMochiConfirmDialog(
   destructive: Boolean = false,
 ) {
   val role = if (destructive) MochiDialogActionRole.Destructive else MochiDialogActionRole.Primary
+  TguHoldOverlayBackdropDemand(active = visible)
   CompositionLocalProvider(LocalMochiBackdrop provides LocalTguOverlayBackdrop.current) {
     MochiConfirmationDialog(
       visible = visible,

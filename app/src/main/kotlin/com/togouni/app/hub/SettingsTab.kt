@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,9 +55,7 @@ fun SettingsTab(
   }
   var versionTapCount by remember { mutableIntStateOf(0) }
   var lastVersionTapMs by remember { mutableLongStateOf(0L) }
-  var showRomGuideSheet by remember { mutableStateOf(false) }
-  var showEncryptedBackupSheet by remember { mutableStateOf(false) }
-  var showOpenSourceSheet by remember { mutableStateOf(false) }
+  val sheetController = remember { SettingsSheetController() }
 
   val enabledAlertCount = listOf(
     state.classReminderEnabled,
@@ -125,13 +124,13 @@ fun SettingsTab(
         TguMochiListRow(
           title = "后台运行与权限自检",
           chevron = true,
-          onClick = { showRomGuideSheet = true },
+          onClick = { sheetController.showRomGuideSheet = true },
         )
         TguMochiListRow(
           title = "本机加密换机备份",
           value = "AES-256",
           chevron = true,
-          onClick = { showEncryptedBackupSheet = true },
+          onClick = { sheetController.showEncryptedBackupSheet = true },
         )
       }
     }
@@ -164,7 +163,7 @@ fun SettingsTab(
         TguMochiListRow(
           title = "开源许可与隐私承诺",
           chevron = true,
-          onClick = { showOpenSourceSheet = true },
+          onClick = { sheetController.showOpenSourceSheet = true },
         )
         TguMochiExpandable(
           visible = state.developerModeEnabled,
@@ -185,29 +184,47 @@ fun SettingsTab(
     }
   }
 
+  SettingsSheetHost(
+    controller = sheetController,
+    onShowBanner = onShowBanner,
+  )
+}
+
+@Stable
+private class SettingsSheetController {
+  var showRomGuideSheet by mutableStateOf(false)
+  var showEncryptedBackupSheet by mutableStateOf(false)
+  var showOpenSourceSheet by mutableStateOf(false)
+}
+
+@Composable
+private fun SettingsSheetHost(
+  controller: SettingsSheetController,
+  onShowBanner: (String) -> Unit,
+) {
   TguMochiSheet(
-    visible = showRomGuideSheet,
+    visible = controller.showRomGuideSheet,
     title = "后台运行与权限自检",
-    onDismiss = { showRomGuideSheet = false },
+    onDismiss = { controller.showRomGuideSheet = false },
   ) {
     RomPermissionGuideSheetContent(onShowBanner = onShowBanner)
   }
 
   TguMochiSheet(
-    visible = showEncryptedBackupSheet,
+    visible = controller.showEncryptedBackupSheet,
     title = "本机加密换机备份",
-    onDismiss = { showEncryptedBackupSheet = false },
+    onDismiss = { controller.showEncryptedBackupSheet = false },
   ) {
     EncryptedBackupSheetContent(
       onShowBanner = onShowBanner,
-      onDismiss = { showEncryptedBackupSheet = false },
+      onDismiss = { controller.showEncryptedBackupSheet = false },
     )
   }
 
   TguMochiSheet(
-    visible = showOpenSourceSheet,
+    visible = controller.showOpenSourceSheet,
     title = "开源许可与隐私承诺",
-    onDismiss = { showOpenSourceSheet = false },
+    onDismiss = { controller.showOpenSourceSheet = false },
   ) {
     OpenSourceAndPrivacySheetContent()
   }

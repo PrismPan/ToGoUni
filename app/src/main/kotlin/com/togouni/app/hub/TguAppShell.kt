@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.togouni.app.card.CampusCardSheetContent
 import com.togouni.app.card.PayCodeOverlay
 import com.togouni.app.timetable.JwxsLoginSheetContent
@@ -32,8 +33,11 @@ import com.togouni.connector.wxykt.PayCodeSocketClient
 import com.togouni.core.designsystem.components.DynamicHealthShieldIcon
 import com.togouni.core.designsystem.components.LocalTguOverlayBanner
 import com.togouni.core.designsystem.components.LocalTguOverlayBackdrop
+import com.togouni.core.designsystem.components.LocalTguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.LocalTguSurfaceVisualStyle
 import com.togouni.core.designsystem.components.ShieldHealthState
+import com.togouni.core.designsystem.components.TguDemandBackdropBox
+import com.togouni.core.designsystem.components.TguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.TguMochiDialog
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
@@ -56,6 +60,7 @@ import com.togouni.core.model.ConnectorStatus
 import com.togouni.core.model.TodayWidgetType
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import ui.feice.mochi.anim.mochiReduceMotion
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
@@ -71,7 +76,6 @@ import ui.feice.mochi.basic.MochiToastHost
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.rememberMochiToastState
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
-import ui.feice.mochi.effect.glass.mochiBackdropSource
 import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -80,6 +84,38 @@ import ui.feice.mochi.navigation.MochiTabScaffoldDefaults
 import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
+
+/**
+ * Strips shell-owned root sheet/dialog visibility flags so [MainActivity] and [TguAppShell]'s
+ * navigation/tab tree never recompose on frame 0 when opening/closing root overlays (such as
+ * Diagnostics "服务连接状态", Personalization, Notification Settings, Widget Customizer, Help,
+ * JWXS Login, Campus Card, or Chaoxing quick sheets). Keeps `isPayCodeOpen` because
+ * [MochiNavHost] binds `predictiveBack = !state.isPayCodeOpen`.
+ */
+internal fun TguHubUiState.withoutRootSheetModalFlags(): TguHubUiState =
+  if (
+    !isPersonalizationOpen &&
+    !isNotificationSettingsOpen &&
+    !isWidgetCustomizerOpen &&
+    !isDiagnosticsOpen &&
+    activeHelpTab == null &&
+    !isJwxsLoginOpen &&
+    !isCampusCardOpen &&
+    !isChaoxingOpen
+  ) {
+    this
+  } else {
+    copy(
+      isPersonalizationOpen = false,
+      isNotificationSettingsOpen = false,
+      isWidgetCustomizerOpen = false,
+      isDiagnosticsOpen = false,
+      activeHelpTab = null,
+      isJwxsLoginOpen = false,
+      isCampusCardOpen = false,
+      isChaoxingOpen = false,
+    )
+  }
 
 @Composable
 fun TguAppShell(
@@ -91,6 +127,7 @@ fun TguAppShell(
   ujingActions: TguUjingActions,
   chaoxingActions: TguChaoxingActions,
   parcelActions: TguParcelActions = TguParcelActions(),
+  overlayStateFlow: StateFlow<TguHubUiState>? = null,
 ) {
   val nav = rememberMochiNavigator(TguRoutes.ROOT)
   val tabEntries = remember { TguTab.entries }
@@ -194,34 +231,31 @@ fun TguAppShell(
   } else {
     null
   }
+  val shellOverlayDemand = remember { TguOverlayBackdropDemand() }
 
   CompositionLocalProvider(
     LocalTguSurfaceVisualStyle provides surfaceVisualStyle,
     LocalTguOverlayBanner provides overlayBannerState,
     LocalTguOverlayBackdrop provides if (shellBackdropSafe) shellOverlayBackdrop else null,
+    LocalTguOverlayBackdropDemand provides if (shellBackdropSafe && shellOverlayBackdrop != null) shellOverlayDemand else null,
   ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
         .background(groupedBg),
     ) {
-      // windowGlass = false keeps WebView routes Vulkan-safe while non-Parcel routes record a
-      // root shellOverlayBackdrop so root-level sheets & dialogs (e.g. Appearance, Diagnostics,
-      // Customizer, JWXS Login, Help) render unified AGSL Liquid Glass without wrapping WebViews.
+      // windowGlass = false keeps WebView routes Vulkan-safe while non-Parcel routes capture
+      // shellOverlayBackdrop strictly on demand (only when a root sheet/dialog is mounted),
+      // avoiding permanent full-screen offscreen layers over root tabs & secondary workbenches.
       val reduceMotion = mochiReduceMotion()
       val navPageTransition = remember(state.visualPerformanceTier, reduceMotion) {
         resolveTguNavPageTransition(state.visualPerformanceTier, reduceMotion)
       }
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .then(
-            if (shellOverlayBackdrop != null && shellBackdropSafe) {
-              Modifier.mochiBackdropSource(shellOverlayBackdrop)
-            } else {
-              Modifier
-            },
-          ),
+      TguDemandBackdropBox(
+        backdrop = shellOverlayBackdrop,
+        demand = shellOverlayDemand,
+        enabled = shellBackdropSafe,
+        modifier = Modifier.fillMaxSize(),
       ) {
         CompositionLocalProvider(LocalMochiBackdrop provides null) {
           MochiNavHost(
@@ -360,245 +394,284 @@ fun TguAppShell(
         }
       }
 
-      // In-window full-screen PayCode / AuthCode overlay sits strictly ABOVE MochiNavHost.
-      PayCodeOverlay(
-        visible = state.isPayCodeOpen,
-        mode = state.payCodeMode,
-        batch = state.payCodeBatch,
-        isLoading = state.payCodeLoading,
-        errorMessage = state.payCodeError,
-        antiScreenshotEnabled = state.payCodeAntiScreenshot,
-        socketClientProvider = payCodeSocketClientProvider,
-        onSelectMode = cardActions.onSelectCampusCodeMode,
-        onForceRefreshBatch = cardActions.onForceRefreshPayCode,
-        onOpenCardLogin = {
-          cardActions.onDismissPayCode()
-          if (state.activeSecondaryService != CampusConnectorId.WXYKT) {
-            navActions.onOpenSecondaryService(CampusConnectorId.WXYKT)
-          }
-        },
-        onPaymentSuccess = cardActions.onRefreshWxykt,
-        onDismiss = cardActions.onDismissPayCode,
-      )
-
-      // Pure Mochi Appearance & Performance Sheet
-      val adaptiveCols = resolveAdaptiveColumns(
-        maxWidth = LocalConfiguration.current.screenWidthDp.dp,
-        layoutMode = state.layoutMode,
-      )
-      TguMochiSheet(
-        visible = state.isPersonalizationOpen,
-        title = "外观与性能",
-        onDismiss = { navActions.onTogglePersonalization(false) },
-      ) {
-        PersonalizationSheetContent(
-          state = state,
-          currentColumns = adaptiveCols,
-          onSelectTheme = navActions.onSelectTheme,
-          onTogglePureBlackDark = navActions.onTogglePureBlackDark,
-          onSelectLayoutMode = navActions.onSelectLayoutMode,
-          onSelectPerformanceTier = navActions.onSelectPerformanceTier,
-        )
-      }
-
-      // Pure Mochi Service Diagnostics Sheet
-      TguMochiSheet(
-        visible = state.isDiagnosticsOpen,
-        title = "服务连接状态",
-        onDismiss = { navActions.onToggleDiagnostics(false) },
-      ) {
-        DiagnosticsSheetContent(
-          state = state,
-          onRefreshDiagnostics = navActions.onRunLiveDiagnostics,
-          onConnectorClick = { connectorId ->
-            navActions.onToggleDiagnostics(false)
-            navActions.onOpenSecondaryService(connectorId)
-          },
-        )
-      }
-
-      // Contextual Help Dialog (Pure MochiDialog)
-      TabHelpDialog(
-        tab = state.activeHelpTab,
-        onDismiss = navActions.onDismissHelp,
-      )
-
-      // Pure Mochi Notification & Background Sync Sheet
-      TguMochiSheet(
-        visible = state.isNotificationSettingsOpen,
-        title = "通知与提醒",
-        onDismiss = { navActions.onToggleNotificationSettings(false) },
-      ) {
-        NotificationSettingsSheetContent(
-          state = state,
-          onToggleReminder = navActions.onToggleReminder,
-          onToggleExamReminder = navActions.onToggleExamReminder,
-          onToggleElectricityAlert = navActions.onToggleElectricityAlert,
-          onToggleUjingBalanceAlert = navActions.onToggleUjingBalanceAlert,
-          onToggleChaoxingAlert = navActions.onToggleChaoxingAlert,
-          onToggleBackgroundSync = navActions.onToggleBackgroundSync,
-        )
-      }
-
-      // Pure Mochi Today Summary Customizer Sheet
-      TguMochiSheet(
-        visible = state.isWidgetCustomizerOpen,
-        title = "编辑主页摘要",
-        onDismiss = { navActions.onToggleWidgetCustomizer(false) },
-      ) {
-        HomeWidgetCustomizerSheetContent(
-          widgets = state.todayWidgets,
-          onToggleEnabled = navActions.onToggleWidgetEnabled,
-          onToggleSize = navActions.onToggleWidgetSize,
-          onMoveWidget = navActions.onMoveWidget,
-          onResetDefaults = navActions.onResetWidgets,
-          onSetStyle = navActions.onSetWidgetStyle,
-          onTogglePeekSection = navActions.onToggleWidgetPeekSection,
-          onApplyPreset = navActions.onApplyWidgetPreset,
-        )
-      }
-
-      // Pure Mochi JWXS Login Sheet
-      TguMochiSheet(
-        visible = state.isJwxsLoginOpen,
-        title = "登录天工大教务",
-        onDismiss = jwxsActions.onDismissJwxsLogin,
-      ) {
-        JwxsLoginSheetContent(
-          initialStudentId = state.jwxsAcademic.rememberedStudentId.ifBlank { state.savedJwxsStudentId },
-          challenge = state.jwxsChallenge,
-          isLoading = state.jwxsLoading,
-          errorMessage = state.jwxsError,
-          keepAliveEnabled = state.jwxsKeepAliveEnabled,
-          rememberCredentialsEnabled = state.jwxsRememberCredentials,
-          rememberedPassword = state.jwxsAcademic.rememberedPassword,
-          savedCookieHeader = state.jwxsSavedCookieHeader,
-          developerModeEnabled = state.developerModeEnabled,
-          onToggleKeepAlive = jwxsActions.onToggleJwxsKeepAlive,
-          onToggleRememberCredentials = jwxsActions.onToggleJwxsRememberCredentials,
-          onRefreshCaptcha = jwxsActions.onRefreshJwxsCaptcha,
-          onSubmitLogin = jwxsActions.onSubmitJwxsLogin,
-          onSubmitCookieLogin = jwxsActions.onSubmitJwxsCookieLogin,
-        )
-      }
-
-      // Pure Mochi Campus Card Sheet (fallback quick-sheet when opened outside secondary route)
-      TguMochiSheet(
-        visible = state.isCampusCardOpen,
-        title = "校园一卡通",
-        onDismiss = cardActions.onDismissCampusCard,
-      ) {
-        Box(
-          modifier = Modifier
-            .fillMaxWidth()
-            .height((LocalConfiguration.current.screenHeightDp * 0.68f).dp),
-        ) {
-          CampusCardSheetContent(
-            initialAccount = state.savedWxyktAccountId.ifBlank { state.savedJwxsStudentId },
-            initialSection = state.campusCardLastSection,
-            onSectionChanged = cardActions.onSelectCampusCardSection,
-            isAuthenticated = state.isWxyktAuthenticated,
-            wallet = state.wallet,
-            transactions = state.transactions,
-            monthlyStats = state.monthlyStats,
-            monthlyHistory = state.wxyktMonthlyHistory,
-            savedElectricity = state.savedElectricity,
-            electricitySnapshots = state.electricitySnapshots,
-            electricityPicker = state.electricityPicker,
-            electricityPayFlow = state.electricityPayFlow,
-            isBiometricCardPinEnabled = state.isBiometricCardPinEnabled,
-            isLoading = state.wxyktLoading,
-            errorMessage = state.wxyktError,
-            onLogin = cardActions.onSubmitWxyktLogin,
-            onRefresh = cardActions.onRefreshWxykt,
-            onLoadMonthlyHistory = cardActions.onLoadWxyktMonthlyHistory,
-            onClearMonthlyHistory = cardActions.onClearWxyktMonthlyHistory,
-            onOpenPayCode = {
-              cardActions.onDismissCampusCard()
-              cardActions.onOpenPayCode()
-            },
-            onOpenAuthCode = {
-              cardActions.onDismissCampusCard()
-              cardActions.onOpenAuthCode()
-            },
-            onStartElectricityPicker = cardActions.onStartElectricityPicker,
-            onCancelElectricityPicker = cardActions.onCancelElectricityPicker,
-            onSelectElectricityOption = cardActions.onSelectElectricityOption,
-            onSubmitElectricityManualInput = cardActions.onSubmitElectricityManualInput,
-            onRewindElectricityLevel = cardActions.onRewindElectricityLevel,
-            onRefreshElectricity = cardActions.onRefreshElectricity,
-            onRechargeElectricity = cardActions.onRechargeElectricity,
-            onStartQuickAlipayBridge = cardActions.onStartQuickAlipayBridge,
-            onStartDirectCardElectricityPay = cardActions.onStartDirectCardElectricityPay,
-            onCheckAlipayBridgeArrival = cardActions.onCheckAlipayBridgeArrival,
-            onUpdateReadyPayAmount = cardActions.onUpdateReadyPayAmount,
-            onConsumeBiometricPromptPending = cardActions.onConsumeBiometricPromptPending,
-            onSubmitBiometricElectricityPay = cardActions.onSubmitBiometricElectricityPay,
-            onReportBiometricElectricityPayError = cardActions.onReportBiometricElectricityPayError,
-            onDisableBiometricCardPin = cardActions.onDisableBiometricCardPin,
-            onSubmitNativeElectricityPin = cardActions.onSubmitNativeElectricityPin,
-            onCancelElectricityPayFlow = cardActions.onCancelElectricityPayFlow,
-            onOpenAlipayCardRecharge = cardActions.onOpenAlipayCardRecharge,
-            isElectricityRechargePreparing = state.isElectricityRechargePreparing,
-            isElectricityDiagRunning = state.isElectricityDiagRunning,
-            electricityDiagReport = state.electricityDiagReport,
-            developerModeEnabled = state.developerModeEnabled,
-            onDiagnoseElectricityCardPay = cardActions.onDiagnoseElectricityCardPay,
-            onDismissElectricityDiagReport = cardActions.onDismissElectricityDiagReport,
-            onOpenWeChatElectricity = cardActions.onOpenWeChatElectricity,
-            onOpenWebPortal = cardActions.onOpenWebPortal,
-          )
+      // Isolate all root modal overlays into a sibling composable collecting overlayStateFlow so
+      // opening Diagnostics ("服务连接状态"), Personalization, Notification Settings, Widget
+      // Customizer, Help, or quick sheets never recomposes MochiNavHost or the active tab body.
+      val selectTimetableTab = remember(latestOnSelectTab) {
+        {
+          selectedTabIndex = TguTab.TIMETABLE.ordinal
+          lastSyncedVmTab = TguTab.TIMETABLE
+          latestOnSelectTab(TguTab.TIMETABLE.id)
         }
       }
-
-      // Pure Mochi Chaoxing Quick Sheet (non-nested fallback whenever opened outside secondary route)
-      TguMochiSheet(
-        visible = state.isChaoxingOpen,
-        title = "超星学习通",
-        onDismiss = chaoxingActions.onDismissChaoxing,
-        actions = if (state.isChaoxingAuthenticated) {
-          {
-            MochiBarIconButton(
-              onClick = chaoxingActions.onRefreshChaoxing,
-              enabled = !state.chaoxingLoading,
-            ) {
-              if (state.chaoxingLoading) {
-                MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
-              } else {
-                TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新学习通")
-              }
-            }
-          }
-        } else {
-          null
-        },
-      ) {
-        TodayWidgetPeekSheetContent(
-          widgetType = TodayWidgetType.CHAOXING_TODO,
-          state = state,
-          upcoming = null,
-          onDismiss = chaoxingActions.onDismissChaoxing,
-          onOpenPayCode = cardActions.onOpenPayCode,
-          onOpenAuthCode = cardActions.onOpenAuthCode,
-          onQuickScanUjing = ujingActions.onQuickScanUjing,
-          onOpenTimetable = {
-            chaoxingActions.onDismissChaoxing()
-            selectedTabIndex = TguTab.TIMETABLE.ordinal
-            lastSyncedVmTab = TguTab.TIMETABLE
-            latestOnSelectTab(TguTab.TIMETABLE.id)
-          },
-          onOpenSecondaryService = { serviceId ->
-            chaoxingActions.onDismissChaoxing()
-            chaoxingActions.onSelectChaoxingSection(0)
-            navActions.onOpenSecondaryService(serviceId)
-          },
-          onShowBanner = navActions.onShowBanner,
-        )
-      }
+      TguRootOverlaysHost(
+        fallbackState = state,
+        overlayStateFlow = overlayStateFlow,
+        payCodeSocketClientProvider = payCodeSocketClientProvider,
+        navActions = navActions,
+        jwxsActions = jwxsActions,
+        cardActions = cardActions,
+        ujingActions = ujingActions,
+        chaoxingActions = chaoxingActions,
+        onSelectTimetableTab = selectTimetableTab,
+      )
 
       // Root cross-route toast host (survives route pops & sheets)
       MochiToastHost(toastState)
     }
+  }
+}
+
+@Composable
+private fun TguRootOverlaysHost(
+  fallbackState: TguHubUiState,
+  overlayStateFlow: StateFlow<TguHubUiState>?,
+  payCodeSocketClientProvider: () -> PayCodeSocketClient,
+  navActions: TguNavAndPrefsActions,
+  jwxsActions: TguJwxsActions,
+  cardActions: TguCardAndPayActions,
+  ujingActions: TguUjingActions,
+  chaoxingActions: TguChaoxingActions,
+  onSelectTimetableTab: () -> Unit,
+) {
+  val state = if (overlayStateFlow != null) {
+    overlayStateFlow.collectAsStateWithLifecycle().value
+  } else {
+    fallbackState
+  }
+
+  // In-window full-screen PayCode / AuthCode overlay sits strictly ABOVE MochiNavHost.
+  PayCodeOverlay(
+    visible = state.isPayCodeOpen,
+    mode = state.payCodeMode,
+    batch = state.payCodeBatch,
+    isLoading = state.payCodeLoading,
+    errorMessage = state.payCodeError,
+    antiScreenshotEnabled = state.payCodeAntiScreenshot,
+    socketClientProvider = payCodeSocketClientProvider,
+    onSelectMode = cardActions.onSelectCampusCodeMode,
+    onForceRefreshBatch = cardActions.onForceRefreshPayCode,
+    onOpenCardLogin = {
+      cardActions.onDismissPayCode()
+      if (state.activeSecondaryService != CampusConnectorId.WXYKT) {
+        navActions.onOpenSecondaryService(CampusConnectorId.WXYKT)
+      }
+    },
+    onPaymentSuccess = cardActions.onRefreshWxykt,
+    onDismiss = cardActions.onDismissPayCode,
+  )
+
+  // Pure Mochi Appearance & Performance Sheet
+  val adaptiveCols = resolveAdaptiveColumns(
+    maxWidth = LocalConfiguration.current.screenWidthDp.dp,
+    layoutMode = state.layoutMode,
+  )
+  TguMochiSheet(
+    visible = state.isPersonalizationOpen,
+    title = "外观与性能",
+    onDismiss = { navActions.onTogglePersonalization(false) },
+  ) {
+    PersonalizationSheetContent(
+      state = state,
+      currentColumns = adaptiveCols,
+      onSelectTheme = navActions.onSelectTheme,
+      onTogglePureBlackDark = navActions.onTogglePureBlackDark,
+      onSelectLayoutMode = navActions.onSelectLayoutMode,
+      onSelectPerformanceTier = navActions.onSelectPerformanceTier,
+    )
+  }
+
+  // Pure Mochi Service Diagnostics Sheet
+  TguMochiSheet(
+    visible = state.isDiagnosticsOpen,
+    title = "服务连接状态",
+    onDismiss = { navActions.onToggleDiagnostics(false) },
+  ) {
+    DiagnosticsSheetContent(
+      state = state,
+      onRefreshDiagnostics = navActions.onRunLiveDiagnostics,
+      onConnectorClick = { connectorId ->
+        navActions.onToggleDiagnostics(false)
+        navActions.onOpenSecondaryService(connectorId)
+      },
+    )
+  }
+
+  // Contextual Help Dialog (Pure MochiDialog)
+  TabHelpDialog(
+    tab = state.activeHelpTab,
+    onDismiss = navActions.onDismissHelp,
+  )
+
+  // Pure Mochi Notification & Background Sync Sheet
+  TguMochiSheet(
+    visible = state.isNotificationSettingsOpen,
+    title = "通知与提醒",
+    onDismiss = { navActions.onToggleNotificationSettings(false) },
+  ) {
+    NotificationSettingsSheetContent(
+      state = state,
+      onToggleReminder = navActions.onToggleReminder,
+      onToggleExamReminder = navActions.onToggleExamReminder,
+      onToggleElectricityAlert = navActions.onToggleElectricityAlert,
+      onToggleUjingBalanceAlert = navActions.onToggleUjingBalanceAlert,
+      onToggleChaoxingAlert = navActions.onToggleChaoxingAlert,
+      onToggleBackgroundSync = navActions.onToggleBackgroundSync,
+    )
+  }
+
+  // Pure Mochi Today Summary Customizer Sheet
+  TguMochiSheet(
+    visible = state.isWidgetCustomizerOpen,
+    title = "编辑主页摘要",
+    onDismiss = { navActions.onToggleWidgetCustomizer(false) },
+  ) {
+    HomeWidgetCustomizerSheetContent(
+      widgets = state.todayWidgets,
+      onToggleEnabled = navActions.onToggleWidgetEnabled,
+      onToggleSize = navActions.onToggleWidgetSize,
+      onMoveWidget = navActions.onMoveWidget,
+      onResetDefaults = navActions.onResetWidgets,
+      onSetStyle = navActions.onSetWidgetStyle,
+      onTogglePeekSection = navActions.onToggleWidgetPeekSection,
+      onApplyPreset = navActions.onApplyWidgetPreset,
+    )
+  }
+
+  // Pure Mochi JWXS Login Sheet
+  TguMochiSheet(
+    visible = state.isJwxsLoginOpen,
+    title = "登录天工大教务",
+    onDismiss = jwxsActions.onDismissJwxsLogin,
+  ) {
+    JwxsLoginSheetContent(
+      initialStudentId = state.jwxsAcademic.rememberedStudentId.ifBlank { state.savedJwxsStudentId },
+      challenge = state.jwxsChallenge,
+      isLoading = state.jwxsLoading,
+      errorMessage = state.jwxsError,
+      keepAliveEnabled = state.jwxsKeepAliveEnabled,
+      rememberCredentialsEnabled = state.jwxsRememberCredentials,
+      rememberedPassword = state.jwxsAcademic.rememberedPassword,
+      savedCookieHeader = state.jwxsSavedCookieHeader,
+      developerModeEnabled = state.developerModeEnabled,
+      onToggleKeepAlive = jwxsActions.onToggleJwxsKeepAlive,
+      onToggleRememberCredentials = jwxsActions.onToggleJwxsRememberCredentials,
+      onRefreshCaptcha = jwxsActions.onRefreshJwxsCaptcha,
+      onSubmitLogin = jwxsActions.onSubmitJwxsLogin,
+      onSubmitCookieLogin = jwxsActions.onSubmitJwxsCookieLogin,
+    )
+  }
+
+  // Pure Mochi Campus Card Sheet (fallback quick-sheet when opened outside secondary route)
+  TguMochiSheet(
+    visible = state.isCampusCardOpen,
+    title = "校园一卡通",
+    onDismiss = cardActions.onDismissCampusCard,
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height((LocalConfiguration.current.screenHeightDp * 0.68f).dp),
+    ) {
+      CampusCardSheetContent(
+        initialAccount = state.savedWxyktAccountId.ifBlank { state.savedJwxsStudentId },
+        initialSection = state.campusCardLastSection,
+        onSectionChanged = cardActions.onSelectCampusCardSection,
+        isAuthenticated = state.isWxyktAuthenticated,
+        wallet = state.wallet,
+        transactions = state.transactions,
+        monthlyStats = state.monthlyStats,
+        monthlyHistory = state.wxyktMonthlyHistory,
+        savedElectricity = state.savedElectricity,
+        electricitySnapshots = state.electricitySnapshots,
+        electricityPicker = state.electricityPicker,
+        electricityPayFlow = state.electricityPayFlow,
+        isBiometricCardPinEnabled = state.isBiometricCardPinEnabled,
+        isLoading = state.wxyktLoading,
+        errorMessage = state.wxyktError,
+        onLogin = cardActions.onSubmitWxyktLogin,
+        onRefresh = cardActions.onRefreshWxykt,
+        onLoadMonthlyHistory = cardActions.onLoadWxyktMonthlyHistory,
+        onClearMonthlyHistory = cardActions.onClearWxyktMonthlyHistory,
+        onOpenPayCode = {
+          cardActions.onDismissCampusCard()
+          cardActions.onOpenPayCode()
+        },
+        onOpenAuthCode = {
+          cardActions.onDismissCampusCard()
+          cardActions.onOpenAuthCode()
+        },
+        onStartElectricityPicker = cardActions.onStartElectricityPicker,
+        onCancelElectricityPicker = cardActions.onCancelElectricityPicker,
+        onSelectElectricityOption = cardActions.onSelectElectricityOption,
+        onSubmitElectricityManualInput = cardActions.onSubmitElectricityManualInput,
+        onRewindElectricityLevel = cardActions.onRewindElectricityLevel,
+        onRefreshElectricity = cardActions.onRefreshElectricity,
+        onRechargeElectricity = cardActions.onRechargeElectricity,
+        onStartQuickAlipayBridge = cardActions.onStartQuickAlipayBridge,
+        onStartDirectCardElectricityPay = cardActions.onStartDirectCardElectricityPay,
+        onCheckAlipayBridgeArrival = cardActions.onCheckAlipayBridgeArrival,
+        onUpdateReadyPayAmount = cardActions.onUpdateReadyPayAmount,
+        onConsumeBiometricPromptPending = cardActions.onConsumeBiometricPromptPending,
+        onSubmitBiometricElectricityPay = cardActions.onSubmitBiometricElectricityPay,
+        onReportBiometricElectricityPayError = cardActions.onReportBiometricElectricityPayError,
+        onDisableBiometricCardPin = cardActions.onDisableBiometricCardPin,
+        onSubmitNativeElectricityPin = cardActions.onSubmitNativeElectricityPin,
+        onCancelElectricityPayFlow = cardActions.onCancelElectricityPayFlow,
+        onOpenAlipayCardRecharge = cardActions.onOpenAlipayCardRecharge,
+        isElectricityRechargePreparing = state.isElectricityRechargePreparing,
+        isElectricityDiagRunning = state.isElectricityDiagRunning,
+        electricityDiagReport = state.electricityDiagReport,
+        developerModeEnabled = state.developerModeEnabled,
+        onDiagnoseElectricityCardPay = cardActions.onDiagnoseElectricityCardPay,
+        onDismissElectricityDiagReport = cardActions.onDismissElectricityDiagReport,
+        onOpenWeChatElectricity = cardActions.onOpenWeChatElectricity,
+        onOpenWebPortal = cardActions.onOpenWebPortal,
+      )
+    }
+  }
+
+  // Pure Mochi Chaoxing Quick Sheet (non-nested fallback whenever opened outside secondary route)
+  TguMochiSheet(
+    visible = state.isChaoxingOpen,
+    title = "超星学习通",
+    onDismiss = chaoxingActions.onDismissChaoxing,
+    actions = if (state.isChaoxingAuthenticated) {
+      {
+        MochiBarIconButton(
+          onClick = chaoxingActions.onRefreshChaoxing,
+          enabled = !state.chaoxingLoading,
+        ) {
+          if (state.chaoxingLoading) {
+            MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+          } else {
+            TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新学习通")
+          }
+        }
+      }
+    } else {
+      null
+    },
+  ) {
+    TodayWidgetPeekSheetContent(
+      widgetType = TodayWidgetType.CHAOXING_TODO,
+      state = state,
+      upcoming = null,
+      onDismiss = chaoxingActions.onDismissChaoxing,
+      onOpenPayCode = cardActions.onOpenPayCode,
+      onOpenAuthCode = cardActions.onOpenAuthCode,
+      onQuickScanUjing = ujingActions.onQuickScanUjing,
+      onOpenTimetable = {
+        chaoxingActions.onDismissChaoxing()
+        onSelectTimetableTab()
+      },
+      onOpenSecondaryService = { serviceId ->
+        chaoxingActions.onDismissChaoxing()
+        chaoxingActions.onSelectChaoxingSection(0)
+        navActions.onOpenSecondaryService(serviceId)
+      },
+      onShowBanner = navActions.onShowBanner,
+    )
   }
 }
 

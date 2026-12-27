@@ -494,7 +494,8 @@ private fun ExamCenterListRow(
   onClick: () -> Unit,
 ) {
   val venueParts = if (exam.isChaoxing) {
-    listOf(exam.timeText.ifBlank { "时间待定" }, exam.placeText).filter { it.isNotBlank() }
+    val summaryHint = exam.placeText.ifBlank { exam.detailBody.take(36) }
+    listOf(exam.timeText.ifBlank { "时间待定" }, summaryHint).filter { it.isNotBlank() }
   } else {
     listOfNotNull(
       exam.timeText.ifBlank { "时间待定" },
@@ -602,7 +603,7 @@ private fun ExamDetailBottomSheet(
             value = item.rawTimeText.ifBlank { item.timeText.ifBlank { "详见通知正文" } },
           )
           if (item.placeText.isNotBlank()) {
-            TguMochiListRow(title = "考场 / 地点", value = item.placeText)
+            TguMochiListRow(title = "考场地点", value = item.placeText)
           }
           if (item.publishedAt.isNotBlank()) {
             TguMochiListRow(title = "发布时间", value = item.publishedAt)
@@ -811,7 +812,7 @@ internal fun buildChaoxingExamPartitions(
       val placeLine = listOf(
         notice.courseName.takeIf { it.isNotBlank() },
         hint.examPlaceText.takeIf { it.isNotBlank() },
-      ).filterNotNull().joinToString(" · ").ifBlank { notice.preview.take(40) }
+      ).filterNotNull().joinToString(" · ")
       val sortMs = extractedDate?.atStartOfDay(EXAM_CHINA_ZONE)?.toInstant()?.toEpochMilli()
         ?: pubMs
         ?: Long.MAX_VALUE

@@ -34,6 +34,7 @@ import com.togouni.app.hub.TguJwxsActions
 import com.togouni.app.hub.TguNavAndPrefsActions
 import com.togouni.app.hub.TguParcelActions
 import com.togouni.app.hub.TguUjingActions
+import com.togouni.app.hub.withoutRootSheetModalFlags
 import com.togouni.app.ujing.TguQrScannerActivity
 import com.togouni.app.system.ClassReminderScheduler
 import com.togouni.app.system.LaundryTimerScheduler
@@ -886,7 +887,15 @@ class MainActivity : ComponentActivity() {
         pureBlackDark = themeSlice.second,
         performanceTier = themeSlice.third,
       ) {
-        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+        val contentStateFlow = remember(viewModel) {
+          viewModel.uiState
+            .map { it.withoutRootSheetModalFlags() }
+            .distinctUntilChanged()
+        }
+        val initialContentState = remember(viewModel) {
+          viewModel.uiState.value.withoutRootSheetModalFlags()
+        }
+        val uiState by contentStateFlow.collectAsStateWithLifecycle(initialValue = initialContentState)
 
         // Keep Glance Home Widget & AlarmManager class reminder in sync (fingerprinted & off Main thread)
         LaunchedEffect(
@@ -983,6 +992,7 @@ class MainActivity : ComponentActivity() {
           ujingActions = ujingActions,
           chaoxingActions = chaoxingActions,
           parcelActions = parcelActions,
+          overlayStateFlow = viewModel.uiState,
         )
 
         // Pre-permission rationale dialog shown BEFORE every runtime permission prompt

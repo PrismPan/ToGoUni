@@ -3,12 +3,15 @@ package com.togouni.app.hub
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
+import com.togouni.core.designsystem.components.resolveTguListRowValueMaxWidth
 import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.TguMotionPolicy
 import com.togouni.core.designsystem.motion.isTguNumericWheelCandidate
 import com.togouni.core.designsystem.motion.resolveTguMotionPolicy
 import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
 import com.togouni.core.designsystem.motion.resolveTguTextMotionSlotKey
+import com.togouni.core.designsystem.motion.tguVisualTextUnits
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.designsystem.theme.normalizeDarkDynamicMochiColorScheme
@@ -159,16 +162,94 @@ class TguMochiFoundationTest {
     assertEquals(MochiPageTransition.MaterialFade, resolveTguNavPageTransition(VisualPerformanceTier.LITE, false))
     assertEquals(MochiPageTransition.MaterialFade, resolveTguNavPageTransition(VisualPerformanceTier.HIGH, true))
 
-    // Numeric wheel accepts concise single-line numeric readouts, rejects long/non-numeric headlines.
+    // Numeric wheel accepts compact single-line live counters and strictly rejects CJK titles,
+    // building addresses, and full dates/timestamps so MochiCounterText never collides glyphs.
     assertTrue(isTguNumericWheelCandidate("¥128.40"))
     assertTrue(isTguNumericWheelCandidate("58.72 度"))
     assertTrue(isTguNumericWheelCandidate("3.860"))
     assertTrue(isTguNumericWheelCandidate("第 8 / 18 周"))
     assertTrue(isTguNumericWheelCandidate("14 间空闲"))
     assertTrue(isTguNumericWheelCandidate("待取 3 件"))
+    assertTrue(isTguNumericWheelCandidate("周一 08:20"))
+    assertTrue(isTguNumericWheelCandidate("017号座"))
+    assertTrue(isTguNumericWheelCandidate("总分 95.5"))
     assertFalse(isTguNumericWheelCandidate("暂无课程"))
+    assertFalse(isTguNumericWheelCandidate("《大学生健康教育（2026秋）》"))
+    assertFalse(isTguNumericWheelCandidate("高等数学C(理三1)"))
+    assertFalse(isTguNumericWheelCandidate("东区 第二公共教学楼 A217"))
+    assertFalse(isTguNumericWheelCandidate("20周 2027-01-11 星期一 08:30-10:30"))
+    assertFalse(isTguNumericWheelCandidate("2026-12-13 08:18:08"))
     assertFalse(isTguNumericWheelCandidate("高等数学C(理三1) · 第二公共教学楼 A301"))
     assertFalse(isTguNumericWheelCandidate("line1\n2"))
+
+    // Adaptive list-row trailing budget adapts to actual row width + font scale so wide cards
+    // grant generous space while narrower MochiSheet rows NEVER encroach on left-side labels.
+    assertEquals(8, tguVisualTextUnits("考试时间"))
+    assertEquals(
+      224.dp,
+      resolveTguListRowValueMaxWidth(
+        title = "考试时间",
+        hasSubtitle = false,
+        hasStatus = false,
+        hasTrailing = false,
+        hasChevron = false,
+        rowWidthDp = 380.dp,
+      ),
+    )
+    val sheetExamTimeBudget = resolveTguListRowValueMaxWidth(
+      title = "考试时间",
+      hasSubtitle = false,
+      hasStatus = false,
+      hasTrailing = false,
+      hasChevron = false,
+      rowWidthDp = 328.dp,
+    )
+    assertTrue(
+      "Sheet row must reserve >=84dp for '考试时间' plus 48dp row chrome (got $sheetExamTimeBudget)",
+      sheetExamTimeBudget <= 328.dp - 48.dp - 84.dp && sheetExamTimeBudget >= 180.dp,
+    )
+    val largeFontBudget = resolveTguListRowValueMaxWidth(
+      title = "考试时间",
+      hasSubtitle = false,
+      hasStatus = false,
+      hasTrailing = false,
+      hasChevron = false,
+      rowWidthDp = 328.dp,
+      fontScale = 1.3f,
+    )
+    assertTrue(
+      "Large font scale must further shrink trailing budget to protect left title",
+      largeFontBudget < sheetExamTimeBudget,
+    )
+    assertTrue(
+      resolveTguListRowValueMaxWidth(
+        title = "考试时间",
+        hasSubtitle = false,
+        hasStatus = false,
+        hasTrailing = false,
+        hasChevron = false,
+      ) <= 190.dp,
+    )
+    assertTrue(
+      resolveTguListRowValueMaxWidth(
+        title = "教务登录状态自动保持",
+        hasSubtitle = true,
+        hasStatus = false,
+        hasTrailing = false,
+        hasChevron = false,
+        rowWidthDp = 380.dp,
+      ) < 200.dp,
+    )
+    assertTrue(
+      resolveTguListRowValueMaxWidth(
+        title = "学习通待办",
+        hasSubtitle = true,
+        hasStatus = true,
+        hasTrailing = false,
+        hasChevron = true,
+        rowWidthDp = 380.dp,
+      ) <= 156.dp,
+    )
 
     // Homologous numeric readouts keep the same wheel slot key so MochiCounterText rolls in-place.
     assertEquals(

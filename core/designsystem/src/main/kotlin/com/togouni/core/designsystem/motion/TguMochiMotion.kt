@@ -19,6 +19,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.MarqueeSpacing
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,11 +34,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import ui.feice.mochi.anim.MochiMotionTokens
@@ -137,14 +152,60 @@ fun resolveTguNavPageTransition(
     MochiPageTransition.MochiDepthPush
   }
 
+private val DateOrFullTimestampRegex = Regex("""\d{4}[-/.年]\d{1,2}|\d{1,2}:\d{2}:\d{2}""")
+
 /**
- * Returns true when [text] is a concise single-line numeric readout safe for Mochi's single-line
- * [MochiCounterText] rolling digit wheel (e.g. "¥128.40", "58.72 度", "3.86", "第 8 / 18 周",
- * "待取 3 件"). Long multi-word or multi-line titles return false so they never clip.
+ * Computes approximate half-width visual units (`CJK / full-width = 2`, `ASCII = 1`) so typography
+ * layout budgets and wheel routing remain consistent across Chinese and Latin/numeric strings.
+ */
+fun tguVisualTextUnits(text: String): Int {
+  var units = 0
+  for (ch in text) {
+    units += if (isTguWideGlyph(ch)) 2 else 1
+  }
+  return units
+}
+
+private fun isTguWideGlyph(ch: Char): Boolean {
+  val code = ch.code
+  return code in 0x4E00..0x9FFF ||
+    code in 0x3400..0x4DBF ||
+    code in 0x3000..0x303F ||
+    code in 0xFF00..0xFFEF
+}
+
+/**
+ * Returns true ONLY when [text] is a compact single-line live numeric readout safe for Mochi's
+ * non-wrapping [MochiCounterText] digit wheel (e.g. `"¥128.40"`, `"58.72 度"`, `"3.86"`,
+ * `"第 8 / 18 周"`, `"待取 3 件"`, `"68 间空闲"`, `"周一 08:20"`, `"总分 95.5"`).
+ *
+ * Strictly rejects CJK titles containing years/sections (e.g. `"《大学生健康教育（2026秋）》"`),
+ * parenthesized course titles (`"高等数学C(理三1)"`), campus building addresses
+ * (`"东区 第二公共教学楼 A217"`), and full dates/timestamps (`"2027-01-11"`, `"08:18:08"`) so
+ * [MochiCounterText] can never overflow or collide glyphs inside constrained slots.
  */
 fun isTguNumericWheelCandidate(text: String): Boolean {
-  if (text.isBlank() || text.length > 16 || '\n' in text) return false
-  return text.any { it in '0'..'9' }
+  if (text.isBlank() || '\n' in text) return false
+  if (!text.any { it in '0'..'9' }) return false
+  if (
+    '《' in text || '》' in text ||
+    '（' in text || '）' in text ||
+    '(' in text || ')' in text
+  ) {
+    return false
+  }
+  if (DateOrFullTimestampRegex.containsMatchIn(text)) return false
+  var cjkCount = 0
+  var visualUnits = 0
+  for (ch in text) {
+    if (isTguWideGlyph(ch)) {
+      cjkCount++
+      visualUnits += 2
+    } else {
+      visualUnits += 1
+    }
+  }
+  return cjkCount <= 4 && visualUnits <= 14
 }
 
 private val FirstNumberRegex = Regex("-?\\d+(?:\\.\\d+)?")
@@ -410,18 +471,123 @@ fun TguMochiExpandable(
 }
 
 /**
+ * Flicker-free single-line adaptive marquee text that stays 100% static (zero animation, zero
+ * offscreen layer, preserving [contentAlignment]) whenever [text] fits inside its container, and
+ * smoothly glides with soft feathered edges (`BlendMode.DstIn`) only when [text] overflows.
+ *
+ * Unlike Mochi 0.7.0's `MochiMarqueeText` (which internally wraps content in `MochiBlurCrossfade`
+ * and forces `CenterStart`), this primitive never triggers 480ms blur-scale jumps, never changes
+ * outer layout height/width, and automatically degrades to crisp `TextOverflow.Ellipsis` in
+ * [VisualPerformanceTier.LITE] or system reduce-motion mode.
+ */
+@Composable
+fun TguMochiMarqueeText(
+  text: String,
+  modifier: Modifier = Modifier,
+  style: TextStyle = MochiTheme.textStyles.body,
+  color: Color = MochiTheme.colorScheme.onSurface,
+  contentAlignment: Alignment = Alignment.CenterStart,
+  enabled: Boolean = true,
+  fadeStart: Dp = 6.dp,
+  fadeEnd: Dp = 12.dp,
+  velocity: Dp = 30.dp,
+  initialDelayMillis: Int = 1_200,
+  repeatDelayMillis: Int = 1_500,
+) {
+  val policy = rememberTguMotionPolicy()
+  if (!enabled || !policy.enableTagMotion) {
+    Text(
+      text = text,
+      modifier = modifier,
+      style = style,
+      color = color,
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Ellipsis,
+    )
+    return
+  }
+
+  var containerWidthPx by remember { mutableIntStateOf(0) }
+  var contentWidthPx by remember(text) { mutableIntStateOf(0) }
+  val isOverflowing = containerWidthPx > 0 && contentWidthPx > containerWidthPx + 1
+
+  val fadeModifier = if (isOverflowing) {
+    Modifier
+      .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+      .drawWithContent {
+        drawContent()
+        val w = size.width
+        val h = size.height
+        val startPx = fadeStart.toPx().coerceAtMost(w * 0.25f)
+        val endPx = fadeEnd.toPx().coerceAtMost(w * 0.35f)
+        if (startPx > 0f) {
+          drawRect(
+            brush = Brush.horizontalGradient(
+              colors = listOf(Color.Transparent, Color.Black),
+              startX = 0f,
+              endX = startPx,
+            ),
+            topLeft = Offset.Zero,
+            size = Size(startPx, h),
+            blendMode = BlendMode.DstIn,
+          )
+        }
+        if (endPx > 0f) {
+          drawRect(
+            brush = Brush.horizontalGradient(
+              colors = listOf(Color.Black, Color.Transparent),
+              startX = w - endPx,
+              endX = w,
+            ),
+            topLeft = Offset(w - endPx, 0f),
+            size = Size(endPx, h),
+            blendMode = BlendMode.DstIn,
+          )
+        }
+      }
+  } else {
+    Modifier
+  }
+
+  Box(
+    modifier = modifier
+      .onSizeChanged { containerWidthPx = it.width }
+      .then(fadeModifier),
+    contentAlignment = if (isOverflowing) Alignment.CenterStart else contentAlignment,
+  ) {
+    BasicText(
+      text = text,
+      style = style.copy(color = color),
+      maxLines = 1,
+      softWrap = false,
+      overflow = TextOverflow.Clip,
+      onTextLayout = { result -> contentWidthPx = result.size.width },
+      modifier = Modifier
+        .then(if (isOverflowing) Modifier.padding(start = 2.dp) else Modifier)
+        .basicMarquee(
+          iterations = Int.MAX_VALUE,
+          repeatDelayMillis = repeatDelayMillis,
+          initialDelayMillis = initialDelayMillis,
+          spacing = MarqueeSpacing(28.dp),
+          velocity = velocity,
+        ),
+    )
+  }
+}
+
+/**
  * Unified flicker-free Mochi animated text primitive covering BOTH Chinese/general copy and
  * numeric readouts inside a single stable `AnimatedContent` host:
- * - When [enableNumericWheel] is true and consecutive values share the same numeric template
- *   (e.g. "¥128.40" -> "¥108.40", "68 间空闲" -> "42 间空闲"), the slot stays mounted and rolls
- *   digits smoothly through Mochi's native [MochiCounterText] (`MochiDigitWheel`).
+ * - When [enableNumericWheel] is true and consecutive values share the same compact numeric
+ *   template (e.g. `"¥128.40"` -> `"¥108.40"`, `"68 间空闲"` -> `"42 间空闲"`), the slot stays
+ *   mounted and rolls digits smoothly through Mochi's native [MochiCounterText] (`MochiDigitWheel`).
  * - Whenever text changes between arbitrary Chinese strings OR crosses between non-numeric titles
- *   and numeric readouts (e.g. "定积分测试题" -> "总分 95.0" or "第3章作业" -> "总分 95.0"),
- *   the slot key changes inside the SAME host and triggers [TguMochiMotion.titleSwapTransition],
- *   eliminating branch-switch animation dropouts and zero-animation gaps.
+ *   and numeric readouts, the slot key changes inside the SAME host and triggers
+ *   [TguMochiMotion.titleSwapTransition], eliminating branch-switch animation dropouts.
+ * - Supports Mochi's native [minFontScale] (`MochiScaleAutoSize`) for responsive Hero headlines
+ *   and [marqueeOnOverflow] ([TguMochiMarqueeText]) for constrained single-line value slots.
  * - Never calls Mochi 0.7.0's `MochiBlurText`, keeping zero blur-scale jumps on initial mount.
- * - When [globalTierOnly] is true, activates in [VisualPerformanceTier.HIGH] (`enableGlobalTextMotion`)
- *   and stays zero-overhead static in `BALANCED`/`LITE`.
  */
 @Composable
 fun TguMochiAnimatedText(
@@ -435,20 +601,35 @@ fun TguMochiAnimatedText(
   contentAlignment: Alignment = Alignment.CenterStart,
   enableNumericWheel: Boolean = false,
   globalTierOnly: Boolean = false,
+  minFontScale: Float = 1f,
+  marqueeOnOverflow: Boolean = false,
   label: String = "tgu_mochi_animated_text",
 ) {
   val policy = rememberTguMotionPolicy()
   val activeTextMotion = if (globalTierOnly) policy.enableGlobalTextMotion else policy.enableTextMotion
+  val useMarquee = marqueeOnOverflow && maxLines == 1 && !softWrap
   if (!activeTextMotion) {
-    Text(
-      text = text,
-      style = style,
-      color = color,
-      maxLines = maxLines,
-      softWrap = softWrap,
-      overflow = overflow,
-      modifier = modifier,
-    )
+    if (useMarquee) {
+      TguMochiMarqueeText(
+        text = text,
+        modifier = modifier,
+        style = style,
+        color = color,
+        contentAlignment = contentAlignment,
+        enabled = policy.enableTagMotion,
+      )
+    } else {
+      Text(
+        text = text,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        overflow = overflow,
+        minFontScale = minFontScale,
+        modifier = modifier,
+      )
+    }
     return
   }
 
@@ -482,11 +663,21 @@ fun TguMochiAnimatedText(
       if (slotKey == currentSlotKey && slotText != text) {
         slotText = text
       }
-      MochiCounterText(
-        text = slotText,
-        direction = direction,
-        color = color,
+      Box(contentAlignment = contentAlignment) {
+        MochiCounterText(
+          text = slotText,
+          direction = direction,
+          color = color,
+          style = style,
+        )
+      }
+    } else if (useMarquee) {
+      TguMochiMarqueeText(
+        text = slotKey.removePrefix("swap:"),
         style = style,
+        color = color,
+        contentAlignment = contentAlignment,
+        enabled = policy.enableTagMotion,
       )
     } else {
       Text(
@@ -496,6 +687,7 @@ fun TguMochiAnimatedText(
         maxLines = maxLines,
         softWrap = softWrap,
         overflow = overflow,
+        minFontScale = minFontScale,
       )
     }
   }
@@ -547,6 +739,7 @@ fun TguMochiNumericText(
   overflow: TextOverflow = TextOverflow.Ellipsis,
   contentAlignment: Alignment = Alignment.Center,
   allowTextSwapFallback: Boolean = true,
+  minFontScale: Float = 1f,
 ) {
   val policy = rememberTguMotionPolicy()
   if (!allowTextSwapFallback && (!policy.enableNumericWheel || !isTguNumericWheelCandidate(text))) {
@@ -558,6 +751,7 @@ fun TguMochiNumericText(
       maxLines = maxLines,
       softWrap = maxLines > 1,
       overflow = overflow,
+      minFontScale = minFontScale,
     )
     return
   }
@@ -572,6 +766,7 @@ fun TguMochiNumericText(
     contentAlignment = contentAlignment,
     enableNumericWheel = true,
     globalTierOnly = false,
+    minFontScale = minFontScale,
     label = "tgu_numeric_readout",
   )
 }

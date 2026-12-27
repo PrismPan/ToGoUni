@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -211,19 +212,8 @@ fun TimetableTab(
   val todayDow = todayDate.dayOfWeek.value
   val nowTime = liveNow.toLocalTime()
   var selectedDayOfWeek by rememberSaveable { mutableIntStateOf(todayDow) }
-  var showWeekPicker by remember { mutableStateOf(false) }
-  var showCustomCourseDialog by remember { mutableStateOf(false) }
-  var editingOverrideCourse by remember { mutableStateOf<CourseSession?>(null) }
-  var inspectedCourses by remember { mutableStateOf<List<CourseSession>>(emptyList()) }
-  var inspectRequestSeq by remember { mutableIntStateOf(0) }
-  val openCourseInspector: (List<CourseSession>) -> Unit = { list ->
-    inspectRequestSeq++
-    inspectedCourses = list
-  }
-
-  val hasOpenSheet = showWeekPicker || inspectedCourses.isNotEmpty()
-  LaunchedEffect(hasOpenSheet) { onWeekPickerOpenChange(hasOpenSheet) }
-  DisposableEffect(Unit) { onDispose { onWeekPickerOpenChange(false) } }
+  val sheetController = remember { TimetableSheetController() }
+  val openCourseInspector: (List<CourseSession>) -> Unit = sheetController::inspectCourses
 
   val colors = MochiTheme.colorScheme
   val semantic = MochiTheme.tguSemanticColors
@@ -284,7 +274,7 @@ fun TimetableTab(
               .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = mochiPressIndication(shape = MochiTheme.shapes.large),
-                onClick = { showWeekPicker = true },
+                onClick = { sheetController.showWeekPicker = true },
               )
               .padding(horizontal = 12.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -323,7 +313,7 @@ fun TimetableTab(
           }
 
           MochiIconButton(
-            onClick = { showCustomCourseDialog = true },
+            onClick = { sheetController.showCustomCourseDialog = true },
             style = MochiButtonStyle.Tonal,
             size = MochiButtonDefaults.IconSizeSmall,
             modifier = Modifier.semantics { contentDescription = "添加自定义课程" },
@@ -727,11 +717,63 @@ fun TimetableTab(
     }
   }
 
+  // Isolate sheet visibility/payload state from TimetableTab's week grid & LazyColumn scope so
+  // tapping a course block or week header never recomposes the schedule grid on frame 0.
+  TimetableSheetHost(
+    controller = sheetController,
+    state = state,
+    totalWeeks = totalWeeks,
+    bellByPeriod = bellByPeriod,
+    courseLinkIndex = courseLinkIndex,
+    overriddenCourseIds = overriddenCourseIds,
+    onSelectWeek = onSelectWeek,
+    onCalibrateCurrentWeek = onCalibrateCurrentWeek,
+    onSaveCourseOverride = onSaveCourseOverride,
+    onDeleteCourseOverride = onDeleteCourseOverride,
+    onRestoreOfficialCourse = onRestoreOfficialCourse,
+    onWeekPickerOpenChange = onWeekPickerOpenChange,
+  )
+}
+
+@Stable
+private class TimetableSheetController {
+  var showWeekPicker by mutableStateOf(false)
+  var showCustomCourseDialog by mutableStateOf(false)
+  var editingOverrideCourse by mutableStateOf<CourseSession?>(null)
+  var inspectedCourses by mutableStateOf<List<CourseSession>>(emptyList())
+  var inspectRequestSeq by mutableIntStateOf(0)
+    private set
+
+  fun inspectCourses(list: List<CourseSession>) {
+    inspectRequestSeq++
+    inspectedCourses = list
+  }
+}
+
+@Composable
+private fun TimetableSheetHost(
+  controller: TimetableSheetController,
+  state: TguHubUiState,
+  totalWeeks: Int,
+  bellByPeriod: Map<Int, com.togouni.core.model.BellSlot>,
+  courseLinkIndex: TimetableCourseLinkIndex,
+  overriddenCourseIds: Set<String>,
+  onSelectWeek: (Int) -> Unit,
+  onCalibrateCurrentWeek: (Int) -> Unit,
+  onSaveCourseOverride: (JwxsCourseOverride) -> Unit,
+  onDeleteCourseOverride: (String) -> Unit,
+  onRestoreOfficialCourse: (String) -> Unit,
+  onWeekPickerOpenChange: (Boolean) -> Unit,
+) {
+  val hasOpenSheet = controller.showWeekPicker || controller.inspectedCourses.isNotEmpty()
+  LaunchedEffect(hasOpenSheet) { onWeekPickerOpenChange(hasOpenSheet) }
+  DisposableEffect(Unit) { onDispose { onWeekPickerOpenChange(false) } }
+
   // Week Picker & Calibration Sheet
   TguMochiSheet(
-    visible = showWeekPicker,
+    visible = controller.showWeekPicker,
     title = "选择教学周",
-    onDismiss = { showWeekPicker = false },
+    onDismiss = { controller.showWeekPicker = false },
   ) {
     Column(
       modifier = Modifier.fillMaxWidth(),
@@ -745,7 +787,7 @@ fun TimetableTab(
             selected = week == state.selectedWeek,
             onClick = {
               onSelectWeek(week)
-              showWeekPicker = false
+              controller.showWeekPicker = false
             },
           )
         }
@@ -756,7 +798,7 @@ fun TimetableTab(
           MochiButton(
             onClick = {
               onSelectWeek(state.currentWeek)
-              showWeekPicker = false
+              controller.showWeekPicker = false
             },
             style = MochiButtonStyle.Tonal,
             modifier = Modifier.weight(1f),
@@ -766,7 +808,7 @@ fun TimetableTab(
           MochiButton(
             onClick = {
               onCalibrateCurrentWeek(state.selectedWeek)
-              showWeekPicker = false
+              controller.showWeekPicker = false
             },
             style = MochiButtonStyle.Filled,
             modifier = Modifier.weight(1f),
@@ -780,12 +822,12 @@ fun TimetableTab(
 
   // Payload-retaining Course Detail Sheet (zero blank-body flash on close, interruptible re-open)
   TguMochiPayloadSheet(
-    value = inspectedCourses.takeIf { it.isNotEmpty() },
-    requestKey = inspectRequestSeq,
+    value = controller.inspectedCourses.takeIf { it.isNotEmpty() },
+    requestKey = controller.inspectRequestSeq,
     title = { list ->
       if (list.size > 1) "该时段共 ${list.size} 门课程" else "课程详情"
     },
-    onDismiss = { inspectedCourses = emptyList() },
+    onDismiss = { controller.inspectedCourses = emptyList() },
   ) { displayCourses ->
     val isOverlap = displayCourses.size > 1
     Column(
@@ -872,8 +914,8 @@ fun TimetableTab(
 
         MochiButton(
           onClick = {
-            editingOverrideCourse = c
-            inspectedCourses = emptyList()
+            controller.editingOverrideCourse = c
+            controller.inspectedCourses = emptyList()
           },
           style = MochiButtonStyle.Tonal,
           modifier = Modifier.fillMaxWidth(),
@@ -885,17 +927,17 @@ fun TimetableTab(
   }
 
   TimetableCustomCourseDialog(
-    visible = showCustomCourseDialog,
+    visible = controller.showCustomCourseDialog,
     defaultWeek = state.selectedWeek,
     totalWeeks = totalWeeks,
-    onDismiss = { showCustomCourseDialog = false },
+    onDismiss = { controller.showCustomCourseDialog = false },
     onSaveOverride = onSaveCourseOverride,
   )
 
   TimetableCourseOverrideDialog(
-    course = editingOverrideCourse,
-    hasExistingOverrides = editingOverrideCourse?.id?.let { it in overriddenCourseIds } == true,
-    onDismiss = { editingOverrideCourse = null },
+    course = controller.editingOverrideCourse,
+    hasExistingOverrides = controller.editingOverrideCourse?.id?.let { it in overriddenCourseIds } == true,
+    onDismiss = { controller.editingOverrideCourse = null },
     onSaveOverride = onSaveCourseOverride,
     onDeleteOverride = onDeleteCourseOverride,
     onRestoreOfficialCourse = onRestoreOfficialCourse,
