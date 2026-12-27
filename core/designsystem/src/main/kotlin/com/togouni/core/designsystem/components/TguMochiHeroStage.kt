@@ -1,38 +1,31 @@
 package com.togouni.core.designsystem.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.togouni.core.designsystem.icons.TguIcon
-import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiAnimatedText
 import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.TguMochiNumericText
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
-import com.togouni.core.designsystem.motion.tguMochiBounce
 import com.togouni.core.designsystem.motion.tguMochiPressDeform
 import com.togouni.core.designsystem.theme.tguSemanticColors
 import ui.feice.mochi.basic.MochiWavyProgressBar
-import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.glow.mochiPressIndication
-import ui.feice.mochi.list.MochiListStatusChip
 import ui.feice.mochi.theme.MochiTheme
 
 /**
@@ -74,69 +67,47 @@ fun resolveTguToneAccentColor(tone: TguMochiTone): Color {
 }
 
 /**
- * Pure Mochi-standard status indicator backed directly by [MochiListStatusChip] and its native
- * leading `icon` slot:
- * - [TguMochiTone.ERROR]: Mochi solid `error`/`onError` with alert glyph (highest urgency).
- * - [TguMochiTone.PRIMARY]: Mochi default `primary`/`onPrimary` with live dot (active/running).
- * - [TguMochiTone.WARNING] / [TguMochiTone.SUCCESS]: airy 15% semantic tint with crisp indicator dot.
- * - [TguMochiTone.NEUTRAL]: understated `surfaceContainerHigh` pill without extra chrome.
+ * Minimalist Mochi typographic status indicator using pure semantic text color (no pill chrome
+ * or status dot clutter) with smooth spring color transitions and global-tier text motion:
+ * - [TguMochiTone.ERROR]: Mochi `error` (highest urgency / failure / overdue)
+ * - [TguMochiTone.WARNING]: semantic `warning` amber (attention / pending / cached)
+ * - [TguMochiTone.PRIMARY]: Mochi `primary` (live active / syncing / running)
+ * - [TguMochiTone.SUCCESS]: semantic `success` green (completed / healthy / available)
+ * - [TguMochiTone.NEUTRAL]: restrained `onSurfaceVariant` (eyebrow / metadata)
  */
 @Composable
 fun TguMochiStatusChip(
   text: String,
   modifier: Modifier = Modifier,
   tone: TguMochiTone = TguMochiTone.NEUTRAL,
+  style: TextStyle = MochiTheme.textStyles.subhead.copy(
+    fontWeight = FontWeight.Medium,
+    fontFeatureSettings = "tnum",
+  ),
 ) {
   val policy = rememberTguMotionPolicy()
-  val (targetContainerColor, targetContentColor) = resolveTguToneColors(tone)
-  val containerColor by if (policy.enableSymbolMotion) {
-    animateColorAsState(
-      targetValue = targetContainerColor,
-      animationSpec = TguMochiMotion.controlColor,
-      label = "status_chip_bg",
-    )
-  } else {
-    remember(targetContainerColor) { androidx.compose.runtime.mutableStateOf(targetContainerColor) }
-  }
+  val targetColor = resolveTguToneAccentColor(tone)
   val contentColor by if (policy.enableSymbolMotion) {
     animateColorAsState(
-      targetValue = targetContentColor,
+      targetValue = targetColor,
       animationSpec = TguMochiMotion.controlColor,
-      label = "status_chip_fg",
+      label = "status_text_fg",
     )
   } else {
-    remember(targetContentColor) { androidx.compose.runtime.mutableStateOf(targetContentColor) }
+    remember(targetColor) { androidx.compose.runtime.mutableStateOf(targetColor) }
   }
-  val bounceTrigger = if (tone != TguMochiTone.NEUTRAL) tone else null
-  val iconSlot: (@Composable (Color) -> Unit)? = when (tone) {
-    TguMochiTone.NEUTRAL -> null
-    TguMochiTone.ERROR -> {
-      { tint ->
-        TguIcon(
-          name = TguIconNames.ERROR,
-          contentDescription = null,
-          tint = tint,
-          size = 12.dp,
-        )
-      }
-    }
-    TguMochiTone.PRIMARY, TguMochiTone.SUCCESS, TguMochiTone.WARNING -> {
-      { tint ->
-        Box(
-          modifier = Modifier
-            .size(5.dp)
-            .clip(CircleShape)
-            .background(tint),
-        )
-      }
-    }
-  }
-  MochiListStatusChip(
+  TguMochiAnimatedText(
     text = text,
-    modifier = modifier.tguMochiBounce(trigger = bounceTrigger),
-    icon = iconSlot,
-    containerColor = containerColor,
-    contentColor = contentColor,
+    modifier = modifier,
+    style = style,
+    color = contentColor,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
+    contentAlignment = Alignment.Center,
+    enableNumericWheel = true,
+    globalTierOnly = true,
+    label = "tgu_status_text",
   )
 }
 
@@ -183,6 +154,10 @@ fun TguMochiHeroStage(
       TguMochiStatusChip(
         text = eyebrow,
         tone = eyebrowTone,
+        style = MochiTheme.textStyles.labelMedium.copy(
+          fontWeight = FontWeight.SemiBold,
+          fontFeatureSettings = "tnum",
+        ),
       )
     }
     TguMochiNumericText(
@@ -197,12 +172,17 @@ fun TguMochiHeroStage(
       contentAlignment = Alignment.Center,
     )
     if (!subtitle.isNullOrBlank()) {
-      Text(
+      TguMochiAnimatedText(
         text = subtitle,
         style = MochiTheme.textStyles.body.copy(textAlign = TextAlign.Center),
         color = colors.onSurface,
         maxLines = 2,
+        softWrap = true,
         overflow = TextOverflow.Ellipsis,
+        contentAlignment = Alignment.Center,
+        enableNumericWheel = false,
+        globalTierOnly = true,
+        label = "tgu_hero_subtitle",
       )
     }
     if (progress != null) {
@@ -214,12 +194,17 @@ fun TguMochiHeroStage(
       )
     }
     if (!meta.isNullOrBlank()) {
-      Text(
+      TguMochiAnimatedText(
         text = meta,
         style = MochiTheme.textStyles.footnote.copy(textAlign = TextAlign.Center),
         color = colors.onSurfaceVariant,
         maxLines = 2,
+        softWrap = true,
         overflow = TextOverflow.Ellipsis,
+        contentAlignment = Alignment.Center,
+        enableNumericWheel = false,
+        globalTierOnly = true,
+        label = "tgu_hero_meta",
       )
     }
     if (actions != null) {
@@ -260,6 +245,10 @@ fun TguMochiSheetHeroStage(
       TguMochiStatusChip(
         text = eyebrow,
         tone = eyebrowTone,
+        style = MochiTheme.textStyles.labelMedium.copy(
+          fontWeight = FontWeight.SemiBold,
+          fontFeatureSettings = "tnum",
+        ),
       )
     }
     TguMochiNumericText(
@@ -282,12 +271,17 @@ fun TguMochiSheetHeroStage(
       )
     }
     if (!subtitle.isNullOrBlank()) {
-      Text(
+      TguMochiAnimatedText(
         text = subtitle,
         style = MochiTheme.textStyles.subhead.copy(textAlign = TextAlign.Center),
         color = colors.onSurfaceVariant,
         maxLines = 2,
+        softWrap = true,
         overflow = TextOverflow.Ellipsis,
+        contentAlignment = Alignment.Center,
+        enableNumericWheel = false,
+        globalTierOnly = true,
+        label = "tgu_sheet_hero_subtitle",
       )
     }
   }

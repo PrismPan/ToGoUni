@@ -47,6 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.TguHubUiState
+import com.togouni.core.designsystem.components.TguMochiFilterDropdown
+import com.togouni.core.designsystem.components.TguMochiFilterPopover
+import com.togouni.core.designsystem.components.TguMochiFilterTabBar
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiStatusChip
@@ -64,6 +67,8 @@ import com.togouni.core.model.JwxsAcademicAnalyzer
 import com.togouni.core.model.JwxsFreeClassroom
 import com.togouni.core.model.TiangongFreeClassroomZone
 import com.togouni.core.model.TiangongUrpClassroomCatalog
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
@@ -370,7 +375,7 @@ fun JwxsFreeClassroomSection(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomContentPadding),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
     verticalArrangement = Arrangement.spacedBy(12.dp),
     flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
@@ -474,79 +479,72 @@ fun JwxsFreeClassroomSection(
 
         Row(
           modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          HeroActionPill(
-            iconName = TguIconNames.SLIDERS,
+          TguMochiFilterPopover(
+            expanded = timePickerExpanded,
+            onExpandedChange = { next ->
+              timePickerExpanded = next
+              if (next) directoryExpanded = false
+            },
             label = if (isNowMode) {
               "此刻有空 第${currentSlotWindow.currentPeriod}–${currentSlotWindow.nextPeriod}节"
             } else {
               "今日第 $rangeStartPeriod–$rangeEndPeriod 节"
             },
+            leadingIconName = TguIconNames.SLIDERS,
             active = timePickerExpanded || !isNowMode,
-            trailingExpanded = timePickerExpanded,
             enabled = !academic.freeClassroomsLoading,
-            onClick = {
-              timePickerExpanded = !timePickerExpanded
-              if (timePickerExpanded) directoryExpanded = false
-            },
             modifier = Modifier.weight(1.45f),
-          )
-          HeroActionPill(
-            iconName = TguIconNames.SORT,
-            label = if (sortByLongestFree) "连空优先" else "按教室号",
-            active = sortByLongestFree,
-            trailingExpanded = null,
-            onClick = { sortByLongestFree = !sortByLongestFree },
+          ) {
+            TodayPeriodQuickStrip(
+              startBlockIdx = startBlockIdx,
+              endBlockIdx = endBlockIdx,
+              currentPeriod = currentSlotWindow.currentPeriod,
+              bellStartByPeriod = bellStartByPeriod,
+              loading = academic.freeClassroomsLoading,
+              onSelectBlock = { tapped ->
+                if (startBlockIdx == endBlockIdx && tapped != startBlockIdx) {
+                  val lo = minOf(startBlockIdx, tapped)
+                  val hi = maxOf(startBlockIdx, tapped)
+                  startBlockIdx = lo
+                  endBlockIdx = hi
+                } else {
+                  startBlockIdx = tapped
+                  endBlockIdx = tapped
+                }
+              },
+              onResetToNow = {
+                isNowMode = true
+                startBlockIdx = defaultBlockIdx
+                endBlockIdx = defaultBlockIdx
+                timePickerExpanded = false
+                onQueryNow(selectedZone.key, "")
+              },
+              onQueryRange = {
+                isNowMode = false
+                timePickerExpanded = false
+                val todayDay = LocalDate.now(chinaZone).dayOfWeek.value
+                onQueryFiltered(
+                  safeCurrentWeek,
+                  todayDay,
+                  rangeStartPeriod,
+                  rangeEndPeriod,
+                  selectedZone.key,
+                  "",
+                )
+              },
+            )
+          }
+          val sortOptions = remember { persistentListOf("连空优先", "按教室号") }
+          TguMochiFilterDropdown(
+            options = sortOptions,
+            selectedIndex = if (sortByLongestFree) 0 else 1,
+            onSelect = { idx -> sortByLongestFree = (idx == 0) },
+            leadingIconName = TguIconNames.SORT,
             modifier = Modifier.weight(0.95f),
           )
-        }
-
-        TguMochiExpandable(
-          visible = timePickerExpanded,
-          label = "free_room_time_picker",
-        ) {
-          TguMochiListCard(showDividers = false) {
-            Box(modifier = Modifier.padding(14.dp)) {
-              TodayPeriodQuickStrip(
-                startBlockIdx = startBlockIdx,
-                endBlockIdx = endBlockIdx,
-                currentPeriod = currentSlotWindow.currentPeriod,
-                bellStartByPeriod = bellStartByPeriod,
-                loading = academic.freeClassroomsLoading,
-                onSelectBlock = { tapped ->
-                  if (startBlockIdx == endBlockIdx && tapped != startBlockIdx) {
-                    val lo = minOf(startBlockIdx, tapped)
-                    val hi = maxOf(startBlockIdx, tapped)
-                    startBlockIdx = lo
-                    endBlockIdx = hi
-                  } else {
-                    startBlockIdx = tapped
-                    endBlockIdx = tapped
-                  }
-                },
-                onResetToNow = {
-                  isNowMode = true
-                  startBlockIdx = defaultBlockIdx
-                  endBlockIdx = defaultBlockIdx
-                  timePickerExpanded = false
-                  onQueryNow(selectedZone.key, "")
-                },
-                onQueryRange = {
-                  isNowMode = false
-                  val todayDay = LocalDate.now(chinaZone).dayOfWeek.value
-                  onQueryFiltered(
-                    safeCurrentWeek,
-                    todayDay,
-                    rangeStartPeriod,
-                    rangeEndPeriod,
-                    selectedZone.key,
-                    "",
-                  )
-                },
-              )
-            }
-          }
         }
       }
     }
@@ -648,13 +646,13 @@ fun JwxsFreeClassroomSection(
       otherBuildingCounts.isNotEmpty()
     if (hasFilterControls) {
       item(key = "filter_strip") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           if (academic.freeClassroomsQueried || zoneScopedRooms.isNotEmpty()) {
             val searchHint = when (selectedZone) {
-              TiangongFreeClassroomZone.FIRST_PUBLIC -> "搜房号或楼层（如 A201、C419 或 3）"
-              TiangongFreeClassroomZone.SECOND_PUBLIC -> "搜房号或楼层（如 D105、C419 或 3）"
-              TiangongFreeClassroomZone.NORTH_CORE -> "搜房号或楼层（如 305A、108 或 2）"
-              TiangongFreeClassroomZone.OTHER -> "搜教室号或教学楼（如 机械学院楼 / 201）"
+              TiangongFreeClassroomZone.FIRST_PUBLIC -> "搜房号或楼层，如 A201、3"
+              TiangongFreeClassroomZone.SECOND_PUBLIC -> "搜房号或楼层，如 D105、3"
+              TiangongFreeClassroomZone.NORTH_CORE -> "搜房号或楼层，如 305A、2"
+              TiangongFreeClassroomZone.OTHER -> "搜教室号或教学楼"
             }
             CompactRoomSearchBar(
               value = searchKeyword,
@@ -665,75 +663,67 @@ fun JwxsFreeClassroomSection(
 
           when (selectedZone) {
             TiangongFreeClassroomZone.NORTH_CORE -> {
-              FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                QuickFilterPill(
-                  label = "全部",
-                  count = zoneScopedRooms.size.takeIf { it > 0 },
-                  selected = selectedBuilding.isBlank(),
-                  enabled = !academic.freeClassroomsLoading,
-                  onClick = { selectBuildingLocal("") },
-                )
-                selectedZone.coreBuildings.forEach { bld ->
-                  QuickFilterPill(
-                    label = bld,
-                    count = (liveCountsByBuilding[bld] ?: 0).takeIf { it > 0 },
-                    selected = selectedBuilding == bld,
-                    enabled = !academic.freeClassroomsLoading,
-                    onClick = {
-                      selectBuildingLocal(if (selectedBuilding == bld) "" else bld)
-                    },
-                  )
-                }
+              val northBuildings = remember(selectedZone) { listOf("") + selectedZone.coreBuildings }
+              val northLabels = remember(northBuildings, zoneScopedRooms.size, liveCountsByBuilding) {
+                northBuildings.map { bld ->
+                  if (bld.isBlank()) {
+                    if (zoneScopedRooms.isNotEmpty()) "全部 ${zoneScopedRooms.size}" else "全部"
+                  } else {
+                    val cnt = liveCountsByBuilding[bld] ?: 0
+                    if (cnt > 0) "$bld $cnt" else bld
+                  }
+                }.toImmutableList()
               }
+              TguMochiFilterTabBar(
+                items = northLabels,
+                selectedIndex = northBuildings.indexOf(selectedBuilding).coerceAtLeast(0),
+                onSelect = { idx -> selectBuildingLocal(northBuildings.getOrElse(idx) { "" }) },
+                enabled = !academic.freeClassroomsLoading,
+              )
             }
 
             TiangongFreeClassroomZone.OTHER -> {
               if (otherBuildingCounts.isNotEmpty()) {
-                val topBuildings = remember(otherBuildingCounts, selectedBuilding) {
-                  val top = otherBuildingCounts.take(4).toMutableList()
-                  if (selectedBuilding.isNotBlank() && top.none { it.first == selectedBuilding }) {
-                    otherBuildingCounts.firstOrNull { it.first == selectedBuilding }?.let { chosen ->
-                      if (top.size >= 4) top[top.lastIndex] = chosen else top.add(chosen)
-                    }
-                  }
-                  top
+                val otherBuildings = remember(otherBuildingCounts) {
+                  listOf("") + otherBuildingCounts.map { it.first }
                 }
-                FlowRow(
+                val otherLabels = remember(otherBuildingCounts, zoneScopedRooms.size) {
+                  buildList {
+                    add(if (zoneScopedRooms.isNotEmpty()) "全部 ${zoneScopedRooms.size}" else "全部")
+                    otherBuildingCounts.forEach { (building, count) ->
+                      val shortName = shortBuildingLabel(building)
+                      add(if (count > 0) "$shortName $count" else shortName)
+                    }
+                  }.toImmutableList()
+                }
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
-                  verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                  QuickFilterPill(
-                    label = "全部",
-                    count = zoneScopedRooms.size.takeIf { it > 0 },
-                    selected = selectedBuilding.isBlank(),
+                  TguMochiFilterTabBar(
+                    items = otherLabels,
+                    selectedIndex = otherBuildings.indexOf(selectedBuilding).coerceAtLeast(0),
+                    onSelect = { idx -> selectBuildingLocal(otherBuildings.getOrElse(idx) { "" }) },
                     enabled = !academic.freeClassroomsLoading,
-                    onClick = { selectBuildingLocal("") },
+                    modifier = Modifier.weight(1f),
                   )
-                  topBuildings.forEach { (building, count) ->
-                    QuickFilterPill(
-                      label = shortBuildingLabel(building),
-                      count = count.takeIf { it > 0 },
-                      selected = selectedBuilding == building,
-                      enabled = !academic.freeClassroomsLoading,
-                      onClick = {
-                        selectBuildingLocal(if (selectedBuilding == building) "" else building)
-                      },
-                    )
-                  }
                   if (otherBuildingCounts.size > 4) {
-                    QuickFilterPill(
-                      label = if (directoryExpanded) "收起楼栋" else "更多(${otherBuildingCounts.size - 4}栋)",
-                      count = null,
-                      selected = directoryExpanded,
-                      enabled = !academic.freeClassroomsLoading,
+                    MochiButton(
                       onClick = {
                         directoryExpanded = !directoryExpanded
                         if (directoryExpanded) timePickerExpanded = false
                       },
-                    )
+                      enabled = !academic.freeClassroomsLoading,
+                      style = MochiButtonStyle.Text,
+                      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                      Text(
+                        text = if (directoryExpanded) "收起" else "目录",
+                        style = MochiTheme.textStyles.labelMedium,
+                        softWrap = false,
+                      )
+                    }
                   }
                 }
               }
@@ -765,24 +755,23 @@ fun JwxsFreeClassroomSection(
             visible = activeFloorCounts.size >= 2,
             label = "free_room_floor_filter",
           ) {
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-              modifier = Modifier.graphicsLayer { alpha = contentLoadingAlpha },
-            ) {
-              FloorPill(
-                label = "全部楼层",
-                selected = selectedFloor == null,
-                onClick = { selectedFloor = null },
-              )
-              activeFloorCounts.forEach { (floor, count) ->
-                FloorPill(
-                  label = "${floor}层 ($count)",
-                  selected = selectedFloor == floor,
-                  onClick = { selectedFloor = if (selectedFloor == floor) null else floor },
-                )
-              }
+            val floorKeys: List<Int?> = remember(activeFloorCounts) {
+              listOf<Int?>(null) + activeFloorCounts.map { it.first }
             }
+            val floorLabels = remember(activeFloorCounts) {
+              buildList {
+                add("全部楼层")
+                activeFloorCounts.forEach { (floor, count) ->
+                  add("${floor}层 ($count)")
+                }
+              }.toImmutableList()
+            }
+            TguMochiFilterTabBar(
+              items = floorLabels,
+              selectedIndex = floorKeys.indexOf(selectedFloor).coerceAtLeast(0),
+              onSelect = { idx -> selectedFloor = floorKeys.getOrNull(idx) },
+              modifier = Modifier.graphicsLayer { alpha = contentLoadingAlpha },
+            )
           }
         }
       }
@@ -883,15 +872,13 @@ fun JwxsFreeClassroomSection(
     }
   }
 
-  inspectedRoom?.let { room ->
-    ClassroomDetailDialog(
-      room = room,
-      slotLabel = academic.freeClassroomsSlotLabel,
-      bellSlots = state.bellSlots,
-      currentPeriod = currentSlotWindow.currentPeriod,
-      onDismiss = { inspectedRoom = null },
-    )
-  }
+  ClassroomDetailDialog(
+    room = inspectedRoom,
+    slotLabel = academic.freeClassroomsSlotLabel,
+    bellSlots = state.bellSlots,
+    currentPeriod = currentSlotWindow.currentPeriod,
+    onDismiss = { inspectedRoom = null },
+  )
 }
 
 @Composable

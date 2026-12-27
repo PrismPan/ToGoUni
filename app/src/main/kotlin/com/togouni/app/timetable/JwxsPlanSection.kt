@@ -106,7 +106,7 @@ fun JwxsPlanSection(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
     verticalArrangement = Arrangement.spacedBy(20.dp),
     flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {

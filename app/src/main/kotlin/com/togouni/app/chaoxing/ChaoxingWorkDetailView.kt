@@ -66,14 +66,15 @@ import com.togouni.core.designsystem.theme.tguSemanticColors
 import com.togouni.core.model.ChaoxingTodoItem
 import com.togouni.core.model.ChaoxingWorkAttachment
 import com.togouni.core.model.ChaoxingWorkQuestionType
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.basic.Text
@@ -286,7 +287,7 @@ internal fun ChaoxingWorkDetailView(
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
       flingBehavior = MochiScrollDefaults.flingBehavior(),
     ) {
@@ -430,11 +431,7 @@ internal fun ChaoxingWorkDetailView(
       // 4. Structured Questions
       if (allQuestions.isNotEmpty()) {
         item(key = "work_q_header") {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ChaoxingSectionLabel(
               title = when {
                 canNativeSubmit -> "原生作答区"
@@ -442,21 +439,21 @@ internal fun ChaoxingWorkDetailView(
                 else -> "题目详情"
               },
               count = displayedQuestions.size,
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.fillMaxWidth(),
             )
             if (todo.isCompleted && wrongCount > 0) {
-              Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MochiChip(
-                  label = "全部",
-                  selected = !onlyWrongFilter,
-                  onClick = { onlyWrongFilter = false },
-                )
-                MochiChip(
-                  label = "仅错题 ($wrongCount)",
-                  selected = onlyWrongFilter,
-                  onClick = { onlyWrongFilter = true },
-                )
+              val filterItems = remember(allQuestions.size, wrongCount) {
+                persistentListOf("全部 (${allQuestions.size})", "仅错题 ($wrongCount)")
               }
+              MochiSegmentedControl(
+                selectedIndex = if (onlyWrongFilter) 1 else 0,
+                onSelect = { idx ->
+                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                  onlyWrongFilter = (idx == 1)
+                },
+                items = filterItems,
+                modifier = Modifier.fillMaxWidth(),
+              )
             }
           }
         }

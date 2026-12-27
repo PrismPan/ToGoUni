@@ -2,6 +2,7 @@ package com.togouni.app.chaoxing
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,7 +93,67 @@ internal fun ChaoxingLibrarySeatTab(
   var historyExpanded by rememberSaveable { mutableStateOf(false) }
   var activePickerRoom by remember { mutableStateOf<ChaoxingLibraryRoom?>(null) }
   var initialSeatNum by remember { mutableStateOf("") }
+  var pickerTargetDayIso by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
   var collapsedFloors by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
+
+  val closeSeatPicker: () -> Unit = {
+    activePickerRoom = null
+    initialSeatNum = ""
+    onSubPageHeaderChange(null)
+  }
+
+  BackHandler(enabled = activePickerRoom != null) {
+    closeSeatPicker()
+  }
+
+  val pickerDetail = activePickerRoom?.let { room ->
+    expansion.libraryRoomDetail?.takeIf { it.roomId == room.roomId && it.dayIso == pickerTargetDayIso }
+  }
+  val isPickerRoomFav = activePickerRoom?.let { room ->
+    expansion.libraryFavorites.any { it.id == "room_${room.roomId}" }
+  } == true
+  val pickerDetailLoading = activePickerRoom != null &&
+    expansion.selectedLibraryRoomId == activePickerRoom?.roomId &&
+    expansion.libraryRoomDetailLoading
+  val pickerHeaderSubtitle = remember(activePickerRoom, pickerDetail) {
+    val room = activePickerRoom ?: return@remember ""
+    val openRange = pickerDetail?.let {
+      if (it.openStartTime.isNotBlank() && it.openEndTime.isNotBlank()) "${it.openStartTime}–${it.openEndTime}" else null
+    } ?: room.openTimeText.takeIf(String::isNotBlank)
+    val cap = pickerDetail?.capacity?.takeIf { it > 0 } ?: room.capacity
+    listOfNotNull(
+      room.campusName.takeIf(String::isNotBlank),
+      openRange ?: cap.takeIf { it > 0 }?.let { "$it 座" },
+    ).joinToString(" · ")
+  }
+
+  LaunchedEffect(activePickerRoom, pickerHeaderSubtitle, isPickerRoomFav, pickerDetailLoading, pickerTargetDayIso) {
+    val room = activePickerRoom
+    if (room != null) {
+      onSubPageHeaderChange(
+        ChaoxingSubPageHeader(
+          title = room.roomName,
+          subtitle = pickerHeaderSubtitle,
+          onBack = closeSeatPicker,
+          isFavorite = isPickerRoomFav,
+          onToggleFavorite = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            actions.onToggleLibraryFavorite(room, "")
+          },
+          onRefresh = {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            actions.onLoadLibraryRoomDetail(room.roomId, pickerTargetDayIso, room.capacity)
+          },
+          refreshBusy = pickerDetailLoading,
+        ),
+      )
+    } else {
+      onSubPageHeaderChange(null)
+    }
+  }
+  DisposableEffect(Unit) {
+    onDispose { onSubPageHeaderChange(null) }
+  }
 
   LaunchedEffect(Unit) {
     if (expansion.libraryRooms.isEmpty() && !expansion.libraryRoomsLoading) {
@@ -129,16 +191,13 @@ internal fun ChaoxingLibrarySeatTab(
         expansion = expansion,
         bottomContentPadding = bottomContentPadding,
         actions = actions,
-        onSubPageHeaderChange = onSubPageHeaderChange,
-        onBack = {
-          activePickerRoom = null
-          initialSeatNum = ""
-        },
+        onTargetDayIsoChange = { pickerTargetDayIso = it },
+        onBack = closeSeatPicker,
       )
     } else {
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         flingBehavior = MochiScrollDefaults.flingBehavior(),
       ) {
@@ -616,18 +675,17 @@ internal fun ChaoxingLibrarySeatTab(
     }
   }
 
-  if (showQuickReserve && expansion.libraryRooms.isNotEmpty()) {
-    LibraryQuickReserveDialog(
-      expansion = expansion,
-      actions = actions,
-      onDismiss = { showQuickReserve = false },
-      onOpenManualPicker = { room, seat ->
-        showQuickReserve = false
-        initialSeatNum = seat
-        activePickerRoom = room
-      },
-    )
-  }
+  LibraryQuickReserveDialog(
+    visible = showQuickReserve && expansion.libraryRooms.isNotEmpty(),
+    expansion = expansion,
+    actions = actions,
+    onDismiss = { showQuickReserve = false },
+    onOpenManualPicker = { room, seat ->
+      showQuickReserve = false
+      initialSeatNum = seat
+      activePickerRoom = room
+    },
+  )
 
   val cancelTarget = pendingCancelReserve
   TguMochiConfirmDialog(

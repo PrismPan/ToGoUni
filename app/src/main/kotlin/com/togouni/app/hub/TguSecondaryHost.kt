@@ -1,26 +1,38 @@
 package com.togouni.app.hub
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.togouni.app.card.CampusCardSheetContent
 import com.togouni.app.chaoxing.ChaoxingHubSheetContent
 import com.togouni.app.chaoxing.ChaoxingSubPageHeader
@@ -30,6 +42,7 @@ import com.togouni.app.parcel.ParcelIdentitySlot
 import com.togouni.app.parcel.ParcelSilentSyncDiagDialog
 import com.togouni.app.parcel.ParcelSilentSyncWebHost
 import com.togouni.app.parcel.rememberParcelSilentSyncController
+import com.togouni.app.system.TguParcelNotificationListener
 import com.togouni.app.timetable.JwxsSecondaryContent
 import com.togouni.app.ujing.UJING_HUB_TAB_ORDER
 import com.togouni.app.ujing.UjingHubSheetContent
@@ -40,6 +53,7 @@ import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
+import com.togouni.core.designsystem.motion.tguMochiSymbolEffect
 import com.togouni.core.model.CampusConnectorId
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -60,6 +74,7 @@ import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text as MochiText
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.symbol.MochiSymbolEffect
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.MochiMaterialsScope
@@ -216,24 +231,42 @@ private fun WxyktSecondaryScreen(
     )
   }
 
-  val overflowItems = remember(forceShowLogin) {
-    persistentListOf(
-      MochiItem(
-        label = "极速付款码",
-        icon = { tint -> TguIcon(TguIconNames.PAY_CODE, null, size = 18.dp, tint = tint) },
-        onClick = cardActions.onOpenPayCode,
-      ),
-      MochiItem(
-        label = "校园身份码",
-        icon = { tint -> TguIcon(TguIconNames.AUTH_CODE, null, size = 18.dp, tint = tint) },
-        onClick = cardActions.onOpenAuthCode,
-      ),
-      MochiItem(
-        label = if (forceShowLogin) "返回一卡通主页" else "切换一卡通账号",
-        icon = { tint -> TguIcon(TguIconNames.SWAP, null, size = 18.dp, tint = tint) },
-        onClick = { forceShowLogin = !forceShowLogin },
-      ),
-    )
+  val overflowItems = remember(forceShowLogin, state.isBiometricCardPinEnabled) {
+    buildList {
+      add(
+        MochiItem(
+          label = "极速付款码",
+          icon = { tint -> TguIcon(TguIconNames.PAY_CODE, null, size = 18.dp, tint = tint) },
+          onClick = cardActions.onOpenPayCode,
+        ),
+      )
+      add(
+        MochiItem(
+          label = "校园身份码",
+          icon = { tint -> TguIcon(TguIconNames.AUTH_CODE, null, size = 18.dp, tint = tint) },
+          onClick = cardActions.onOpenAuthCode,
+        ),
+      )
+      if (state.isBiometricCardPinEnabled) {
+        add(
+          MochiItem(
+            label = "关闭指纹/面容快捷支付",
+            destructive = true,
+            divider = true,
+            icon = { tint -> TguIcon(TguIconNames.BIOMETRIC, null, size = 18.dp, tint = tint) },
+            onClick = cardActions.onDisableBiometricCardPin,
+          ),
+        )
+      }
+      add(
+        MochiItem(
+          label = if (forceShowLogin) "返回一卡通主页" else "切换一卡通账号",
+          divider = !state.isBiometricCardPinEnabled,
+          icon = { tint -> TguIcon(TguIconNames.SWAP, null, size = 18.dp, tint = tint) },
+          onClick = { forceShowLogin = !forceShowLogin },
+        ),
+      )
+    }.toImmutableList()
   }
 
   TguMochiSecondaryScaffold(
@@ -390,7 +423,7 @@ private fun JwxsSecondaryScreen(
   }
 
   val overflowItems = remember(
-    state.jwxsAcademic.expansionLoading,
+    state.jwxsKeepAliveEnabled,
     state.jwxsRememberCredentials,
     state.developerModeEnabled,
     state.jwxsAcademic.diagLoading,
@@ -398,9 +431,10 @@ private fun JwxsSecondaryScreen(
     buildList {
       add(
         MochiItem(
-          label = "同步成绩与培养方案",
-          icon = { tint -> TguIcon(TguIconNames.REFRESH, null, size = 18.dp, tint = tint) },
-          onClick = { if (!state.jwxsAcademic.expansionLoading) jwxsActions.onSyncJwxsAcademicExpansion() },
+          label = "登录状态自动保持",
+          checked = state.jwxsKeepAliveEnabled,
+          icon = { tint -> TguIcon(TguIconNames.SHIELD_OK, null, size = 18.dp, tint = tint) },
+          onClick = { jwxsActions.onToggleJwxsKeepAlive(!state.jwxsKeepAliveEnabled) },
         ),
       )
       if (state.jwxsRememberCredentials) {
@@ -408,6 +442,7 @@ private fun JwxsSecondaryScreen(
           MochiItem(
             label = "清除本机记住的教务密码",
             destructive = true,
+            divider = true,
             icon = { tint -> TguIcon(TguIconNames.KEY, null, size = 18.dp, tint = tint) },
             onClick = { jwxsActions.onToggleJwxsRememberCredentials(false) },
           ),
@@ -417,6 +452,7 @@ private fun JwxsSecondaryScreen(
         add(
           MochiItem(
             label = if (state.jwxsAcademic.diagLoading) "正在检测教务连接…" else "教务数据连接检测",
+            divider = !state.jwxsRememberCredentials,
             icon = { tint -> TguIcon(TguIconNames.BUG, null, size = 18.dp, tint = tint) },
             onClick = { if (!state.jwxsAcademic.diagLoading) jwxsActions.onDiagnoseJwxsAcademic() },
           ),
@@ -693,6 +729,7 @@ private fun ChaoxingSecondaryScreen(
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
   var activeSubPage by remember { mutableStateOf<ChaoxingSubPageHeader?>(null) }
+  var todoSubTab by rememberSaveable { mutableIntStateOf(0) }
 
   val pendingCount = remember(state.chaoxingTodos) { state.chaoxingTodos.count { it.isPending } }
   val activeReserveCount = remember(state.chaoxingExpansion.libraryReservations) {
@@ -763,10 +800,13 @@ private fun ChaoxingSecondaryScreen(
       }
     }.toImmutableList()
   }
-  val defaultSubtitle = if (state.isChaoxingAuthenticated) {
-    state.chaoxingAccountHint.ifBlank { "待办、选座、课程与签到" }
-  } else {
-    "待办、选座、章节与签到"
+  val defaultSubtitle = when {
+    state.isChaoxingAuthenticated && selectedSubTab == 0 && todoSubTab == 1 ->
+      "课程通知 · ${state.chaoxingNotices.size} 条"
+    state.isChaoxingAuthenticated ->
+      state.chaoxingAccountHint.ifBlank { "待办、选座、课程与签到" }
+    else ->
+      "待办、选座、章节与签到"
   }
 
   TguMochiSecondaryScaffold(
@@ -774,7 +814,11 @@ private fun ChaoxingSecondaryScreen(
     subtitle = activeSubPage?.subtitle?.takeIf(String::isNotBlank) ?: defaultSubtitle,
     onNavigateBack = {
       val sub = activeSubPage
-      if (sub != null) sub.onBack() else onNavigateBack()
+      when {
+        sub != null -> sub.onBack()
+        selectedSubTab == 0 && todoSubTab == 1 -> todoSubTab = 0
+        else -> onNavigateBack()
+      }
     },
     subTabs = subTabs,
     selectedSubTabIndex = selectedSubTab,
@@ -891,14 +935,17 @@ private fun ChaoxingSecondaryScreen(
       }
     },
   ) { bottomClearance ->
-    BackHandler(enabled = activeSubPage != null) {
-      activeSubPage?.onBack()
+    BackHandler(enabled = activeSubPage != null || (selectedSubTab == 0 && todoSubTab == 1)) {
+      val sub = activeSubPage
+      if (sub != null) sub.onBack() else todoSubTab = 0
     }
     ChaoxingHubSheetContent(
       initialSection = state.chaoxingLastSection,
       onSectionChanged = chaoxingActions.onSelectChaoxingSection,
       isSecondaryHost = true,
       externalPagerState = pagerState,
+      externalTodoSubTab = todoSubTab,
+      onExternalTodoSubTabChange = { todoSubTab = it },
       bottomContentPadding = bottomClearance,
       isAuthenticated = state.isChaoxingAuthenticated,
       accountHint = state.chaoxingAccountHint,
@@ -948,10 +995,45 @@ private fun ParcelSecondaryScreen(
   parcelActions: TguParcelActions,
 ) {
   val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val selectedSection = state.parcelHub.selectedSection.coerceIn(0, 2)
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showSyncDiagDialog by remember { mutableStateOf(false) }
+  var showListenerRationaleDialog by remember { mutableStateOf(false) }
   var editingSlot by remember { mutableStateOf<ParcelIdentitySlot?>(null) }
+
+  var autoSyncEnabled by remember {
+    mutableStateOf(
+      ParcelIdentityLauncher.isAutoSyncEnabled(context) ||
+        ParcelIdentityLauncher.isWaybillAutoSyncEnabled(context),
+    )
+  }
+  var listenerEnabled by remember {
+    mutableStateOf(
+      TguParcelNotificationListener.isSystemAccessGranted(context) &&
+        TguParcelNotificationListener.isInAppAutoCaptureEnabled(context),
+    )
+  }
+  var pddEmbedMode by remember {
+    mutableStateOf(ParcelIdentityLauncher.isPddEmbedModeEnabled(context))
+  }
+
+  LaunchedEffect(Unit) {
+    if (pddEmbedMode != state.parcelHub.pddEmbedMode) {
+      parcelActions.onSetPddEmbedMode(pddEmbedMode)
+    }
+  }
+
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        listenerEnabled = TguParcelNotificationListener.isSystemAccessGranted(context) &&
+          TguParcelNotificationListener.isInAppAutoCaptureEnabled(context)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
 
   val pendingCount = remember(state.parcelPickupItems) {
     state.parcelPickupItems.count { it.status == com.togouni.core.model.ParcelPickupStatus.PENDING }
@@ -978,11 +1060,65 @@ private fun ParcelSecondaryScreen(
     )
   }
 
-  val overflowItems = remember(state.payCodeAntiScreenshot) {
+  val overflowItems = remember(
+    state.payCodeAntiScreenshot,
+    autoSyncEnabled,
+    listenerEnabled,
+    pddEmbedMode,
+  ) {
     buildList {
       add(
         MochiItem(
+          label = "进页自动同步",
+          checked = autoSyncEnabled,
+          icon = { tint -> TguIcon(TguIconNames.AUTO_SYNC, null, size = 18.dp, tint = tint) },
+          onClick = {
+            val next = !autoSyncEnabled
+            autoSyncEnabled = next
+            ParcelIdentityLauncher.setAutoSyncEnabled(context, next)
+            ParcelIdentityLauncher.setWaybillAutoSyncEnabled(context, next)
+            onShowBanner(if (next) "已开启进页自动同步" else "已切为仅手动同步")
+          },
+        ),
+      )
+      add(
+        MochiItem(
+          label = "本机取件通知捕捉",
+          checked = listenerEnabled,
+          icon = { tint -> TguIcon(TguIconNames.BELL, null, size = 18.dp, tint = tint) },
+          onClick = {
+            if (listenerEnabled) {
+              TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, false)
+              listenerEnabled = false
+              onShowBanner("已关闭本机取件通知自动识别")
+            } else if (TguParcelNotificationListener.isSystemAccessGranted(context)) {
+              TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, true)
+              listenerEnabled = true
+              onShowBanner("已开启本机取件通知自动识别")
+            } else {
+              showListenerRationaleDialog = true
+            }
+          },
+        ),
+      )
+      add(
+        MochiItem(
+          label = "拼多多内嵌活码",
+          checked = pddEmbedMode,
+          icon = { tint -> TguIcon(TguIconNames.PAY_CODE, null, size = 18.dp, tint = tint) },
+          onClick = {
+            val next = !pddEmbedMode
+            pddEmbedMode = next
+            ParcelIdentityLauncher.setPddEmbedModeEnabled(context, next)
+            parcelActions.onSetPddEmbedMode(next)
+            onShowBanner(if (next) "已启用拼多多内嵌活码卡片" else "已切回拼多多 App 直达模式")
+          },
+        ),
+      )
+      add(
+        MochiItem(
           label = "打开淘宝校园待取（原页）",
+          divider = true,
           icon = { tint -> TguIcon(TguIconNames.PARCEL_WAYBILL, null, size = 18.dp, tint = tint) },
           onClick = {
             ParcelIdentityLauncher.launchIdentityContainer(
@@ -1013,6 +1149,11 @@ private fun ParcelSecondaryScreen(
   }
 
   val syncController = rememberParcelSilentSyncController()
+  val isHeaderSyncBusy = if (selectedSection == 2) {
+    state.parcelHub.isRefreshingAllWaybills
+  } else {
+    syncController.activeTarget != null
+  }
 
   Box(modifier = Modifier.fillMaxSize()) {
     // Hoist the silent background WebView host OUTSIDE TguMochiSecondaryScaffold's mochiBackdropSource
@@ -1038,17 +1179,49 @@ private fun ParcelSecondaryScreen(
       // while keeping identical Liquid Glass chrome on MochiTitleBar & MochiTabBar across all tabs.
       enableBackdropSampling = selectedSection != 1,
       trailingActions = {
-        MochiBarIconDropdown(
-          expanded = showOverflowMenu,
-          onExpandedChange = { showOverflowMenu = it },
-          items = overflowItems,
-          onItemClick = { idx ->
-            showOverflowMenu = false
-            overflowItems.getOrNull(idx)?.onClick?.invoke()
-          },
-          contentKey = "parcel.more",
-        ) {
-          TguIcon(name = TguIconNames.MORE, contentDescription = "更多快递操作")
+        MochiBarGroup {
+          MochiBarGroupItem(
+            onClick = {
+              if (selectedSection == 2) {
+                if (state.parcelHub.isRefreshingAllWaybills) {
+                  parcelActions.onCancelRefreshAllWaybills()
+                } else if (activeWaybills == 0) {
+                  onShowBanner("暂无在途运单可同步")
+                } else {
+                  ParcelIdentityLauncher.markWaybillSyncedNow(context)
+                  parcelActions.onRefreshAllWaybills(false)
+                }
+              } else {
+                if (syncController.activeTarget != null) {
+                  syncController.requestCancel()
+                } else {
+                  if (selectedSection != 0) {
+                    parcelActions.onSelectSection(0)
+                  }
+                  syncController.requestManualSync()
+                }
+              }
+            },
+            contentKey = "parcel.refresh",
+          ) {
+            if (isHeaderSyncBusy) {
+              MochiProgressRing(progress = null, size = 18.dp, strokeWidth = 2.dp)
+            } else {
+              TguIcon(name = TguIconNames.REFRESH, contentDescription = "同步快递")
+            }
+          }
+          MochiBarGroupDropdownItem(
+            expanded = showOverflowMenu,
+            onExpandedChange = { showOverflowMenu = it },
+            items = overflowItems,
+            onItemClick = { idx ->
+              showOverflowMenu = false
+              overflowItems.getOrNull(idx)?.onClick?.invoke()
+            },
+            contentKey = "parcel.more",
+          ) {
+            TguIcon(name = TguIconNames.MORE, contentDescription = "更多快递操作")
+          }
         }
       },
     ) { bottomClearance ->
@@ -1059,6 +1232,14 @@ private fun ParcelSecondaryScreen(
         selectedSection = selectedSection,
         bottomContentPadding = bottomClearance,
         externalSyncController = syncController,
+        autoSyncEnabled = autoSyncEnabled,
+        listenerEnabled = listenerEnabled,
+        pddEmbedMode = pddEmbedMode,
+        onTogglePddEmbedMode = { next ->
+          pddEmbedMode = next
+          ParcelIdentityLauncher.setPddEmbedModeEnabled(context, next)
+          parcelActions.onSetPddEmbedMode(next)
+        },
         actions = parcelActions,
         onShowBanner = onShowBanner,
         onOpenIdentityContainer = { platform, useSecondary ->
@@ -1080,6 +1261,27 @@ private fun ParcelSecondaryScreen(
       )
     }
   }
+
+  TguMochiConfirmDialog(
+    visible = showListenerRationaleDialog,
+    title = "开启本机取件通知自动识别",
+    message = "授权「通知使用权」后，ToGoUni 仅在手机本地筛选含取件码关键词的快递/短信通知并自动收入看板，绝不读取聊天记录、绝不上传任何文本或取件码至云端。你可以随时在右上角「⋯」关闭开关或撤销系统权限。",
+    confirmLabel = "去授权并开启",
+    cancelLabel = "暂不开启",
+    onConfirm = {
+      showListenerRationaleDialog = false
+      TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, true)
+      if (!TguParcelNotificationListener.isSystemAccessGranted(context)) {
+        runCatching {
+          context.startActivity(TguParcelNotificationListener.createNotificationAccessSettingsIntent())
+        }
+      } else {
+        listenerEnabled = true
+        onShowBanner("本机取件通知自动识别已开启")
+      }
+    },
+    onDismissRequest = { showListenerRationaleDialog = false },
+  )
 
   if (showSyncDiagDialog) {
     ParcelSilentSyncDiagDialog(

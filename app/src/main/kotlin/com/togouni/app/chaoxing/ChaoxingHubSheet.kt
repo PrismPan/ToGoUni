@@ -76,6 +76,8 @@ fun ChaoxingHubSheetContent(
   onSectionChanged: (Int) -> Unit = {},
   isSecondaryHost: Boolean = false,
   externalPagerState: PagerState? = null,
+  externalTodoSubTab: Int? = null,
+  onExternalTodoSubTabChange: ((Int) -> Unit)? = null,
   bottomContentPadding: Dp = 0.dp,
   isAuthenticated: Boolean,
   accountHint: String,
@@ -127,7 +129,12 @@ fun ChaoxingHubSheetContent(
   }
   var showCompleted by rememberSaveable { mutableStateOf(false) }
   var showOlderNotices by rememberSaveable { mutableStateOf(false) }
-  var todoSubTab by rememberSaveable { mutableStateOf(0) }
+  var internalTodoSubTab by rememberSaveable { mutableStateOf(0) }
+  val activeTodoSubTab = externalTodoSubTab ?: internalTodoSubTab
+  val updateTodoSubTab: (Int) -> Unit = { next ->
+    internalTodoSubTab = next
+    onExternalTodoSubTabChange?.invoke(next)
+  }
   var inspectedTodo by remember { mutableStateOf<ChaoxingTodoItem?>(null) }
   var inspectedNotice by remember { mutableStateOf<ChaoxingNotice?>(null) }
   var codeSignInTarget by remember { mutableStateOf<ChaoxingSignInActivity?>(null) }
@@ -277,8 +284,8 @@ fun ChaoxingHubSheetContent(
               isLoading = isLoading,
               showOverdueUnsubmitted = showOverdueUnsubmitted,
               isSecondaryHost = isSecondaryHost,
-              todoSubTab = todoSubTab,
-              onSelectTodoSubTab = { todoSubTab = it },
+              todoSubTab = activeTodoSubTab,
+              onSelectTodoSubTab = updateTodoSubTab,
               showCompleted = showCompleted,
               onToggleShowCompleted = { showCompleted = !showCompleted },
               showOlderNotices = showOlderNotices,

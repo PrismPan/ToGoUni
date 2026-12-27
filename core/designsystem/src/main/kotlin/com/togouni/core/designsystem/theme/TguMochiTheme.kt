@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import ui.feice.mochi.anim.LocalMochiReduceMotion
@@ -90,38 +91,52 @@ fun normalizeDarkDynamicMochiColorScheme(raw: MochiColorScheme): MochiColorSchem
 
 /**
  * Global [MochiMaterials] applied at the theme root.
- * Keeps `bar = null`, `alert = null`, and `sheet = null` globally so sheets and dialogs never
- * inherit glass via Mochi's `sheet ?: bar` / `alert ?: bar` fallbacks, while enabling genuine
- * native Liquid Glass on interactive controls (`control`) and dropdown/context menus (`menu`)
- * according to [VisualPerformanceTier]:
- * - [VisualPerformanceTier.HIGH]: real AGSL Liquid Glass (`Regular`) for controls & menus.
- * - [VisualPerformanceTier.BALANCED]: lightweight frosted glass (`Frosted`) for controls & menus.
- * - [VisualPerformanceTier.LITE]: crisp solid controls (`null`).
+ * Keeps `bar = null` globally (scoped top/bottom floating chrome opts into `bar` glass via
+ * [resolveTguFloatingBarMaterials]), while unifying interactive controls (`control`), dropdown
+ * menus (`menu`), alert/confirm dialogs (`alert`), and modal bottom sheets (`sheet`) onto native
+ * Mochi Liquid Glass according to [VisualPerformanceTier]:
+ * - [VisualPerformanceTier.HIGH]: real AGSL Liquid Glass (`Regular`) across all popup layers.
+ * - [VisualPerformanceTier.BALANCED]: lightweight frosted glass (`Frosted`) across all popup layers.
+ * - [VisualPerformanceTier.LITE]: crisp solid controls/popups (`null`).
  *
- * Floating bottom [ui.feice.mochi.basic.MochiTabBar] and non-WebView top bars additionally opt
- * into `bar` glass via [resolveTguFloatingBarMaterials] + `MochiMaterialsScope` + `LocalMochiBackdrop`.
- * WebView routes isolate themselves with `MochiMaterialsScope(MochiMaterials())` + `LocalMochiBackdrop = null`.
+ * WebView routes isolate themselves with `MochiMaterialsScope(MochiMaterials())`,
+ * `LocalMochiBackdrop = null`, and `LocalTguOverlayBackdrop = null`.
  */
+/**
+ * Balanced top-bar scroll-edge feathering curve shared across root and secondary scaffolds.
+ * Keeps `MochiTitleBar`'s signature smooth `SolidFade` dissolve (`~8.5.dp` downward feathering
+ * ramp with `inset = 0.dp` completely masking the top scroll clip seam) while avoiding the
+ * `15.3.dp` default overhang that dimmed initial top-of-page headers at scroll position 0.
+ */
+private val TguTopBarScrollEdge = MochiScrollEdge(
+  style = MochiTopBarStyle.SolidFade,
+  fill = 0.86f,
+  fillDark = 0.80f,
+  extent = 10.dp,
+  softness = 10.dp,
+  inset = 0.dp,
+)
+
 fun resolveTguMochiMaterials(tier: VisualPerformanceTier): MochiMaterials = when (tier) {
   VisualPerformanceTier.HIGH -> MochiMaterials(
     bar = null,
-    scrollEdge = MochiScrollEdge.of(MochiTopBarStyle.SolidFade),
+    scrollEdge = TguTopBarScrollEdge,
     control = MochiGlass(style = MochiGlassStyle.Regular),
     menu = MochiGlass(style = MochiGlassStyle.Regular),
-    alert = null,
-    sheet = null,
+    alert = MochiGlass(style = MochiGlassStyle.Regular),
+    sheet = MochiGlass(style = MochiGlassStyle.Regular),
   )
   VisualPerformanceTier.BALANCED -> MochiMaterials(
     bar = null,
-    scrollEdge = MochiScrollEdge.of(MochiTopBarStyle.SolidFade),
+    scrollEdge = TguTopBarScrollEdge,
     control = MochiGlass(style = MochiGlassStyle.Frosted),
     menu = MochiGlass(style = MochiGlassStyle.Frosted),
-    alert = null,
-    sheet = null,
+    alert = MochiGlass(style = MochiGlassStyle.Frosted),
+    sheet = MochiGlass(style = MochiGlassStyle.Frosted),
   )
   VisualPerformanceTier.LITE -> MochiMaterials(
     bar = null,
-    scrollEdge = MochiScrollEdge.of(MochiTopBarStyle.SolidFade),
+    scrollEdge = TguTopBarScrollEdge,
     control = null,
     menu = null,
     alert = null,
@@ -131,8 +146,7 @@ fun resolveTguMochiMaterials(tier: VisualPerformanceTier): MochiMaterials = when
 
 /**
  * Scoped [MochiMaterials] for floating bottom [ui.feice.mochi.basic.MochiTabBar] capsules and
- * non-WebView top bar chrome paired with a live `MochiBackdrop` source (never wrapping WebViews
- * or sheets):
+ * non-WebView top bar chrome paired with a live `MochiBackdrop` source (never wrapping WebViews):
  * - [VisualPerformanceTier.HIGH]: genuine AGSL Liquid Glass refraction (`Regular`).
  * - [VisualPerformanceTier.BALANCED]: lightweight frosted glass (`Frosted`).
  * - [VisualPerformanceTier.LITE]: crisp solid capsule (`null`).
@@ -140,19 +154,19 @@ fun resolveTguMochiMaterials(tier: VisualPerformanceTier): MochiMaterials = when
 fun resolveTguFloatingBarMaterials(tier: VisualPerformanceTier): MochiMaterials = when (tier) {
   VisualPerformanceTier.HIGH -> MochiMaterials(
     bar = MochiGlass(style = MochiGlassStyle.Regular),
-    scrollEdge = MochiScrollEdge.of(MochiTopBarStyle.SolidFade),
+    scrollEdge = TguTopBarScrollEdge,
     control = MochiGlass(style = MochiGlassStyle.Regular),
     menu = MochiGlass(style = MochiGlassStyle.Regular),
-    alert = null,
-    sheet = null,
+    alert = MochiGlass(style = MochiGlassStyle.Regular),
+    sheet = MochiGlass(style = MochiGlassStyle.Regular),
   )
   VisualPerformanceTier.BALANCED -> MochiMaterials(
     bar = MochiGlass(style = MochiGlassStyle.Frosted),
-    scrollEdge = MochiScrollEdge.of(MochiTopBarStyle.SolidFade),
+    scrollEdge = TguTopBarScrollEdge,
     control = MochiGlass(style = MochiGlassStyle.Frosted),
     menu = MochiGlass(style = MochiGlassStyle.Frosted),
-    alert = null,
-    sheet = null,
+    alert = MochiGlass(style = MochiGlassStyle.Frosted),
+    sheet = MochiGlass(style = MochiGlassStyle.Frosted),
   )
   VisualPerformanceTier.LITE -> resolveTguMochiMaterials(tier)
 }

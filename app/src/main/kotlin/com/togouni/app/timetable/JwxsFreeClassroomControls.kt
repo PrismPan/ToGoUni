@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.rememberTguChevronRotation
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.model.TiangongFreeClassroomZone
@@ -45,6 +47,7 @@ import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSurface
@@ -112,17 +115,24 @@ internal fun DefaultZoneBadgePill(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  MochiChip(
-    label = if (isDefault) "默认区域" else "设为默认",
-    selected = isDefault,
-    enabled = enabled && !isDefault,
+  MochiButton(
     onClick = onClick,
+    enabled = enabled && !isDefault,
+    style = MochiButtonStyle.Tonal,
     modifier = modifier,
-  )
+  ) {
+    Text(
+      text = if (isDefault) "默认区域" else "设为默认",
+      maxLines = 1,
+      softWrap = false,
+    )
+  }
 }
 
 /**
- * Today-aligned period range selector (supports single block or multi-block continuous range like 5–8 节).
+ * Pure Mochi today-aligned period range selector rendered inside [TguMochiFilterPopover].
+ * Uses native [MochiChipGroup] + [MochiChip] + [MochiButton] so single-block and continuous
+ * multi-block selections (e.g. 5–8 节) share Mochi's tactile capsule grammar without custom boxes.
  */
 @Composable
 internal fun TodayPeriodQuickStrip(
@@ -138,178 +148,62 @@ internal fun TodayPeriodQuickStrip(
   val rangeStart = PERIOD_BLOCKS[startBlockIdx.coerceIn(0, PERIOD_BLOCKS.lastIndex)].startPeriod
   val rangeEnd = PERIOD_BLOCKS[endBlockIdx.coerceIn(0, PERIOD_BLOCKS.lastIndex)].endPeriod
 
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-        text = "今日节次（点两块可连选，当前：第 $rangeStart–$rangeEnd 节）",
-        style = MochiTheme.textStyles.labelSmall,
-        color = MochiTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "今日第 $rangeStart–$rangeEnd 节",
+          style = MochiTheme.textStyles.subhead.copy(
+            fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum",
+          ),
+          color = MochiTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = "点两段可连选区间",
+          style = MochiTheme.textStyles.labelSmall,
+          color = MochiTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+        )
+      }
       MochiButton(
         onClick = onResetToNow,
         enabled = !loading,
         style = MochiButtonStyle.Text,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
       ) {
-        Text("此刻", style = MochiTheme.textStyles.labelSmall, maxLines = 1, softWrap = false)
+        Text("此刻", style = MochiTheme.textStyles.labelMedium, maxLines = 1, softWrap = false)
       }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      listOf(PERIOD_BLOCKS.subList(0, 3), PERIOD_BLOCKS.subList(3, 5)).forEachIndexed { rowIdx, rowBlocks ->
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          rowBlocks.forEachIndexed { colIdx, block ->
-            val blockIdx = rowIdx * 3 + colIdx
-            val selected = blockIdx in startBlockIdx..endBlockIdx
-            val isPast = currentPeriod in 1..10 && block.endPeriod < currentPeriod
-            val startTime = bellStartByPeriod[block.startPeriod] ?: block.defaultStartTime
-            val containerColor by animateColorAsState(
-              targetValue = when {
-                selected -> MochiTheme.colorScheme.primary
-                isPast -> MochiTheme.colorScheme.surface.copy(alpha = 0.42f)
-                else -> MochiTheme.colorScheme.surface.copy(alpha = 0.78f)
-              },
-              label = "period_bg_$blockIdx",
-            )
-            val contentColor by animateColorAsState(
-              targetValue = when {
-                selected -> MochiTheme.colorScheme.onPrimary
-                isPast -> MochiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                else -> MochiTheme.colorScheme.onSurface
-              },
-              label = "period_fg_$blockIdx",
-            )
-            MochiSurface(
-              shape = MochiRoundedRectangle(12.dp),
-              color = containerColor,
-              contentColor = contentColor,
-              enabled = !loading,
-              onClick = { onSelectBlock(blockIdx) },
-              modifier = Modifier.weight(1f),
-            ) {
-              Column(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .padding(horizontal = 6.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-              ) {
-                Text(
-                  text = block.label,
-                  style = MochiTheme.textStyles.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                  ),
-                  color = contentColor,
-                  maxLines = 1,
-                )
-                Text(
-                  text = if (isPast) "已过" else startTime,
-                  style = MochiTheme.textStyles.labelSmall,
-                  color = if (selected) {
-                    MochiTheme.colorScheme.onPrimary.copy(alpha = 0.84f)
-                  } else {
-                    contentColor.copy(alpha = 0.78f)
-                  },
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-          if (rowBlocks.size < 3) {
-            MochiButton(
-              onClick = onQueryRange,
-              enabled = !loading,
-              style = MochiButtonStyle.Tonal,
-              contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("查询", maxLines = 1, softWrap = false)
-            }
-          }
-        }
+    MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
+      PERIOD_BLOCKS.forEachIndexed { blockIdx, block ->
+        val selected = blockIdx in startBlockIdx..endBlockIdx
+        val isPast = currentPeriod in 1..10 && block.endPeriod < currentPeriod
+        val startTime = bellStartByPeriod[block.startPeriod] ?: block.defaultStartTime
+        val chipLabel = if (isPast) "${block.label} · 已过" else "${block.label} $startTime"
+        MochiChip(
+          label = chipLabel,
+          selected = selected,
+          enabled = !loading,
+          onClick = { onSelectBlock(blockIdx) },
+        )
       }
     }
-  }
-}
 
-@Composable
-internal fun HeroActionPill(
-  iconName: String,
-  label: String,
-  active: Boolean,
-  trailingExpanded: Boolean? = null,
-  enabled: Boolean = true,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val tier = LocalTguPerformanceTier.current
-  val containerColor by animateColorAsState(
-    targetValue = if (active) {
-      MochiTheme.colorScheme.surface.copy(alpha = 0.94f)
-    } else {
-      MochiTheme.colorScheme.surface.copy(alpha = 0.68f)
-    },
-    label = "hero_pill_bg",
-  )
-  val chevronRotation by animateFloatAsState(
-    targetValue = if (trailingExpanded == true) 180f else 0f,
-    animationSpec = if (tier == VisualPerformanceTier.LITE) tween(1) else tween(200),
-    label = "hero_pill_chevron",
-  )
-
-  MochiSurface(
-    shape = MochiRoundedRectangle(13.dp),
-    color = containerColor,
-    contentColor = MochiTheme.colorScheme.onSurface,
-    enabled = enabled,
-    onClick = onClick,
-    modifier = modifier,
-  ) {
-    Row(
-      modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 10.dp, vertical = 9.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+    MochiButton(
+      onClick = onQueryRange,
+      enabled = !loading,
+      style = MochiButtonStyle.Filled,
+      modifier = Modifier.fillMaxWidth(),
     ) {
-      Row(
-        modifier = Modifier.weight(1f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        TguIcon(
-          name = iconName,
-          contentDescription = null,
-          tint = MochiTheme.colorScheme.primary,
-          size = 15.dp,
-        )
-        Text(
-          text = label,
-          style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.Medium),
-          color = MochiTheme.colorScheme.onSurface,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-      if (trailingExpanded != null) {
-        TguIcon(
-          name = TguIconNames.CHEVRON_DOWN,
-          contentDescription = null,
-          tint = MochiTheme.colorScheme.onSurfaceVariant,
-          size = 16.dp,
-          modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
-        )
-      }
+      Text("查询第 $rangeStart–$rangeEnd 节", maxLines = 1, softWrap = false)
     }
   }
 }
@@ -324,38 +218,8 @@ internal fun CompactRoomSearchBar(
     query = value,
     onQueryChange = onValueChange,
     placeholder = placeholder,
+    height = 40.dp,
     modifier = Modifier.fillMaxWidth(),
-  )
-}
-
-@Composable
-internal fun QuickFilterPill(
-  label: String,
-  count: Int?,
-  selected: Boolean,
-  enabled: Boolean = true,
-  onClick: () -> Unit,
-) {
-  MochiChip(
-    label = if (count != null) "$label $count" else label,
-    selected = selected,
-    enabled = enabled,
-    onClick = onClick,
-  )
-}
-
-@Composable
-internal fun FloorPill(
-  label: String,
-  selected: Boolean,
-  enabled: Boolean = true,
-  onClick: () -> Unit,
-) {
-  MochiChip(
-    label = label,
-    selected = selected,
-    enabled = enabled,
-    onClick = onClick,
   )
 }
 

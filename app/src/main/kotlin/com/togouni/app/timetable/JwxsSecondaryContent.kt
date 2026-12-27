@@ -85,7 +85,6 @@ import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -170,7 +169,6 @@ fun JwxsSecondaryContent(
         state = state,
         bottomContentPadding = bottomContentPadding,
         onTriggerSync = jwxsActions.onTriggerJwxsSync,
-        onToggleKeepAlive = jwxsActions.onToggleJwxsKeepAlive,
         onJumpToTimetable = onJumpToTimetable,
         onOpenChaoxingUrl = onOpenChaoxingUrl,
       )
@@ -237,7 +235,6 @@ private fun JwxsOverviewSection(
   state: TguHubUiState,
   bottomContentPadding: Dp,
   onTriggerSync: () -> Unit,
-  onToggleKeepAlive: (Boolean) -> Unit,
   onJumpToTimetable: () -> Unit,
   onOpenChaoxingUrl: (String?) -> Unit,
 ) {
@@ -262,7 +259,7 @@ private fun JwxsOverviewSection(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomContentPadding),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding),
     verticalArrangement = Arrangement.spacedBy(20.dp),
     flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
@@ -319,30 +316,20 @@ private fun JwxsOverviewSection(
       )
     }
 
-    // 2. Session Keep-Alive & Academic Alerts in a single Mochi list section
-    item(key = "jwxs_session_and_alerts") {
-      val footerText = if (academic.selections.isNotEmpty()) {
-        val totalSelCredits = academic.selections.sumOf { it.credit }
-        "本学期已选 ${academic.selections.size} 门课程（共 ${"%.1f".format(totalSelCredits)} 学分），仅供核对，选退课请前往教务官网。"
-      } else {
-        null
-      }
-      TguMochiListSection(
-        header = "会话与教务状态",
-        footer = footerText,
-      ) {
-        TguMochiListRow(
-          title = "教务登录状态自动保持",
-          subtitle = "切回前台时自动检测登录态与考试安排，减少重复验证码",
-          trailing = {
-            MochiSwitch(
-              checked = state.jwxsKeepAliveEnabled,
-              onCheckedChange = onToggleKeepAlive,
-            )
-          },
-        )
-        if (academic.evaluationStatus.hasPending || academic.selections.isNotEmpty()) {
-          val pending = academic.evaluationStatus.hasPending
+    // 2. Academic Evaluation & Selection Status (keep-alive toggle consolidated into top-right "⋯")
+    if (academic.evaluationStatus.hasPending || academic.selections.isNotEmpty()) {
+      item(key = "jwxs_session_and_alerts") {
+        val footerText = if (academic.selections.isNotEmpty()) {
+          val totalSelCredits = academic.selections.sumOf { it.credit }
+          "本学期已选 ${academic.selections.size} 门课程（共 ${"%.1f".format(totalSelCredits)} 学分），仅供核对，选退课请前往教务官网。"
+        } else {
+          null
+        }
+        val pending = academic.evaluationStatus.hasPending
+        TguMochiListSection(
+          header = "教务状态",
+          footer = footerText,
+        ) {
           TguMochiListRow(
             title = "教学评教",
             subtitle = if (pending) {

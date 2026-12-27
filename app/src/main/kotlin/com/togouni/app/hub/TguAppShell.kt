@@ -31,6 +31,7 @@ import com.togouni.app.timetable.JwxsLoginSheetContent
 import com.togouni.connector.wxykt.PayCodeSocketClient
 import com.togouni.core.designsystem.components.DynamicHealthShieldIcon
 import com.togouni.core.designsystem.components.LocalTguOverlayBanner
+import com.togouni.core.designsystem.components.LocalTguOverlayBackdrop
 import com.togouni.core.designsystem.components.LocalTguSurfaceVisualStyle
 import com.togouni.core.designsystem.components.ShieldHealthState
 import com.togouni.core.designsystem.components.TguMochiDialog
@@ -69,6 +70,9 @@ import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.MochiToastHost
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.rememberMochiToastState
+import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.effect.glass.mochiBackdropSource
+import ui.feice.mochi.effect.glass.rememberMochiBackdrop
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.navigation.MochiNavHost
@@ -183,27 +187,50 @@ fun TguAppShell(
     TguOverlayBannerState(message = state.statusBanner, onDismiss = navActions.onDismissBanner)
   }
 
+  val groupedBg = MochiDefaults.groupedBackground()
+  val shellBackdropSafe = state.activeSecondaryService != CampusConnectorId.PARCEL
+  val shellOverlayBackdrop = if (MochiTheme.materials.sheetGlass != null || MochiTheme.materials.alertGlass != null) {
+    rememberMochiBackdrop(groupedBg)
+  } else {
+    null
+  }
+
   CompositionLocalProvider(
     LocalTguSurfaceVisualStyle provides surfaceVisualStyle,
     LocalTguOverlayBanner provides overlayBannerState,
+    LocalTguOverlayBackdrop provides if (shellBackdropSafe) shellOverlayBackdrop else null,
   ) {
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(MochiDefaults.groupedBackground()),
+        .background(groupedBg),
     ) {
-      // windowGlass = false keeps WebView routes Vulkan-safe while tab/title scaffolds supply local backdrops.
+      // windowGlass = false keeps WebView routes Vulkan-safe while non-Parcel routes record a
+      // root shellOverlayBackdrop so root-level sheets & dialogs (e.g. Appearance, Diagnostics,
+      // Customizer, JWXS Login, Help) render unified AGSL Liquid Glass without wrapping WebViews.
       val reduceMotion = mochiReduceMotion()
       val navPageTransition = remember(state.visualPerformanceTier, reduceMotion) {
         resolveTguNavPageTransition(state.visualPerformanceTier, reduceMotion)
       }
-      MochiNavHost(
-        navigator = nav,
-        defaultTransition = navPageTransition,
-        windowGlass = false,
-        predictiveBack = !state.isPayCodeOpen,
-        modifier = Modifier.fillMaxSize(),
-      ) { route ->
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .then(
+            if (shellOverlayBackdrop != null && shellBackdropSafe) {
+              Modifier.mochiBackdropSource(shellOverlayBackdrop)
+            } else {
+              Modifier
+            },
+          ),
+      ) {
+        CompositionLocalProvider(LocalMochiBackdrop provides null) {
+          MochiNavHost(
+            navigator = nav,
+            defaultTransition = navPageTransition,
+            windowGlass = false,
+            predictiveBack = !state.isPayCodeOpen,
+            modifier = Modifier.fillMaxSize(),
+          ) { route ->
         val serviceId = TguRoutes.parseService(route)
         if (serviceId != null) {
           TguSecondaryRouteContent(
@@ -256,7 +283,7 @@ fun TguAppShell(
             val contentPadding = PaddingValues(
               start = 16.dp,
               end = 16.dp,
-              top = 8.dp,
+              top = 12.dp,
               bottom = bottomPadding,
             )
             BoxWithConstraints(
@@ -328,6 +355,8 @@ fun TguAppShell(
                 }
             }
           }
+        }
+      }
         }
       }
 
@@ -594,7 +623,7 @@ private fun TguMainTopBarHost(
         label = "topbar_trailing_actions",
       ) { activeTab ->
         androidx.compose.foundation.layout.Row(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
           verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
           when (activeTab) {

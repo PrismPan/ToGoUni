@@ -118,6 +118,7 @@ internal fun ParcelWaybillTab(
   hubState: ParcelHubState,
   waybills: List<ParcelWaybill>,
   bottomContentPadding: Dp,
+  autoSyncEnabled: Boolean,
   actions: TguParcelActions,
   onShowBanner: (String) -> Unit,
   onOpenAddWaybillDialog: () -> Unit,
@@ -129,7 +130,6 @@ internal fun ParcelWaybillTab(
   val archivedWaybills = remember(waybills) { waybills.filter { it.isArchived } }
   var showArchived by remember { mutableStateOf(false) }
   var selectedWaybillNumber by remember { mutableStateOf<String?>(null) }
-  var autoSyncEnabled by remember { mutableStateOf(ParcelIdentityLauncher.isWaybillAutoSyncEnabled(context)) }
   var resumeNonce by remember { mutableIntStateOf(0) }
   var hasCheckedInitialAutoSync by remember { mutableStateOf(false) }
 
@@ -166,29 +166,6 @@ internal fun ParcelWaybillTab(
     }
   }
 
-  val animatedActiveCount by animateIntAsState(
-    targetValue = activeWaybills.size,
-    animationSpec = tween(durationMillis = 360),
-    label = "waybillActiveCount",
-  )
-
-  val autoBg by animateColorAsState(
-    targetValue = if (autoSyncEnabled) {
-      MochiTheme.colorScheme.secondaryContainer
-    } else {
-      MochiTheme.colorScheme.surfaceContainerHigh
-    },
-    label = "waybill_auto_sync_bg",
-  )
-  val autoFg by animateColorAsState(
-    targetValue = if (autoSyncEnabled) {
-      MochiTheme.colorScheme.onSecondaryContainer
-    } else {
-      MochiTheme.colorScheme.onSurfaceVariant
-    },
-    label = "waybill_auto_sync_fg",
-  )
-
   val selectedWaybill = remember(waybills, selectedWaybillNumber) {
     selectedWaybillNumber?.let { no -> waybills.firstOrNull { it.waybillNumber == no } }
   }
@@ -222,7 +199,7 @@ internal fun ParcelWaybillTab(
             else -> "仅手动同步"
           },
           eyebrowTone = if (hubState.isRefreshingAllWaybills) TguMochiTone.PRIMARY else TguMochiTone.NEUTRAL,
-          headline = if (activeWaybills.isNotEmpty()) "$animatedActiveCount 件在途" else "暂无在途",
+          headline = if (activeWaybills.isNotEmpty()) "${activeWaybills.size} 件在途" else "暂无在途",
           subtitle = when {
             hubState.isRefreshingAllWaybills -> "正在同步在途运单最新轨迹…"
             autoSyncEnabled -> "进页自动同步 · 自动识别主流快递承运商"
@@ -249,53 +226,7 @@ internal fun ParcelWaybillTab(
               ) {
                 Text("输入单号", maxLines = 1, softWrap = false)
               }
-              if (activeWaybills.isNotEmpty()) {
-                MochiButton(
-                  onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    if (hubState.isRefreshingAllWaybills) {
-                      actions.onCancelRefreshAllWaybills()
-                    } else {
-                      ParcelIdentityLauncher.markWaybillSyncedNow(context)
-                      actions.onRefreshAllWaybills(false)
-                    }
-                  },
-                  style = MochiButtonStyle.Tonal,
-                  modifier = Modifier.weight(0.85f),
-                ) {
-                  Text(if (hubState.isRefreshingAllWaybills) "停止" else "同步", maxLines = 1, softWrap = false)
-                }
-              }
             }
-          },
-        )
-      }
-    }
-
-    item(key = "waybill_auto_sync_toggle") {
-      TguMochiListCard(showDividers = false) {
-        TguMochiListRow(
-          title = "进页自动同步在途轨迹",
-          subtitle = if (autoSyncEnabled) "已开启 · 3 分钟冷却防频繁请求" else "已关闭 · 仅手动刷新",
-          leading = {
-            TguIcon(
-              name = if (autoSyncEnabled) TguIconNames.AUTO_SYNC else TguIconNames.SYNC_OFF,
-              contentDescription = null,
-              tint = MochiTheme.colorScheme.onSurfaceVariant,
-              size = 18.dp,
-            )
-          },
-          leadingStyle = MochiListLeadingStyle.Symbol,
-          trailing = {
-            MochiSwitch(
-              checked = autoSyncEnabled,
-              onCheckedChange = { next ->
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                autoSyncEnabled = next
-                ParcelIdentityLauncher.setWaybillAutoSyncEnabled(context, next)
-                onShowBanner(if (next) "已开启物流自动同步" else "已切为仅手动同步")
-              },
-            )
           },
         )
       }

@@ -69,6 +69,7 @@ data class TguMotionPolicy(
   val enableTagMotion: Boolean,
   val enableNumericWheel: Boolean,
   val enableTextMotion: Boolean,
+  val enableGlobalTextMotion: Boolean,
   val enableSymbolMotion: Boolean,
   val enablePressDeform: Boolean,
   val enableListPlacement: Boolean,
@@ -80,6 +81,7 @@ data class TguMotionPolicy(
       enableTagMotion = true,
       enableNumericWheel = true,
       enableTextMotion = true,
+      enableGlobalTextMotion = true,
       enableSymbolMotion = true,
       enablePressDeform = true,
       enableListPlacement = true,
@@ -91,6 +93,7 @@ data class TguMotionPolicy(
       enableTagMotion = true,
       enableNumericWheel = true,
       enableTextMotion = true,
+      enableGlobalTextMotion = false,
       enableSymbolMotion = true,
       enablePressDeform = false,
       enableListPlacement = false,
@@ -102,6 +105,7 @@ data class TguMotionPolicy(
       enableTagMotion = false,
       enableNumericWheel = false,
       enableTextMotion = false,
+      enableGlobalTextMotion = false,
       enableSymbolMotion = false,
       enablePressDeform = false,
       enableListPlacement = false,
@@ -147,6 +151,30 @@ private val FirstNumberRegex = Regex("-?\\d+(?:\\.\\d+)?")
 
 internal fun extractLeadingNumberOrNull(text: String): Double? =
   FirstNumberRegex.find(text)?.value?.toDoubleOrNull()
+
+/**
+ * Extracts a stable structural template by stripping digits, numeric separators, signs, and spaces
+ * so homologous numeric readouts (e.g. "¥128.40" -> "¥108.40", "68 间空闲" -> "42 间空闲",
+ * "总分 95" -> "总分 95.5") share one wheel slot key, whereas structurally different transitions
+ * (e.g. "第3章作业" -> "总分 95.0" or "定积分测试题" -> "总分 95.0") produce distinct slot keys and
+ * animate cleanly through the unified spring text swap instead of unmounting/dropping animation.
+ */
+fun resolveTguTextMotionSlotKey(
+  text: String,
+  enableNumericWheel: Boolean,
+): String {
+  if (enableNumericWheel && isTguNumericWheelCandidate(text)) {
+    val template = buildString(text.length) {
+      for (ch in text) {
+        if (ch !in '0'..'9' && ch != '.' && ch != ',' && ch != '-' && ch != '+' && !ch.isWhitespace()) {
+          append(ch)
+        }
+      }
+    }
+    return "wheel:$template"
+  }
+  return "swap:$text"
+}
 
 /** Reads the active [TguMotionPolicy] from [LocalTguPerformanceTier] and [mochiReduceMotion]. */
 @Composable
@@ -211,13 +239,19 @@ object TguMochiMotion {
       sizeTransform = SizeTransform(clip = false),
     )
 
-  /** Subtle cross-fade for top bar title swaps. */
-  fun titleSwapTransition(): ContentTransform =
-    ContentTransform(
-      targetContentEnter = fadeIn(fadeIn) + slideInVertically(settleOffset) { it / 6 },
-      initialContentExit = fadeOut(fadeOut) + slideOutVertically(settleOffset) { -it / 8 },
+  /** Subtle spring cross-fade for top bar title swaps and general Chinese/mixed text transitions. */
+  fun titleSwapTransition(direction: Int = 1): ContentTransform {
+    val dir = if (direction >= 0) 1 else -1
+    return ContentTransform(
+      targetContentEnter = fadeIn(fadeIn) +
+        scaleIn(initialScale = 0.965f, animationSpec = settle) +
+        slideInVertically(settleOffset) { h -> dir * (h / 5).coerceIn(4, 18) },
+      initialContentExit = fadeOut(fadeOut) +
+        scaleOut(targetScale = 0.965f, animationSpec = quickSettle) +
+        slideOutVertically(settleOffset) { h -> -dir * (h / 6).coerceIn(3, 14) },
       sizeTransform = SizeTransform(clip = false),
     )
+  }
 
   /** Compact scale + fade morph for status badge glyph changes. */
   fun glyphMorphTransition(): ContentTransform =
@@ -376,8 +410,100 @@ fun TguMochiExpandable(
 }
 
 /**
+ * Unified flicker-free Mochi animated text primitive covering BOTH Chinese/general copy and
+ * numeric readouts inside a single stable `AnimatedContent` host:
+ * - When [enableNumericWheel] is true and consecutive values share the same numeric template
+ *   (e.g. "¥128.40" -> "¥108.40", "68 间空闲" -> "42 间空闲"), the slot stays mounted and rolls
+ *   digits smoothly through Mochi's native [MochiCounterText] (`MochiDigitWheel`).
+ * - Whenever text changes between arbitrary Chinese strings OR crosses between non-numeric titles
+ *   and numeric readouts (e.g. "定积分测试题" -> "总分 95.0" or "第3章作业" -> "总分 95.0"),
+ *   the slot key changes inside the SAME host and triggers [TguMochiMotion.titleSwapTransition],
+ *   eliminating branch-switch animation dropouts and zero-animation gaps.
+ * - Never calls Mochi 0.7.0's `MochiBlurText`, keeping zero blur-scale jumps on initial mount.
+ * - When [globalTierOnly] is true, activates in [VisualPerformanceTier.HIGH] (`enableGlobalTextMotion`)
+ *   and stays zero-overhead static in `BALANCED`/`LITE`.
+ */
+@Composable
+fun TguMochiAnimatedText(
+  text: String,
+  modifier: Modifier = Modifier,
+  style: TextStyle = MochiTheme.textStyles.body,
+  color: Color = MochiTheme.colorScheme.onSurface,
+  maxLines: Int = Int.MAX_VALUE,
+  softWrap: Boolean = maxLines > 1,
+  overflow: TextOverflow = TextOverflow.Ellipsis,
+  contentAlignment: Alignment = Alignment.CenterStart,
+  enableNumericWheel: Boolean = false,
+  globalTierOnly: Boolean = false,
+  label: String = "tgu_mochi_animated_text",
+) {
+  val policy = rememberTguMotionPolicy()
+  val activeTextMotion = if (globalTierOnly) policy.enableGlobalTextMotion else policy.enableTextMotion
+  if (!activeTextMotion) {
+    Text(
+      text = text,
+      style = style,
+      color = color,
+      maxLines = maxLines,
+      softWrap = softWrap,
+      overflow = overflow,
+      modifier = modifier,
+    )
+    return
+  }
+
+  val allowWheel = enableNumericWheel && policy.enableNumericWheel
+  val currentSlotKey = resolveTguTextMotionSlotKey(text = text, enableNumericWheel = allowWheel)
+  var previousNumber by remember { mutableStateOf(extractLeadingNumberOrNull(text)) }
+  var direction by remember { mutableIntStateOf(1) }
+  val currentNumber = extractLeadingNumberOrNull(text)
+  LaunchedEffect(text) {
+    val prev = previousNumber
+    val curr = currentNumber
+    if (prev != null && curr != null && curr != prev) {
+      direction = if (curr > prev) 1 else -1
+    } else if (prev == null && curr != null) {
+      direction = 1
+    }
+    previousNumber = curr
+  }
+
+  AnimatedContent(
+    targetState = currentSlotKey,
+    modifier = modifier,
+    transitionSpec = { TguMochiMotion.titleSwapTransition(direction = direction) },
+    contentAlignment = contentAlignment,
+    label = label,
+  ) { slotKey ->
+    if (slotKey.startsWith("wheel:")) {
+      // Freeze exiting wheel text when slotKey is retiring so exit transition shows the old value,
+      // while updating in-place when slotKey remains active so MochiCounterText rolls digits.
+      var slotText by remember(slotKey) { mutableStateOf(text) }
+      if (slotKey == currentSlotKey && slotText != text) {
+        slotText = text
+      }
+      MochiCounterText(
+        text = slotText,
+        direction = direction,
+        color = color,
+        style = style,
+      )
+    } else {
+      Text(
+        text = slotKey.removePrefix("swap:"),
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        overflow = overflow,
+      )
+    }
+  }
+}
+
+/**
  * Flicker-free Mochi text transition for top bar titles, contextual summaries, and non-numeric
- * headlines. Never calls Mochi 0.7.0's `MochiBlurText` (eliminating blur-crossfade 1-frame jumps).
+ * headlines. Delegates to [TguMochiAnimatedText] with wheel disabled.
  */
 @Composable
 fun TguMochiTextSwap(
@@ -391,44 +517,25 @@ fun TguMochiTextSwap(
   contentAlignment: Alignment = Alignment.CenterStart,
   label: String = "tgu_mochi_text_swap",
 ) {
-  val policy = rememberTguMotionPolicy()
-  if (!policy.enableTextMotion) {
-    Text(
-      text = text,
-      style = style,
-      color = color,
-      maxLines = maxLines,
-      softWrap = softWrap,
-      overflow = overflow,
-      modifier = modifier,
-    )
-    return
-  }
-  AnimatedContent(
-    targetState = text,
+  TguMochiAnimatedText(
+    text = text,
     modifier = modifier,
-    transitionSpec = { TguMochiMotion.titleSwapTransition() },
+    style = style,
+    color = color,
+    maxLines = maxLines,
+    softWrap = softWrap,
+    overflow = overflow,
     contentAlignment = contentAlignment,
+    enableNumericWheel = false,
+    globalTierOnly = false,
     label = label,
-  ) { value ->
-    Text(
-      text = value,
-      style = style,
-      color = color,
-      maxLines = maxLines,
-      softWrap = softWrap,
-      overflow = overflow,
-    )
-  }
+  )
 }
 
 /**
- * Safe Mochi numeric readout built on native [MochiCounterText] (rolling `MochiDigitWheel` for
- * digits `'0'..'9'`). Automatically:
- * - Uses [MochiCounterText] for concise single-line numeric strings (balances, kWh, GPA, counts,
- *   week labels, countdowns) in `HIGH`/`BALANCED` tiers with direction inferred from numeric delta.
- * - Falls back to [TguMochiTextSwap] (or static [Text]) for non-numeric / long / multi-line strings
- *   or when `LITE` / system reduce-motion is active, avoiding any truncation or cold-start jitter.
+ * Safe Mochi numeric readout built on [TguMochiAnimatedText] + native [MochiCounterText].
+ * Smoothly rolls digits for homologous numeric updates AND seamlessly transitions via spring
+ * text swap whenever crossing between Chinese titles/placeholders and numeric values.
  */
 @Composable
 fun TguMochiNumericText(
@@ -442,52 +549,30 @@ fun TguMochiNumericText(
   allowTextSwapFallback: Boolean = true,
 ) {
   val policy = rememberTguMotionPolicy()
-  val useWheel = policy.enableNumericWheel && isTguNumericWheelCandidate(text)
-  if (!useWheel) {
-    if (allowTextSwapFallback && policy.enableTextMotion) {
-      TguMochiTextSwap(
-        text = text,
-        modifier = modifier,
-        style = style,
-        color = color,
-        maxLines = maxLines,
-        softWrap = maxLines > 1,
-        overflow = overflow,
-        contentAlignment = contentAlignment,
-        label = "tgu_numeric_fallback",
-      )
-    } else {
-      Text(
-        text = text,
-        modifier = modifier,
-        style = style,
-        color = color,
-        maxLines = maxLines,
-        softWrap = maxLines > 1,
-        overflow = overflow,
-      )
-    }
+  if (!allowTextSwapFallback && (!policy.enableNumericWheel || !isTguNumericWheelCandidate(text))) {
+    Text(
+      text = text,
+      modifier = modifier,
+      style = style,
+      color = color,
+      maxLines = maxLines,
+      softWrap = maxLines > 1,
+      overflow = overflow,
+    )
     return
   }
-
-  var previousNumber by remember { mutableStateOf(extractLeadingNumberOrNull(text)) }
-  var direction by remember { mutableIntStateOf(1) }
-  val currentNumber = extractLeadingNumberOrNull(text)
-  LaunchedEffect(text) {
-    val prev = previousNumber
-    val curr = currentNumber
-    if (prev != null && curr != null && curr != prev) {
-      direction = if (curr > prev) 1 else -1
-    }
-    previousNumber = curr
-  }
-
-  MochiCounterText(
+  TguMochiAnimatedText(
     text = text,
-    direction = direction,
     modifier = modifier,
-    color = color,
     style = style,
+    color = color,
+    maxLines = maxLines,
+    softWrap = maxLines > 1,
+    overflow = overflow,
+    contentAlignment = contentAlignment,
+    enableNumericWheel = true,
+    globalTierOnly = false,
+    label = "tgu_numeric_readout",
   )
 }
 

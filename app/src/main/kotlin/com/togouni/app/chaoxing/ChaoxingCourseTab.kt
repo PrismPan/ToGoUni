@@ -101,6 +101,12 @@ internal fun ChaoxingCourseChaptersTab(
     }
   }
 
+  val closeCourseDetail: () -> Unit = {
+    viewingCourseDetail = false
+    chapterFilter = ""
+    onSubPageHeaderChange(null)
+  }
+
   LaunchedEffect(activeDetailCourse, chapterGroups.size, expansion.chapters.size, expansion.chaptersLoading) {
     val course = activeDetailCourse
     if (course != null) {
@@ -109,12 +115,9 @@ internal fun ChaoxingCourseChaptersTab(
           title = course.courseName,
           subtitle = listOfNotNull(
             course.teacherName.takeIf(String::isNotBlank),
-            if (expansion.chapters.isNotEmpty()) "共 ${chapterGroups.size} 章 ${expansion.chapters.size} 节" else "章节大纲",
+            if (expansion.chapters.isNotEmpty()) "${chapterGroups.size} 章 ${expansion.chapters.size} 节" else "章节大纲",
           ).joinToString(" · "),
-          onBack = {
-            viewingCourseDetail = false
-            chapterFilter = ""
-          },
+          onBack = closeCourseDetail,
           onOpenWeb = if (course.clazzId.isNotBlank()) {
             { actions.onOpenCourseHome(course) }
           } else {
@@ -141,7 +144,7 @@ internal fun ChaoxingCourseChaptersTab(
     if (detailCourse == null) {
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         flingBehavior = MochiScrollDefaults.flingBehavior(),
       ) {
@@ -219,7 +222,7 @@ internal fun ChaoxingCourseChaptersTab(
     } else {
       LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding + 16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         flingBehavior = MochiScrollDefaults.flingBehavior(),
       ) {

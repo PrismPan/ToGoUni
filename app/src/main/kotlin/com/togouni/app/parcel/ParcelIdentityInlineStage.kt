@@ -190,7 +190,6 @@ internal fun ParcelIdentityInlineStage(
             } else {
               PddAppDirectCard(
                 onLaunchApp = { onOpenOfficialApp(ParcelPlatform.PINDUODUO) },
-                onEnableEmbed = { onTogglePddEmbedMode(true) },
               )
             }
           }
@@ -574,30 +573,19 @@ private fun InlineLiveWebCodeCard(
 @Composable
 private fun PddAppDirectCard(
   onLaunchApp: () -> Unit,
-  onEnableEmbed: () -> Unit,
 ) {
-  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    TguMochiHeroStage(
-      eyebrow = "拼多多身份码",
-      headline = "直达 App 身份码",
-      subtitle = "跳过首页广告直达拼多多身份码页，不顶掉主号登录态",
-      actions = {
-        MochiButton(
-          onClick = onLaunchApp,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text("直达拼多多身份码", maxLines = 1, softWrap = false)
-        }
-      },
-    )
-    TguMochiListCard(showDividers = false) {
-      TguMochiListRow(
-        title = "启用内嵌活码卡片",
-        subtitle = "适合小号关联大号手机号使用，网页登录可能与 App 互踢",
-        trailing = {
-          MochiSwitch(checked = false, onCheckedChange = { if (it) onEnableEmbed() })
-        },
-      )
-    }
-  }
+  TguMochiHeroStage(
+    eyebrow = "拼多多身份码",
+    headline = "直达 App 身份码",
+    subtitle = "跳过首页广告直达拼多多身份码页，不顶掉主号登录态",
+    meta = "如需小号内嵌网页活码，可在右上角「⋯」开启",
+    actions = {
+      MochiButton(
+        onClick = onLaunchApp,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("直达拼多多身份码", maxLines = 1, softWrap = false)
+      }
+    },
+  )
 }

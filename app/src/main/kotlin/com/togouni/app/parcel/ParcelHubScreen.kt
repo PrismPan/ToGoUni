@@ -47,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.togouni.app.hub.ParcelHubState
 import com.togouni.app.hub.TguParcelActions
-import com.togouni.app.system.TguParcelNotificationListener
-import com.togouni.core.designsystem.components.TguMochiConfirmDialog
 import com.togouni.core.designsystem.components.TguMochiEmptyState
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
@@ -76,7 +74,6 @@ import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSheetDetent
-import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
@@ -100,6 +97,10 @@ internal fun ParcelHubContent(
   selectedSection: Int,
   bottomContentPadding: Dp,
   externalSyncController: ParcelSilentSyncController? = null,
+  autoSyncEnabled: Boolean = true,
+  listenerEnabled: Boolean = false,
+  pddEmbedMode: Boolean = false,
+  onTogglePddEmbedMode: (Boolean) -> Unit = {},
   actions: TguParcelActions,
   onShowBanner: (String) -> Unit,
   onOpenIdentityContainer: (platform: ParcelPlatform, useSecondary: Boolean) -> Unit,
@@ -109,15 +110,7 @@ internal fun ParcelHubContent(
   var showManualPickupDialog by remember { mutableStateOf(false) }
   var showPasteSmsDialog by remember { mutableStateOf(false) }
   var showAddWaybillDialog by remember { mutableStateOf(false) }
-  var showListenerRationaleDialog by remember { mutableStateOf(false) }
   var selectedIdentityTab by remember { mutableStateOf(InlineIdentityTab.TAOBAO) }
-  var persistedPddEmbed by remember { mutableStateOf(ParcelIdentityLauncher.isPddEmbedModeEnabled(context)) }
-
-  LaunchedEffect(Unit) {
-    if (persistedPddEmbed != hubState.pddEmbedMode) {
-      actions.onSetPddEmbedMode(persistedPddEmbed)
-    }
-  }
 
   // Central brightness controller: capture baseline once, boost ONLY when active on identity tab
   val activity = context as? Activity
@@ -127,7 +120,7 @@ internal fun ParcelHubContent(
   val shouldBoostBrightness = selectedSection == 1 &&
     (selectedIdentityTab == InlineIdentityTab.TAOBAO ||
       selectedIdentityTab == InlineIdentityTab.JD ||
-      (selectedIdentityTab == InlineIdentityTab.PDD && persistedPddEmbed))
+      (selectedIdentityTab == InlineIdentityTab.PDD && pddEmbedMode))
 
   LaunchedEffect(shouldBoostBrightness) {
     val win = activity?.window ?: return@LaunchedEffect
@@ -159,6 +152,8 @@ internal fun ParcelHubContent(
         pickupItems = pickupItems,
         bottomContentPadding = bottomContentPadding,
         externalSyncController = externalSyncController,
+        autoSyncEnabled = autoSyncEnabled,
+        listenerEnabled = listenerEnabled,
         actions = actions,
         onShowBanner = onShowBanner,
         onQuickPasteClipboard = {
@@ -171,7 +166,6 @@ internal fun ParcelHubContent(
         },
         onOpenPasteDialog = { showPasteSmsDialog = true },
         onOpenManualDialog = { showManualPickupDialog = true },
-        onRequestNotificationListener = { showListenerRationaleDialog = true },
         onJumpToIdentityTab = { tab ->
           selectedIdentityTab = tab
           actions.onSelectSection(1)
@@ -180,13 +174,9 @@ internal fun ParcelHubContent(
       1 -> ParcelIdentityInlineStage(
         selectedTab = selectedIdentityTab,
         onSelectTab = { selectedIdentityTab = it },
-        pddEmbedMode = persistedPddEmbed,
+        pddEmbedMode = pddEmbedMode,
         bottomContentPadding = bottomContentPadding,
-        onTogglePddEmbedMode = { enabled ->
-          persistedPddEmbed = enabled
-          ParcelIdentityLauncher.setPddEmbedModeEnabled(context, enabled)
-          actions.onSetPddEmbedMode(enabled)
-        },
+        onTogglePddEmbedMode = onTogglePddEmbedMode,
         onOpenIdentityContainer = onOpenIdentityContainer,
         onOpenOfficialApp = onOpenOfficialApp,
         onShowBanner = onShowBanner,
@@ -195,6 +185,7 @@ internal fun ParcelHubContent(
         hubState = hubState,
         waybills = waybills,
         bottomContentPadding = bottomContentPadding,
+        autoSyncEnabled = autoSyncEnabled,
         actions = actions,
         onShowBanner = onShowBanner,
         onOpenAddWaybillDialog = { showAddWaybillDialog = true },
@@ -229,26 +220,6 @@ internal fun ParcelHubContent(
       },
     )
   }
-
-  TguMochiConfirmDialog(
-    visible = showListenerRationaleDialog,
-    title = "开启本机取件通知自动识别",
-    message = "授权「通知使用权」后，ToGoUni 仅在手机本地筛选含取件码关键词的快递/短信通知并自动收入看板，绝不读取聊天记录、绝不上传任何文本或取件码至云端。你可以随时关闭开关或撤销系统权限。",
-    confirmLabel = "去授权并开启",
-    cancelLabel = "暂不开启",
-    onConfirm = {
-      showListenerRationaleDialog = false
-      TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, true)
-      if (!TguParcelNotificationListener.isSystemAccessGranted(context)) {
-        runCatching {
-          context.startActivity(TguParcelNotificationListener.createNotificationAccessSettingsIntent())
-        }
-      } else {
-        onShowBanner("本机取件通知自动识别已开启")
-      }
-    },
-    onDismissRequest = { showListenerRationaleDialog = false },
-  )
 }
 
 @Composable
@@ -257,12 +228,13 @@ private fun ParcelPickupBoardTab(
   pickupItems: List<ParcelPickupItem>,
   bottomContentPadding: Dp,
   externalSyncController: ParcelSilentSyncController? = null,
+  autoSyncEnabled: Boolean,
+  listenerEnabled: Boolean,
   actions: TguParcelActions,
   onShowBanner: (String) -> Unit,
   onQuickPasteClipboard: () -> Unit,
   onOpenPasteDialog: () -> Unit,
   onOpenManualDialog: () -> Unit,
-  onRequestNotificationListener: () -> Unit,
   onJumpToIdentityTab: (InlineIdentityTab) -> Unit,
 ) {
   val context = LocalContext.current
@@ -281,13 +253,6 @@ private fun ParcelPickupBoardTab(
   val eastCount = remember(pendingAll) { pendingAll.count { it.campusZone == "东苑" } }
   val westCount = remember(pendingAll) { pendingAll.count { it.campusZone == "西苑" } }
 
-  var listenerEnabled by remember {
-    mutableStateOf(
-      TguParcelNotificationListener.isSystemAccessGranted(context) &&
-        TguParcelNotificationListener.isInAppAutoCaptureEnabled(context),
-    )
-  }
-
   val syncController = externalSyncController ?: rememberParcelSilentSyncController()
 
   Box(modifier = Modifier.fillMaxSize()) {
@@ -304,7 +269,7 @@ private fun ParcelPickupBoardTab(
       contentPadding = PaddingValues(
         start = 16.dp,
         end = 16.dp,
-        top = 8.dp,
+        top = 12.dp,
         bottom = bottomContentPadding + 20.dp,
       ),
       verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -343,52 +308,15 @@ private fun ParcelPickupBoardTab(
         )
       }
 
-      // 2. 3-Platform Silent Sync Section
+      // 2. Compact 3-Platform Silent Sync Status (auto-sync & notification capture live in top-right "⋯")
       item(key = "parcel_silent_sync_bar") {
         ParcelSilentSyncBar(
           controller = syncController,
+          autoSyncEnabled = autoSyncEnabled,
           onIngestPlatformText = actions.onIngestSilentText,
           onJumpToIdentityTab = onJumpToIdentityTab,
           onShowBanner = onShowBanner,
         )
-      }
-
-      // 3. Local Notification Auto-Capture Toggle
-      item(key = "parcel_notification_capture") {
-        TguMochiListCard(showDividers = false) {
-          TguMochiListRow(
-            title = "本机取件通知捕捉",
-            subtitle = if (listenerEnabled) "已开启 · 仅本地识别取件短信与快递通知" else "未开启 · 开启后自动收入待取看板",
-            leading = {
-              TguIcon(
-                name = if (listenerEnabled) TguIconNames.BELL else TguIconNames.BELL_OFF,
-                contentDescription = null,
-                tint = MochiTheme.colorScheme.onSurfaceVariant,
-                size = 18.dp,
-              )
-            },
-            leadingStyle = MochiListLeadingStyle.Symbol,
-            trailing = {
-              MochiSwitch(
-                checked = listenerEnabled,
-                onCheckedChange = { checked ->
-                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                  if (!checked) {
-                    TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, false)
-                    listenerEnabled = false
-                    onShowBanner("已关闭本机取件通知自动识别")
-                  } else if (TguParcelNotificationListener.isSystemAccessGranted(context)) {
-                    TguParcelNotificationListener.setInAppAutoCaptureEnabled(context, true)
-                    listenerEnabled = true
-                    onShowBanner("已开启本机取件通知自动识别")
-                  } else {
-                    onRequestNotificationListener()
-                  }
-                },
-              )
-            },
-          )
-        }
       }
 
       // 4. Campus Zone Segmented Filter + Batch SMS

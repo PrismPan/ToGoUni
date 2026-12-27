@@ -1,13 +1,18 @@
 package com.togouni.core.designsystem.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
@@ -28,7 +33,6 @@ import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.designsystem.motion.tguMochiSymbolEffect
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.tguSemanticColors
-import ui.feice.mochi.basic.MochiBadgedBox
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.effect.symbol.MochiSymbolEffect
 import ui.feice.mochi.icons.MochiIconStyle
@@ -108,8 +112,8 @@ fun TguTopBar(
     )
 
     Row(
-      modifier = Modifier.height(44.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.heightIn(min = 44.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
       verticalAlignment = Alignment.CenterVertically,
       content = trailingActions,
     )
@@ -148,10 +152,7 @@ fun DynamicHealthShieldIcon(
     ShieldHealthState.WARNING -> "服务状态：需注意"
     ShieldHealthState.ERROR -> "服务状态：异常"
   }
-  val alertBadge = when (state) {
-    ShieldHealthState.OK -> null
-    ShieldHealthState.WARNING, ShieldHealthState.ERROR -> ""
-  }
+  val showAlertDot = state != ShieldHealthState.OK
 
   val shieldIconName = when (state) {
     ShieldHealthState.OK -> TguIconNames.SHIELD_OK
@@ -163,15 +164,17 @@ fun DynamicHealthShieldIcon(
     ShieldHealthState.WARNING, ShieldHealthState.ERROR -> MochiSymbolEffect.Wiggle()
   }
 
-  MochiBadgedBox(
-    badge = alertBadge,
-    color = shieldColor,
-    modifier = modifier,
+  // Render the optional warning/error indicator dot inside MochiBarIconButton instead of
+  // MochiBadgedBox (which delegates to Mochi 0.7.0's MochiBadge/MochiBlurCrossfade and strands
+  // the dot outside MochiBarIconButton's BarFlex press-expansion layer).
+  MochiBarIconButton(
+    onClick = onClick,
+    contentKey = "today.shield",
+    modifier = modifier.semantics { contentDescription = desc },
   ) {
-    MochiBarIconButton(
-      onClick = onClick,
-      contentKey = "today.shield",
-      modifier = Modifier.semantics { contentDescription = desc },
+    Box(
+      modifier = Modifier.size(24.dp),
+      contentAlignment = Alignment.Center,
     ) {
       TguIcon(
         name = shieldIconName,
@@ -181,6 +184,14 @@ fun DynamicHealthShieldIcon(
         style = if (state == ShieldHealthState.OK) MochiIconStyle.Filled else MochiIconStyle.Outline,
         modifier = Modifier.tguMochiSymbolEffect(effect = symbolEffect, trigger = state),
       )
+      if (showAlertDot) {
+        Box(
+          modifier = Modifier
+            .align(Alignment.TopEnd)
+            .size(6.dp)
+            .background(shieldColor, CircleShape),
+        )
+      }
     }
   }
 }

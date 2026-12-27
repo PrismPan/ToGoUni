@@ -44,8 +44,11 @@ import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.ChaoxingExpansionState
 import com.togouni.app.hub.TguChaoxingActions
 import com.togouni.connector.chaoxing.ChaoxingLibraryTimeSlot
+import com.togouni.core.designsystem.components.LocalTguSheetDismiss
 import com.togouni.core.designsystem.components.TguMochiConfirmDialog
 import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiFilterDropdown
+import com.togouni.core.designsystem.components.TguMochiFilterTabBar
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListSection
 import com.togouni.core.designsystem.components.TguMochiSheet
@@ -58,11 +61,11 @@ import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.model.ChaoxingLibraryRoom
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
@@ -79,6 +82,7 @@ private val QUICK_DURATION_LABELS = persistentListOf("1小时", "2小时", "4小
 
 @Composable
 internal fun LibraryQuickReserveDialog(
+  visible: Boolean,
   expansion: ChaoxingExpansionState,
   actions: TguChaoxingActions,
   onDismiss: () -> Unit,
@@ -98,30 +102,38 @@ internal fun LibraryQuickReserveDialog(
   }
   var selectedRoomId by rememberSaveable { mutableStateOf(orderedRooms.firstOrNull()?.roomId.orEmpty()) }
   val activeRoom = remember(orderedRooms, selectedRoomId) {
-    orderedRooms.firstOrNull { it.roomId == selectedRoomId } ?: orderedRooms.first()
+    orderedRooms.firstOrNull { it.roomId == selectedRoomId } ?: orderedRooms.firstOrNull()
   }
 
-  var selectedDayOffset by rememberSaveable(activeRoom.roomId) { mutableStateOf(0) }
-  var autoSwitchedTomorrow by rememberSaveable(activeRoom.roomId) { mutableStateOf(false) }
-  var targetSlotCount by rememberSaveable(activeRoom.roomId) { mutableStateOf(4) }
-  var seatSkipIndex by remember(activeRoom.roomId, selectedDayOffset, targetSlotCount) { mutableStateOf(0) }
+  var selectedDayOffset by rememberSaveable(activeRoom?.roomId) { mutableStateOf(0) }
+  var autoSwitchedTomorrow by rememberSaveable(activeRoom?.roomId) { mutableStateOf(false) }
+  var targetSlotCount by rememberSaveable(activeRoom?.roomId) { mutableStateOf(4) }
+  var seatSkipIndex by remember(activeRoom?.roomId, selectedDayOffset, targetSlotCount) { mutableStateOf(0) }
 
   val targetDate = if (selectedDayOffset == 0) today else tomorrow
   val targetDayIso = targetDate.toString()
   val dayShortLabel = if (selectedDayOffset == 0) "今天" else "明天"
 
-  LaunchedEffect(activeRoom.roomId, targetDayIso) {
-    actions.onLoadLibraryRoomDetail(activeRoom.roomId, targetDayIso, activeRoom.capacity)
+  LaunchedEffect(visible, activeRoom?.roomId, targetDayIso) {
+    if (!visible) return@LaunchedEffect
+    val room = activeRoom ?: return@LaunchedEffect
+    actions.onLoadLibraryRoomDetail(room.roomId, targetDayIso, room.capacity)
   }
 
-  val detail = expansion.libraryRoomDetail?.takeIf {
-    it.roomId == activeRoom.roomId && it.dayIso == targetDayIso
+  val detail = if (activeRoom != null) {
+    expansion.libraryRoomDetail?.takeIf {
+      it.roomId == activeRoom.roomId && it.dayIso == targetDayIso
+    }
+  } else {
+    null
   }
-  val loading = expansion.selectedLibraryRoomId == activeRoom.roomId && expansion.libraryRoomDetailLoading
+  val loading = activeRoom != null &&
+    expansion.selectedLibraryRoomId == activeRoom.roomId &&
+    expansion.libraryRoomDetailLoading
   val slots = detail?.slots.orEmpty()
 
-  LaunchedEffect(detail?.roomId, detail?.dayIso, slots.size) {
-    if (detail != null && selectedDayOffset == 0 && !autoSwitchedTomorrow && slots.none { !it.isUnavailable }) {
+  LaunchedEffect(visible, detail?.roomId, detail?.dayIso, slots.size) {
+    if (visible && detail != null && selectedDayOffset == 0 && !autoSwitchedTomorrow && slots.none { !it.isUnavailable }) {
       autoSwitchedTomorrow = true
       selectedDayOffset = 1
     }
@@ -140,15 +152,18 @@ internal fun LibraryQuickReserveDialog(
   val startSlot = rangePair?.let { slots[it.first] }
   val endSlot = rangePair?.let { slots[it.second] }
 
-  LaunchedEffect(activeRoom.roomId, targetDayIso, startSlot?.startTime, endSlot?.endTime) {
+  LaunchedEffect(visible, activeRoom?.roomId, targetDayIso, startSlot?.startTime, endSlot?.endTime) {
+    if (!visible) return@LaunchedEffect
+    val room = activeRoom ?: return@LaunchedEffect
     val s = startSlot?.startTime ?: return@LaunchedEffect
     val e = endSlot?.endTime ?: return@LaunchedEffect
-    actions.onRefreshLibraryUsedSeats(activeRoom.roomId, targetDayIso, s, e)
+    actions.onRefreshLibraryUsedSeats(room.roomId, targetDayIso, s, e)
   }
 
-  val favSeatNums = remember(expansion.libraryFavorites, activeRoom.roomId) {
+  val favSeatNums = remember(expansion.libraryFavorites, activeRoom?.roomId) {
+    val roomId = activeRoom?.roomId ?: return@remember emptySet()
     expansion.libraryFavorites
-      .filter { it.roomId == activeRoom.roomId && it.seatNum.isNotBlank() }
+      .filter { it.roomId == roomId && it.seatNum.isNotBlank() }
       .map { it.seatNum }
       .toSet()
   }
@@ -172,29 +187,37 @@ internal fun LibraryQuickReserveDialog(
     null
   }
   val isRecommendedFav = recommendedSeat != null && recommendedSeat.seatNum in favSeatNums
-  val readyToSubmit = !loading && !expansion.libraryActionBusy && startSlot != null && endSlot != null && recommendedSeat != null
+  val readyToSubmit = !loading && !expansion.libraryActionBusy && activeRoom != null &&
+    startSlot != null && endSlot != null && recommendedSeat != null
   val dayLabels = remember(today, tomorrow) {
     persistentListOf("今天 ${today.monthValue}/${today.dayOfMonth}", "明天 ${tomorrow.monthValue}/${tomorrow.dayOfMonth}")
   }
   val durationIndex = QUICK_DURATION_OPTIONS.indexOfFirst { it.first == targetSlotCount }.coerceAtLeast(1)
 
   TguMochiSheet(
-    visible = true,
+    visible = visible && activeRoom != null,
     title = "一键智能选座",
     onDismiss = { if (!expansion.libraryActionBusy) onDismiss() },
-    detents = listOf(MochiSheetDetent.Large),
+    detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+    initialDetent = MochiSheetDetent.Medium,
+    verticalArrangement = Arrangement.spacedBy(12.dp),
     actions = {
+      val dismissSheet = LocalTguSheetDismiss.current
       MochiBarButton(
         text = "自选座位",
         onClick = {
+          val room = activeRoom ?: return@MochiBarButton
           view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          onOpenManualPicker(activeRoom, recommendedSeat?.seatNum.orEmpty())
+          dismissSheet?.invoke()
+          onOpenManualPicker(room, recommendedSeat?.seatNum.orEmpty())
         },
-        enabled = !expansion.libraryActionBusy,
+        enabled = !expansion.libraryActionBusy && activeRoom != null,
       )
     },
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val room = activeRoom ?: return@TguMochiSheet
+    val dismissSheet = LocalTguSheetDismiss.current
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       if (loading) {
         MochiWavyProgressBar(
           progress = null,
@@ -222,12 +245,12 @@ internal fun LibraryQuickReserveDialog(
           else -> "暂无空座"
         },
         subtitle = if (!loading && startSlot != null && endSlot != null && recommendedSeat != null) {
-          "${activeRoom.roomName} · $dayShortLabel ${startSlot.startTime}–${endSlot.endTime} · 余 ${availableSeats.size} 座" +
+          "${room.roomName} · $dayShortLabel ${startSlot.startTime}–${endSlot.endTime} · 余 ${availableSeats.size} 座" +
             (detail?.pauseTimeSummary?.takeIf(String::isNotBlank)?.let { "（避开暂停 $it）" }.orEmpty())
         } else if (loading) {
-          "正在查询「${activeRoom.roomName}」实时空位…"
+          "正在查询「${room.roomName}」实时空位…"
         } else {
-          "「${activeRoom.roomName}」$dayShortLabel 暂无可用连续时段，可切换日期/阅览室或右上角自选"
+          "「${room.roomName}」$dayShortLabel 暂无可用连续时段，可切换日期/阅览室或右上角自选"
         },
       )
 
@@ -247,26 +270,25 @@ internal fun LibraryQuickReserveDialog(
       }
 
       // Scrollable Room Selector
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
           text = "阅览室 (${orderedRooms.size})",
           style = MochiTheme.textStyles.labelLarge.copy(fontWeight = FontWeight.SemiBold),
           color = MochiTheme.colorScheme.onSurfaceVariant,
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          items(orderedRooms, key = { "qr_room_${it.roomId}" }) { r ->
-            val selected = r.roomId == activeRoom.roomId
-            val isFav = r.roomId in favRoomIds
-            MochiChip(
-              label = if (isFav) "★ ${r.roomName}" else r.roomName,
-              selected = selected,
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                selectedRoomId = r.roomId
-              },
-            )
-          }
+        val roomLabels = remember(orderedRooms, favRoomIds) {
+          orderedRooms.map { r ->
+            if (r.roomId in favRoomIds) "★ ${r.roomName}" else r.roomName
+          }.toImmutableList()
         }
+        val activeRoomIdx = orderedRooms.indexOfFirst { it.roomId == room.roomId }.coerceAtLeast(0)
+        TguMochiFilterTabBar(
+          items = roomLabels,
+          selectedIndex = activeRoomIdx,
+          onSelect = { idx ->
+            orderedRooms.getOrNull(idx)?.let { selectedRoomId = it.roomId }
+          },
+        )
       }
 
       // Date + Duration Selector Controls
@@ -303,8 +325,8 @@ internal fun LibraryQuickReserveDialog(
           val e = endSlot?.endTime ?: return@MochiButton
           val seat = recommendedSeat?.seatNum ?: return@MochiButton
           view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          actions.onSubmitLibraryReservation(activeRoom, targetDayIso, s, e, seat) {
-            onDismiss()
+          actions.onSubmitLibraryReservation(room, targetDayIso, s, e, seat) {
+            dismissSheet?.invoke() ?: onDismiss()
           }
         },
         enabled = readyToSubmit,
@@ -357,7 +379,7 @@ internal fun LibraryNativeSeatPickerView(
   expansion: ChaoxingExpansionState,
   bottomContentPadding: Dp,
   actions: TguChaoxingActions,
-  onSubPageHeaderChange: (ChaoxingSubPageHeader?) -> Unit,
+  onTargetDayIsoChange: (String) -> Unit = {},
   onBack: () -> Unit,
 ) {
   val view = LocalView.current
@@ -381,6 +403,7 @@ internal fun LibraryNativeSeatPickerView(
   }
 
   LaunchedEffect(room.roomId, targetDayIso) {
+    onTargetDayIsoChange(targetDayIso)
     actions.onLoadLibraryRoomDetail(room.roomId, targetDayIso, room.capacity)
   }
 
@@ -478,47 +501,13 @@ internal fun LibraryNativeSeatPickerView(
   val slotRows = remember(visibleIndexedSlots) { visibleIndexedSlots.chunked(3) }
   val showStickyBar = selectedSeat != null && activeStartSlot != null && activeEndSlot != null
 
-  val headerSubtitle = remember(room, detail) {
-    val openRange = detail?.let {
-      if (it.openStartTime.isNotBlank() && it.openEndTime.isNotBlank()) "${it.openStartTime}-${it.openEndTime}" else null
-    } ?: room.openTimeText.takeIf(String::isNotBlank)
-    val cap = detail?.capacity?.takeIf { it > 0 } ?: room.capacity
-    listOfNotNull(
-      room.campusName.takeIf(String::isNotBlank),
-      cap.takeIf { it > 0 }?.let { "总座 $it" },
-      openRange,
-    ).joinToString(" · ")
-  }
-  LaunchedEffect(room.roomId, headerSubtitle, isRoomFav, detailLoading, targetDayIso) {
-    onSubPageHeaderChange(
-      ChaoxingSubPageHeader(
-        title = room.roomName,
-        subtitle = headerSubtitle,
-        onBack = onBack,
-        isFavorite = isRoomFav,
-        onToggleFavorite = {
-          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          actions.onToggleLibraryFavorite(room, "")
-        },
-        onRefresh = {
-          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          actions.onLoadLibraryRoomDetail(room.roomId, targetDayIso, room.capacity)
-        },
-        refreshBusy = detailLoading,
-      ),
-    )
-  }
-  DisposableEffect(Unit) {
-    onDispose { onSubPageHeaderChange(null) }
-  }
-
   Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
       modifier = Modifier.fillMaxSize(),
       contentPadding = PaddingValues(
         start = 16.dp,
         end = 16.dp,
-        top = 2.dp,
+        top = 12.dp,
         bottom = bottomContentPadding + if (showStickyBar) 128.dp else 16.dp,
       ),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -526,13 +515,8 @@ internal fun LibraryNativeSeatPickerView(
     ) {
       // 1. Date & Native 30-Min Time Slot Grid Section
       item(key = "seat_picker_slot_section") {
-        val headerMeta = if (activeStartSlot != null && activeEndSlot != null) {
-          "${activeStartSlot.startTime}–${activeEndSlot.endTime} · 余 $rangeBottleneckFree"
-        } else {
-          "22:00 开放次日预约"
-        }
         TguMochiListSection(
-          header = "预约日期与时段 · $headerMeta",
+          header = "预约日期与时段",
           footer = detail?.pauseTimeSummary?.takeIf(String::isNotBlank)?.let {
             "暂停时段 $it 已禁用，起止不可跨越灰格。"
           } ?: "点选起止时段，不可跨越灰格。",
@@ -543,6 +527,32 @@ internal fun LibraryNativeSeatPickerView(
               .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = if (activeStartSlot != null && activeEndSlot != null) {
+                  "${activeStartSlot.startTime}–${activeEndSlot.endTime}"
+                } else {
+                  "22:00 开放次日预约"
+                },
+                style = MochiTheme.textStyles.subhead.copy(
+                  fontWeight = FontWeight.SemiBold,
+                  fontFeatureSettings = "tnum",
+                ),
+                color = MochiTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
+              )
+              if (activeStartSlot != null && activeEndSlot != null) {
+                TguMochiStatusChip(
+                  text = "余 $rangeBottleneckFree 座",
+                  tone = if (rangeBottleneckFree > 0) TguMochiTone.PRIMARY else TguMochiTone.WARNING,
+                )
+              }
+            }
             if (detailLoading || expansion.librarySeatsLoading) {
               MochiWavyProgressBar(
                 progress = null,
@@ -680,16 +690,18 @@ internal fun LibraryNativeSeatPickerView(
               MochiSearchBar(
                 query = seatQuery,
                 onQueryChange = { seatQuery = it },
-                placeholder = "搜座位号，如 021",
-                modifier = Modifier.weight(1f),
+                placeholder = "搜座位号",
+                height = 40.dp,
+                modifier = Modifier.weight(1.35f),
               )
-              MochiChip(
-                label = "仅空闲 ($freeCount)",
-                selected = onlyAvailable,
-                onClick = {
-                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                  onlyAvailable = !onlyAvailable
-                },
+              val seatFilterOptions = remember(allSeats.size, freeCount) {
+                persistentListOf("全部 (${allSeats.size})", "仅空闲 ($freeCount)")
+              }
+              TguMochiFilterDropdown(
+                options = seatFilterOptions,
+                selectedIndex = if (onlyAvailable) 1 else 0,
+                onSelect = { idx -> onlyAvailable = (idx == 1) },
+                modifier = Modifier.weight(0.85f),
               )
             }
             Row(

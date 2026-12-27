@@ -33,7 +33,7 @@ import com.togouni.core.designsystem.components.TguMochiEmptyState
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
-import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
@@ -42,11 +42,12 @@ import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.ChaoxingSignInActivity
 import com.togouni.core.model.ChaoxingSignInDetail
 import com.togouni.core.model.ChaoxingSignInType
+import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.basic.MochiWavyProgressBar
@@ -113,7 +114,7 @@ internal fun ChaoxingSignInTab(
 
   LazyColumn(
     modifier = Modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = bottomContentPadding + 16.dp),
+    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
     flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
@@ -200,28 +201,18 @@ internal fun ChaoxingSignInTab(
     if (recentEnded.isNotEmpty()) {
       if (recentMissedCount > 0) {
         item(key = "signin_recent_filter") {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            MochiChip(
-              label = "全部 (${recentEnded.size})",
-              selected = !onlyMissedRecent,
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onlyMissedRecent = false
-              },
-            )
-            MochiChip(
-              label = "仅看未签 ($recentMissedCount)",
-              selected = onlyMissedRecent,
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                onlyMissedRecent = true
-              },
-            )
+          val filterLabels = remember(recentEnded.size, recentMissedCount) {
+            persistentListOf("全部 (${recentEnded.size})", "仅看未签 ($recentMissedCount)")
           }
+          MochiSegmentedControl(
+            selectedIndex = if (onlyMissedRecent) 1 else 0,
+            onSelect = { idx ->
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              onlyMissedRecent = (idx == 1)
+            },
+            items = filterLabels,
+            modifier = Modifier.fillMaxWidth(),
+          )
         }
       }
       item(key = "signin_recent_section") {
@@ -258,20 +249,20 @@ internal fun ChaoxingSignInTab(
     expansion.signInActivities.firstOrNull { it.activeId == id }
       ?: inspectedFallback?.takeIf { it.activeId == id }
   }
-  if (inspectedActivity != null) {
-    ChaoxingSignInDetailSheet(
-      act = inspectedActivity,
-      detail = expansion.selectedSignInDetail?.takeIf { it.activeId == inspectedActivity.activeId },
-      detailLoading = expansion.signInDetailLoading,
-      isBusy = expansion.signInBusyActiveId == inspectedActivity.activeId,
-      actions = actions,
-      onRequestCodeSignIn = { onRequestCodeSignIn(inspectedActivity) },
-      onDismiss = {
-        inspectedSignInId = null
-        inspectedFallback = null
-      },
-    )
-  }
+  ChaoxingSignInDetailSheet(
+    act = inspectedActivity,
+    detail = inspectedActivity?.let { active ->
+      expansion.selectedSignInDetail?.takeIf { it.activeId == active.activeId }
+    },
+    detailLoading = expansion.signInDetailLoading,
+    isBusy = inspectedActivity != null && expansion.signInBusyActiveId == inspectedActivity.activeId,
+    actions = actions,
+    onRequestCodeSignIn = { inspectedActivity?.let(onRequestCodeSignIn) },
+    onDismiss = {
+      inspectedSignInId = null
+      inspectedFallback = null
+    },
+  )
 
   val fallbackPrompt = expansion.signInWebFallbackPrompt
   TguMochiConfirmDialog(
@@ -417,7 +408,7 @@ private fun SignInActivityRow(
 
 @Composable
 private fun ChaoxingSignInDetailSheet(
-  act: ChaoxingSignInActivity,
+  act: ChaoxingSignInActivity?,
   detail: ChaoxingSignInDetail?,
   detailLoading: Boolean,
   isBusy: Boolean,
@@ -425,36 +416,40 @@ private fun ChaoxingSignInDetailSheet(
   onRequestCodeSignIn: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  LaunchedEffect(act.activeId) {
-    actions.onLoadSignInDetail(act)
+  LaunchedEffect(act?.activeId) {
+    if (act != null) {
+      actions.onLoadSignInDetail(act)
+    } else {
+      actions.onClearSignInDetail()
+    }
   }
-  DisposableEffect(act.activeId) {
+  DisposableEffect(Unit) {
     onDispose { actions.onClearSignInDetail() }
   }
 
   val view = LocalView.current
-  val requiresWebOnly = detail != null && (detail.requiresPhoto || detail.requiresFace)
-  val canNativeSubmit = act.isOngoing && !act.isSigned && !requiresWebOnly
 
-  val statusLabel = when {
-    act.isSigned -> "已签"
-    act.isOngoing -> "进行中"
-    act.isMissed -> "未签"
-    else -> "已结束"
-  }
-  val statusTone = when {
-    act.isSigned -> TguMochiTone.SUCCESS
-    act.isOngoing -> TguMochiTone.PRIMARY
-    act.isMissed -> TguMochiTone.ERROR
-    else -> TguMochiTone.NEUTRAL
-  }
-
-  TguMochiSheet(
-    visible = true,
-    title = act.courseName.ifBlank { act.title },
+  TguMochiPayloadSheet(
+    value = act,
+    title = { item -> item.courseName.ifBlank { item.title } },
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
-  ) {
+  ) { activeAct ->
+    val requiresWebOnly = detail != null && (detail.requiresPhoto || detail.requiresFace)
+    val canNativeSubmit = activeAct.isOngoing && !activeAct.isSigned && !requiresWebOnly
+    val statusLabel = when {
+      activeAct.isSigned -> "已签"
+      activeAct.isOngoing -> "进行中"
+      activeAct.isMissed -> "未签"
+      else -> "已结束"
+    }
+    val statusTone = when {
+      activeAct.isSigned -> TguMochiTone.SUCCESS
+      activeAct.isOngoing -> TguMochiTone.PRIMARY
+      activeAct.isMissed -> TguMochiTone.ERROR
+      else -> TguMochiTone.NEUTRAL
+    }
+    val act = activeAct
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       TguMochiSheetHeroStage(
         eyebrow = statusLabel,

@@ -280,12 +280,22 @@ internal enum class SilentSyncTarget(
 internal class ParcelSilentSyncController {
   var activeTarget by mutableStateOf<SilentSyncTarget?>(null)
   var syncNonce by mutableIntStateOf(0)
+  var manualSyncRequestNonce by mutableIntStateOf(0)
+  var cancelRequestNonce by mutableIntStateOf(0)
   var activeWebView by mutableStateOf<WebView?>(null)
   var activeFinalPath by mutableStateOf("")
   var activeDocStartOk by mutableStateOf(false)
   var activeLastHttpError by mutableStateOf("")
   var activeLastPageError by mutableStateOf("")
   var activeLastConsoleError by mutableStateOf("")
+
+  fun requestManualSync() {
+    manualSyncRequestNonce++
+  }
+
+  fun requestCancel() {
+    cancelRequestNonce++
+  }
 }
 
 @Composable
@@ -516,16 +526,15 @@ internal fun ParcelSilentSyncWebHost(
 @Composable
 internal fun ParcelSilentSyncBar(
   controller: ParcelSilentSyncController,
+  autoSyncEnabled: Boolean,
   onIngestPlatformText: (String, ParcelPlatform) -> Unit,
   onJumpToIdentityTab: (InlineIdentityTab) -> Unit,
   onShowBanner: (String) -> Unit,
 ) {
   val context = LocalContext.current
   val view = LocalView.current
-  val semantic = MochiTheme.tguSemanticColors
   val lifecycleOwner = LocalLifecycleOwner.current
   var probeNonce by remember { mutableIntStateOf(0) }
-  var autoSyncEnabled by remember { mutableStateOf(ParcelIdentityLauncher.isAutoSyncEnabled(context)) }
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -646,6 +655,30 @@ internal fun ParcelSilentSyncBar(
       controller.activeTarget = remaining.first()
       syncQueue = remaining.drop(1)
       controller.syncNonce++
+    }
+  }
+
+  // Respond to top-right unified sync / stop button requests from ParcelSecondaryScreen
+  var handledManualNonce by remember { mutableIntStateOf(controller.manualSyncRequestNonce) }
+  LaunchedEffect(controller.manualSyncRequestNonce) {
+    if (controller.manualSyncRequestNonce > handledManualNonce) {
+      handledManualNonce = controller.manualSyncRequestNonce
+      if (isSyncing) {
+        cancelSync()
+      } else if (loggedInTargets.isEmpty()) {
+        onShowBanner("请先在「身份码」页登录任意平台")
+        onJumpToIdentityTab(InlineIdentityTab.TAOBAO)
+      } else {
+        startSync(loggedInTargets, manual = true)
+      }
+    }
+  }
+
+  var handledCancelNonce by remember { mutableIntStateOf(controller.cancelRequestNonce) }
+  LaunchedEffect(controller.cancelRequestNonce) {
+    if (controller.cancelRequestNonce > handledCancelNonce) {
+      handledCancelNonce = controller.cancelRequestNonce
+      if (isSyncing) cancelSync()
     }
   }
 
@@ -916,26 +949,6 @@ internal fun ParcelSilentSyncBar(
     }
   }
 
-  // Smooth rotating icon & pulsing dot animations while syncing
-  val infiniteTransition = rememberInfiniteTransition(label = "parcel_sync_motion")
-  val syncSpinDeg by infiniteTransition.animateFloat(
-    initialValue = 0f,
-    targetValue = 360f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 1000, easing = LinearEasing),
-      repeatMode = RepeatMode.Restart,
-    ),
-    label = "sync_icon_spin",
-  )
-  val pulseAlpha by infiniteTransition.animateFloat(
-    initialValue = 0.35f,
-    targetValue = 1f,
-    animationSpec = infiniteRepeatable(
-      animation = tween(durationMillis = 650, easing = LinearEasing),
-      repeatMode = RepeatMode.Reverse,
-    ),
-    label = "sync_dot_pulse",
-  )
   val animatedProgress by animateFloatAsState(
     targetValue = if (!isSyncing || totalPlanned <= 0) {
       0f
@@ -946,96 +959,49 @@ internal fun ParcelSilentSyncBar(
     label = "sync_bar_progress",
   )
 
-  val autoBg by animateColorAsState(
-    targetValue = if (autoSyncEnabled) {
-      MochiTheme.colorScheme.secondaryContainer
-    } else {
-      MochiTheme.colorScheme.surfaceContainerHigh
-    },
-    label = "auto_sync_bg",
-  )
-  val autoFg by animateColorAsState(
-    targetValue = if (autoSyncEnabled) {
-      MochiTheme.colorScheme.onSecondaryContainer
-    } else {
-      MochiTheme.colorScheme.onSurfaceVariant
-    },
-    label = "auto_sync_fg",
-  )
-
-  val subtitleText = statusNote.ifBlank {
+  val footerText = statusNote.ifBlank {
     val count = loggedInTargets.size
     when {
-      count == 0 -> "先在「身份码」登录一次，即可自动同步三平台取件码"
-      autoSyncEnabled -> "已登录 $count 个平台，进页自动同步，点击平台可单独刷新"
-      else -> "已登录 $count 个平台，当前仅手动同步"
+      count == 0 -> "先在「身份码」登录一次，即可点击右上角同步三平台待取码"
+      autoSyncEnabled -> "已连接 $count 个平台 · 进页自动同步，点按平台可单独刷新"
+      else -> "已连接 $count 个平台 · 点击右上角刷新按钮同步待取码"
     }
   }
 
-  TguMochiListSection(header = "三平台待取码同步") {
-    TguMochiListRow(
-      title = if (isSyncing) "正在同步取件码…" else "进页自动同步",
-      subtitle = subtitleText,
-      status = if (isSyncing) {
-        { TguMochiStatusChip(text = "同步中", tone = TguMochiTone.PRIMARY) }
-      } else {
-        null
-      },
-      trailing = {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          MochiSwitch(
-            checked = autoSyncEnabled,
-            onCheckedChange = { next ->
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              autoSyncEnabled = next
-              ParcelIdentityLauncher.setAutoSyncEnabled(context, next)
-              onShowBanner(if (next) "已开启待取码自动同步" else "已切为仅手动同步")
-            },
-          )
-          MochiButton(
-            onClick = {
-              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-              if (isSyncing) {
-                cancelSync()
-              } else if (loggedInTargets.isEmpty()) {
-                onShowBanner("请先在「身份码」页登录任意平台")
-                onJumpToIdentityTab(InlineIdentityTab.TAOBAO)
-              } else {
-                startSync(loggedInTargets, manual = true)
-              }
-            },
-            style = MochiButtonStyle.Tonal,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-          ) {
-            TguIcon(
-              name = if (isSyncing) TguIconNames.STOP else TguIconNames.REFRESH,
-              contentDescription = null,
-              size = 15.dp,
-              modifier = Modifier.graphicsLayer { rotationZ = if (isSyncing) syncSpinDeg else 0f },
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-              text = if (isSyncing) "停止" else "同步",
-              style = MochiTheme.textStyles.labelMedium,
-              softWrap = false,
-            )
-          }
-        }
-      },
-    )
-
+  TguMochiListSection(
+    header = "平台同步",
+    footer = footerText,
+  ) {
     TguMochiExpandable(
       visible = isSyncing,
       label = "parcel_sync_progress_bar",
     ) {
-      Box(
+      Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(horizontal = 16.dp, vertical = 8.dp),
+          .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TguMochiStatusChip(
+            text = activeTarget?.let { "正在同步${it.label}…" } ?: "同步中…",
+            tone = TguMochiTone.PRIMARY,
+          )
+          MochiButton(
+            onClick = {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              cancelSync()
+            },
+            style = MochiButtonStyle.Text,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+          ) {
+            Text("停止", style = MochiTheme.textStyles.labelMedium, softWrap = false)
+          }
+        }
         MochiWavyProgressBar(
           progress = animatedProgress,
           active = true,
@@ -1047,33 +1013,53 @@ internal fun ParcelSilentSyncBar(
     Row(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 10.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+        .padding(horizontal = 8.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-      val chips = listOf(
+      val platforms = listOf(
         Triple("淘宝校园", taobaoLoggedIn, SilentSyncTarget.TAOBAO),
         Triple("拼多多", pddLoggedIn, SilentSyncTarget.PDD),
         Triple("京东校园", jdLoggedIn, SilentSyncTarget.JD),
       )
-      chips.forEach { (label, loggedIn, target) ->
+      platforms.forEach { (label, loggedIn, target) ->
         val syncingThis = activeTarget == target
-        MochiChip(
-          label = when {
-            syncingThis -> "${target.label}同步中"
-            loggedIn -> label
-            else -> "$label 去登录"
-          },
-          selected = syncingThis || loggedIn,
-          onClick = {
-            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            if (!loggedIn) {
-              onJumpToIdentityTab(target.identityTab)
-            } else if (!isSyncing) {
-              startSync(listOf(target), manual = true)
+        Column(
+          modifier = Modifier
+            .weight(1f)
+            .clip(ui.feice.mochi.shape.MochiRoundedRectangle(12.dp))
+            .clickable {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              if (!loggedIn) {
+                onJumpToIdentityTab(target.identityTab)
+              } else if (!isSyncing) {
+                startSync(listOf(target), manual = true)
+              }
             }
-          },
-          modifier = Modifier.weight(1f),
-        )
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          Text(
+            text = label,
+            style = MochiTheme.textStyles.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = MochiTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+          )
+          TguMochiStatusChip(
+            text = when {
+              syncingThis -> "同步中"
+              loggedIn -> "已登录"
+              else -> "去登录"
+            },
+            tone = when {
+              syncingThis -> TguMochiTone.PRIMARY
+              loggedIn -> TguMochiTone.SUCCESS
+              else -> TguMochiTone.NEUTRAL
+            },
+          )
+        }
       }
     }
   }

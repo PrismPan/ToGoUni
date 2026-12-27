@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiStatusChip
@@ -322,7 +323,7 @@ internal fun EmptyClassroomCard(
 
 @Composable
 internal fun ClassroomDetailDialog(
-  room: JwxsFreeClassroom,
+  room: JwxsFreeClassroom?,
   slotLabel: String,
   bellSlots: List<BellSlot>,
   currentPeriod: Int?,
@@ -331,34 +332,19 @@ internal fun ClassroomDetailDialog(
   val context = LocalContext.current
   val tier = LocalTguPerformanceTier.current
   val semantic = MochiTheme.tguSemanticColors
-  val meta = remember(room) { resolveRoomVisualMeta(room) }
   var copied by remember(room) { mutableStateOf(false) }
 
-  val locationLine = listOf(room.campusName, room.buildingName)
-    .filter { it.isNotBlank() }
-    .distinct()
-    .joinToString(" ")
-    .ifBlank { "教学区" }
-
-  val bellTimeHint = remember(meta.freePeriods, bellSlots) {
-    val first = meta.freePeriods.firstOrNull() ?: return@remember ""
-    val last = meta.freePeriods.lastOrNull() ?: first
-    val startStr = bellSlots.firstOrNull { it.period == first }?.startTime.orEmpty()
-    val endStr = bellSlots.firstOrNull { it.period == last }?.endTime.orEmpty()
-    if (startStr.isNotBlank() && endStr.isNotBlank()) "$startStr–$endStr" else ""
-  }
-
-  TguMochiSheet(
-    visible = true,
-    title = room.classroomName,
+  TguMochiPayloadSheet(
+    value = room,
+    title = { it.classroomName },
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium),
     initialDetent = MochiSheetDetent.Medium,
-    actions = {
+    actions = { activeRoom ->
       MochiBarButton(
         text = if (copied) "已复制" else "复制",
         onClick = {
-          val copyText = listOf(room.campusName, room.buildingName, room.classroomName)
+          val copyText = listOf(activeRoom.campusName, activeRoom.buildingName, activeRoom.classroomName)
             .filter { it.isNotBlank() }
             .joinToString(" ")
           val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -367,9 +353,22 @@ internal fun ClassroomDetailDialog(
         },
       )
     },
-  ) {
+  ) { activeRoom ->
+    val meta = remember(activeRoom) { resolveRoomVisualMeta(activeRoom) }
+    val locationLine = listOf(activeRoom.campusName, activeRoom.buildingName)
+      .filter { it.isNotBlank() }
+      .distinct()
+      .joinToString(" ")
+      .ifBlank { "教学区" }
+    val bellTimeHint = remember(meta.freePeriods, bellSlots) {
+      val first = meta.freePeriods.firstOrNull() ?: return@remember ""
+      val last = meta.freePeriods.lastOrNull() ?: first
+      val startStr = bellSlots.firstOrNull { it.period == first }?.startTime.orEmpty()
+      val endStr = bellSlots.firstOrNull { it.period == last }?.endTime.orEmpty()
+      if (startStr.isNotBlank() && endStr.isNotBlank()) "$startStr–$endStr" else ""
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      val scheduleSubtitle = listOf(room.roomType.ifBlank { slotLabel }, bellTimeHint)
+      val scheduleSubtitle = listOf(activeRoom.roomType.ifBlank { slotLabel }, bellTimeHint)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
       TguMochiSheetHeroStage(
@@ -395,7 +394,7 @@ internal fun ClassroomDetailDialog(
         )
         TguMochiListRow(
           title = "座位容量",
-          value = if (room.seatCount > 0) "${room.seatCount} 座" else "未标注",
+          value = if (activeRoom.seatCount > 0) "${activeRoom.seatCount} 座" else "未标注",
           leading = {
             TguIcon(
               name = TguIconNames.SEAT,

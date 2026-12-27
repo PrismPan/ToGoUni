@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.togouni.app.ToGoUniApplication
 import com.togouni.core.data.TguAppPreferences
@@ -98,6 +99,7 @@ class WxyktWebViewActivity : ComponentActivity() {
         ) {
           MochiTitleBar(
             title = titleText,
+            modifier = Modifier.zIndex(1f),
             navigationIcon = {
               MochiBarIconButton(onClick = { finish() }) {
                 TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")

@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.togouni.app.hub.ChaoxingExpansionState
 import com.togouni.app.hub.TguChaoxingActions
 import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiFilterTabBar
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
@@ -49,9 +52,11 @@ import com.togouni.core.model.ChaoxingNotice
 import com.togouni.core.model.ChaoxingTodoItem
 import com.togouni.core.model.sortChaoxingNoticesByTime
 import kotlinx.collections.immutable.persistentListOf
-import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.theme.MochiTheme
@@ -85,6 +90,7 @@ internal fun ChaoxingTodoDashboardTab(
 
   BackHandler(enabled = isSecondaryHost && activeWorkTodo != null) {
     activeWorkTodo = null
+    onSubPageHeaderChange(null)
     v16Actions?.onClearWorkDetail?.invoke()
   }
 
@@ -98,6 +104,7 @@ internal fun ChaoxingTodoDashboardTab(
           subtitle = work.courseName.ifBlank { work.displayStatusLabel },
           onBack = {
             activeWorkTodo = null
+            onSubPageHeaderChange(null)
             v16Actions.onClearWorkDetail()
           },
           onRefresh = { v16Actions.onLoadWorkDetail(work) },
@@ -216,48 +223,35 @@ private fun ChaoxingTodoDashboardBody(
   }
 
   val horizontalPad = if (isSecondaryHost) 16.dp else 0.dp
-  Column(
+  val activeTodoSub = if (isSecondaryHost && todoSubTab == 1) 1 else 0
+  TguMochiSegmentContent(
+    targetState = activeTodoSub,
+    direction = if (activeTodoSub == 1) 1 else -1,
+    label = "todo_subtab_transition",
     modifier = Modifier.fillMaxSize(),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-  ) {
-    if (isSecondaryHost) {
-      val topTabs = remember(pendingCount, notices.size) {
-        persistentListOf("待交作业 ($pendingCount)", "课程通知 (${notices.size})")
-      }
-      MochiSegmentedControl(
-        items = topTabs,
-        selectedIndex = todoSubTab.coerceIn(0, 1),
-        onSelect = { idx ->
-          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          onSelectTodoSubTab(idx)
+  ) { activeSub ->
+    if (activeSub == 1) {
+      ChaoxingNoticesFeed(
+        notices = notices,
+        isLoading = isLoading,
+        showOlderNotices = showOlderNotices,
+        onToggleOlderNotices = onToggleOlderNotices,
+        bottomContentPadding = bottomContentPadding,
+        horizontalPadding = horizontalPad,
+        showHeroStage = isSecondaryHost,
+        pendingTodoCount = pendingCount,
+        onSwitchToTodos = if (isSecondaryHost) {
+          {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            onSelectTodoSubTab(0)
+          }
+        } else {
+          null
         },
-        modifier = Modifier
-          .fillMaxWidth()
-          .padding(horizontal = horizontalPad),
+        onInspectNotice = onInspectNotice,
+        modifier = Modifier.fillMaxSize(),
       )
-    }
-
-    val activeTodoSub = if (isSecondaryHost && todoSubTab == 1) 1 else 0
-    TguMochiSegmentContent(
-      targetState = activeTodoSub,
-      direction = if (activeTodoSub == 1) 1 else -1,
-      label = "todo_subtab_transition",
-      modifier = Modifier
-        .fillMaxWidth()
-        .weight(1f),
-    ) { activeSub ->
-      if (activeSub == 1) {
-        ChaoxingNoticesFeed(
-          notices = notices,
-          isLoading = isLoading,
-          showOlderNotices = showOlderNotices,
-          onToggleOlderNotices = onToggleOlderNotices,
-          bottomContentPadding = bottomContentPadding,
-          horizontalPadding = horizontalPad,
-          onInspectNotice = onInspectNotice,
-          modifier = Modifier.fillMaxSize(),
-        )
-      } else {
+    } else {
         var periodFilter by remember { mutableStateOf(TodoPeriodFilter.ONGOING) }
         var statusFilter by remember { mutableStateOf(TodoStatusFilter.ALL) }
 
@@ -289,7 +283,7 @@ private fun ChaoxingTodoDashboardBody(
           contentPadding = PaddingValues(
             start = horizontalPad,
             end = horizontalPad,
-            top = 6.dp,
+            top = 12.dp,
             bottom = bottomContentPadding + 16.dp,
           ),
           verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -306,7 +300,31 @@ private fun ChaoxingTodoDashboardBody(
                 eyebrowTone = if (urgent48hCount > 0) TguMochiTone.ERROR else TguMochiTone.NEUTRAL,
                 headline = if (pendingCount > 0) "$pendingCount 项待交" else "暂无待交",
                 subtitle = "进行中 ${ongoingTodos.size} 项 · 已截止 ${expiredTodos.size} 项",
-                meta = if (recentNoticeCount > 0) "近 3 天新通知 $recentNoticeCount 条" else null,
+                actions = {
+                  MochiButton(
+                    onClick = {
+                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                      onSelectTodoSubTab(1)
+                    },
+                    style = MochiButtonStyle.Tonal,
+                  ) {
+                    TguIcon(
+                      name = TguIconNames.BELL,
+                      contentDescription = null,
+                      size = 16.dp,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = if (recentNoticeCount > 0) {
+                        "课程通知 · 近3天 $recentNoticeCount 条"
+                      } else {
+                        "课程通知 (${notices.size})"
+                      },
+                      maxLines = 1,
+                      softWrap = false,
+                    )
+                  }
+                },
               )
             }
           }
@@ -338,29 +356,29 @@ private fun ChaoxingTodoDashboardBody(
                 modifier = Modifier.fillMaxWidth(),
               )
 
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
+              val statusFilters = remember {
                 listOf(
-                  Triple(TodoStatusFilter.ALL, "全部", periodTodos.size),
-                  Triple(TodoStatusFilter.UNSUBMITTED, "未提交", unsubmittedCount),
-                  Triple(TodoStatusFilter.PENDING_REVIEW, "待批阅", pendingReviewCount),
-                  Triple(TodoStatusFilter.COMPLETED, "已完成", completedCount),
-                ).forEach { (filter, title, count) ->
-                  MochiChip(
-                    label = "$title $count",
-                    selected = statusFilter == filter,
-                    onClick = {
-                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                      statusFilter = filter
-                    },
-                  )
-                }
+                  TodoStatusFilter.ALL,
+                  TodoStatusFilter.UNSUBMITTED,
+                  TodoStatusFilter.PENDING_REVIEW,
+                  TodoStatusFilter.COMPLETED,
+                )
               }
+              val statusLabels = remember(periodTodos.size, unsubmittedCount, pendingReviewCount, completedCount) {
+                persistentListOf(
+                  "全部 ${periodTodos.size}",
+                  "未提交 $unsubmittedCount",
+                  "待批阅 $pendingReviewCount",
+                  "已完成 $completedCount",
+                )
+              }
+              TguMochiFilterTabBar(
+                items = statusLabels,
+                selectedIndex = statusFilters.indexOf(statusFilter).coerceAtLeast(0),
+                onSelect = { idx ->
+                  statusFilters.getOrNull(idx)?.let { statusFilter = it }
+                },
+              )
             }
           }
 
@@ -429,7 +447,7 @@ private fun ChaoxingTodoDashboardBody(
                       if (item.isExam) "考试" else null,
                     ).joinToString(" · ")
 
-                    val chip: (@Composable () -> Unit)? = when {
+                    val statusSlot: @Composable () -> Unit = when {
                       isUrgent24h -> {
                         { TguMochiStatusChip(text = "24h 紧急", tone = TguMochiTone.ERROR) }
                       }
@@ -442,14 +460,15 @@ private fun ChaoxingTodoDashboardBody(
                       itemStatus == TodoStatusFilter.PENDING_REVIEW -> {
                         { TguMochiStatusChip(text = effectiveStatusLabel, tone = TguMochiTone.PRIMARY) }
                       }
-                      else -> null
+                      else -> {
+                        { TguMochiStatusChip(text = effectiveStatusLabel, tone = TguMochiTone.NEUTRAL) }
+                      }
                     }
 
                     TguMochiListRow(
                       title = item.title,
                       subtitle = subtitleText.takeIf { it.isNotBlank() },
-                      value = if (chip == null) effectiveStatusLabel else null,
-                      status = chip,
+                      status = statusSlot,
                       chevron = true,
                       onClick = {
                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -463,7 +482,6 @@ private fun ChaoxingTodoDashboardBody(
           }
         }
       }
-    }
   }
 }
 
@@ -541,6 +559,9 @@ internal fun ChaoxingNoticesFeed(
   onInspectNotice: (ChaoxingNotice) -> Unit,
   modifier: Modifier = Modifier,
   horizontalPadding: Dp = 0.dp,
+  showHeroStage: Boolean = false,
+  pendingTodoCount: Int = 0,
+  onSwitchToTodos: (() -> Unit)? = null,
 ) {
   val nowMs = remember(notices) { System.currentTimeMillis() }
   val sortedNotices = remember(notices, nowMs) { sortChaoxingNoticesByTime(notices, nowMs) }
@@ -557,12 +578,42 @@ internal fun ChaoxingNoticesFeed(
     contentPadding = PaddingValues(
       start = horizontalPadding,
       end = horizontalPadding,
-      top = 6.dp,
+      top = 12.dp,
       bottom = bottomContentPadding + 16.dp,
     ),
     verticalArrangement = Arrangement.spacedBy(14.dp),
     flingBehavior = MochiScrollDefaults.flingBehavior(),
   ) {
+    if (showHeroStage) {
+      item(key = "notices_hero_stage") {
+        TguMochiHeroStage(
+          eyebrow = "课程通知",
+          eyebrowTone = if (recentNotices.isNotEmpty()) TguMochiTone.PRIMARY else TguMochiTone.NEUTRAL,
+          headline = if (sortedNotices.isNotEmpty()) "${sortedNotices.size} 条通知" else "暂无通知",
+          subtitle = "近 3 天新增 ${recentNotices.size} 条 · 更早 ${olderNotices.size} 条",
+          actions = onSwitchToTodos?.let { switchBack ->
+            {
+              MochiButton(
+                onClick = switchBack,
+                style = MochiButtonStyle.Tonal,
+              ) {
+                TguIcon(
+                  name = TguIconNames.CHAOXING_TODO,
+                  contentDescription = null,
+                  size = 16.dp,
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (pendingTodoCount > 0) "返回待交作业 ($pendingTodoCount)" else "返回待交作业",
+                  maxLines = 1,
+                  softWrap = false,
+                )
+              }
+            }
+          },
+        )
+      }
+    }
     if (isLoading) {
       item(key = "notices_loading_bar") {
         MochiWavyProgressBar(

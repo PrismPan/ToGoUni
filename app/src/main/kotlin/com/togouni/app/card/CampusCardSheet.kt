@@ -183,7 +183,7 @@ fun CampusCardSheetContent(
       contentPadding = PaddingValues(
         start = horizontalPad,
         end = horizontalPad,
-        top = if (isSecondaryHost) 8.dp else 0.dp,
+        top = if (isSecondaryHost) 12.dp else 0.dp,
         bottom = bottomContentPadding,
       ),
       verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -339,7 +339,7 @@ fun CampusCardSheetContent(
           contentPadding = PaddingValues(
             start = horizontalPad,
             end = horizontalPad,
-            top = if (isSecondaryHost) 8.dp else 4.dp,
+            top = if (isSecondaryHost) 12.dp else 4.dp,
             bottom = bottomContentPadding,
           ),
           verticalArrangement = Arrangement.spacedBy(14.dp),

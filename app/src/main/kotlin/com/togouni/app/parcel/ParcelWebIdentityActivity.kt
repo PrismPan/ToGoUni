@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
@@ -378,6 +379,7 @@ private fun ParcelWebIdentityContent(
     Column(modifier = Modifier.fillMaxSize()) {
       MochiTitleBar(
         title = title,
+        modifier = Modifier.zIndex(1f),
         navigationIcon = {
           MochiBackButton(onClick = onClose)
         },

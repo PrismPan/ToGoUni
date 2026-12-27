@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.togouni.app.ToGoUniApplication
 import com.togouni.core.data.TguAppPreferences
@@ -91,6 +92,7 @@ class ChaoxingWebLoginActivity : ComponentActivity() {
           MochiTitleBar(
             title = "学习通网页登录",
             subtitle = statusHint,
+            modifier = Modifier.zIndex(1f),
             navigationIcon = {
               MochiBackButton(onClick = { finish() })
             },

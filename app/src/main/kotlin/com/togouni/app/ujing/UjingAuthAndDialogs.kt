@@ -22,7 +22,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.connector.ujing.UjingRechargeItem
+import com.togouni.core.designsystem.components.TguMochiIconDropdown
 import com.togouni.core.designsystem.components.TguMochiConfirmDialog
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
@@ -41,7 +43,6 @@ import kotlinx.collections.immutable.toImmutableList
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiDropdown
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiProgressRing
@@ -156,119 +157,115 @@ internal fun UjingDialogsHost(
   onDismissRecharge: () -> Unit,
   onSubmitRecharge: (UjingRechargeItem) -> Unit,
 ) {
-  pendingConfirmAction?.let { (confirmTitle, confirmMessage, onConfirm) ->
-    TguMochiConfirmDialog(
-      visible = true,
-      title = confirmTitle,
-      message = confirmMessage,
-      confirmLabel = "确认",
-      onConfirm = {
-        onDismissConfirm()
-        onConfirm()
-      },
-      onDismissRequest = onDismissConfirm,
-    )
-  }
+  val activeConfirm = pendingConfirmAction
+  TguMochiConfirmDialog(
+    visible = activeConfirm != null,
+    title = activeConfirm?.first.orEmpty(),
+    message = activeConfirm?.second,
+    confirmLabel = "确认",
+    onConfirm = {
+      val action = activeConfirm?.third
+      onDismissConfirm()
+      action?.invoke()
+    },
+    onDismissRequest = onDismissConfirm,
+  )
 
-  renamingDevice?.let { (devId, _) ->
-    TguMochiSheet(
-      visible = true,
-      title = "设置设备备注",
-      onDismiss = onDismissRename,
-      detents = listOf(MochiSheetDetent.Medium),
-      initialDetent = MochiSheetDetent.Medium,
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MochiTextField(
-          value = renameDraft,
-          onValueChange = { onRenameDraftChange(it.take(30)) },
-          placeholder = "自定义名称（如：东苑5号楼3层1号机）",
-          singleLine = true,
-          modifier = Modifier.fillMaxWidth(),
-        )
-        MochiButton(
-          onClick = { onConfirmRename(devId, renameDraft.trim()) },
-          enabled = renameDraft.isNotBlank(),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text("保存备注")
-        }
+  TguMochiPayloadSheet(
+    value = renamingDevice,
+    title = { "设置设备备注" },
+    onDismiss = onDismissRename,
+    detents = listOf(MochiSheetDetent.Medium),
+    initialDetent = MochiSheetDetent.Medium,
+  ) { (devId, _) ->
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      MochiTextField(
+        value = renameDraft,
+        onValueChange = { onRenameDraftChange(it.take(30)) },
+        placeholder = "自定义名称（如：东苑5号楼3层1号机）",
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+      )
+      MochiButton(
+        onClick = { onConfirmRename(devId, renameDraft.trim()) },
+        enabled = renameDraft.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text("保存备注")
       }
     }
   }
 
-  if (uiState.rechargeDialogOpen) {
-    val selectedItem = uiState.rechargeItems.firstOrNull { it.itemId == selectedRechargeItemId }
-      ?: uiState.rechargeItems.firstOrNull()
-    TguMochiSheet(
-      visible = true,
-      title = "小票余额充值",
-      onDismiss = { if (!uiState.rechargeLoading) onDismissRecharge() },
-      detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
-      initialDetent = MochiSheetDetent.Medium,
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        TguMochiSheetHeroStage(
-          eyebrow = "当前余额",
-          headline = balance?.totalBalance?.formatYuan() ?: "--",
-          subtitle = "全校洗烘 · 饮水 · 洗浴通用",
-        )
-        if (!uiState.rechargeError.isNullOrBlank()) {
-          MochiSurface(
-            shape = MochiRoundedRectangle(14.dp),
-            color = MochiTheme.colorScheme.errorContainer,
-            contentColor = MochiTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text(
-              text = uiState.rechargeError,
-              style = MochiTheme.textStyles.bodySmall,
-              color = MochiTheme.colorScheme.onErrorContainer,
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+  val selectedItem = uiState.rechargeItems.firstOrNull { it.itemId == selectedRechargeItemId }
+    ?: uiState.rechargeItems.firstOrNull()
+  TguMochiSheet(
+    visible = uiState.rechargeDialogOpen,
+    title = "小票余额充值",
+    onDismiss = { if (!uiState.rechargeLoading) onDismissRecharge() },
+    detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+    initialDetent = MochiSheetDetent.Medium,
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      TguMochiSheetHeroStage(
+        eyebrow = "当前余额",
+        headline = balance?.totalBalance?.formatYuan() ?: "--",
+        subtitle = "全校洗烘 · 饮水 · 洗浴通用",
+      )
+      if (!uiState.rechargeError.isNullOrBlank()) {
+        MochiSurface(
+          shape = MochiRoundedRectangle(14.dp),
+          color = MochiTheme.colorScheme.errorContainer,
+          contentColor = MochiTheme.colorScheme.onErrorContainer,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text(
+            text = uiState.rechargeError,
+            style = MochiTheme.textStyles.bodySmall,
+            color = MochiTheme.colorScheme.onErrorContainer,
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+          )
+        }
+      }
+      if (uiState.rechargeLoading && uiState.rechargeItems.isEmpty()) {
+        TguMochiListSection(header = "官方充值档位") {
+          TguMochiListRow(
+            title = "正在拉取官方充值档位…",
+            loading = true,
+          )
+        }
+      } else if (uiState.rechargeItems.isNotEmpty()) {
+        TguMochiListSection(header = "选择充值档位") {
+          uiState.rechargeItems.forEach { item ->
+            val picked = selectedItem?.itemId == item.itemId
+            TguMochiListRow(
+              title = MoneyFen(item.amountFen).formatYuan(),
+              subtitle = item.tag.takeIf { it.isNotBlank() },
+              checked = picked,
+              enabled = !uiState.rechargeLoading,
+              onClick = { onSelectRechargeItem(item.itemId) },
             )
           }
         }
-        if (uiState.rechargeLoading && uiState.rechargeItems.isEmpty()) {
-          TguMochiListSection(header = "官方充值档位") {
-            TguMochiListRow(
-              title = "正在拉取官方充值档位…",
-              loading = true,
-            )
+        MochiButton(
+          onClick = { selectedItem?.let(onSubmitRecharge) },
+          enabled = selectedItem != null && !uiState.rechargeLoading,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          if (uiState.rechargeLoading) {
+            MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.width(6.dp))
           }
-        } else if (uiState.rechargeItems.isNotEmpty()) {
-          TguMochiListSection(header = "选择充值档位") {
-            uiState.rechargeItems.forEach { item ->
-              val picked = selectedItem?.itemId == item.itemId
-              TguMochiListRow(
-                title = MoneyFen(item.amountFen).formatYuan(),
-                subtitle = item.tag.takeIf { it.isNotBlank() },
-                checked = picked,
-                enabled = !uiState.rechargeLoading,
-                onClick = { onSelectRechargeItem(item.itemId) },
-              )
-            }
-          }
-          MochiButton(
-            onClick = { selectedItem?.let(onSubmitRecharge) },
-            enabled = selectedItem != null && !uiState.rechargeLoading,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            if (uiState.rechargeLoading) {
-              MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
-              Spacer(modifier = Modifier.width(6.dp))
-            }
-            Text(selectedItem?.let { "支付宝充 ${MoneyFen(it.amountFen).formatYuan()}" } ?: "支付宝充值")
-          }
-        } else {
-          MochiButton(
-            onClick = onOpenRecharge,
-            style = MochiButtonStyle.Tonal,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("重试加载充值档位")
-          }
+          Text(selectedItem?.let { "支付宝充 ${MoneyFen(it.amountFen).formatYuan()}" } ?: "支付宝充值")
+        }
+      } else {
+        MochiButton(
+          onClick = onOpenRecharge,
+          style = MochiButtonStyle.Tonal,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Text("重试加载充值档位")
         }
       }
     }
@@ -338,9 +335,20 @@ internal fun SavedDeviceManageRow(
   var menuExpanded by remember(device.deviceId) { mutableStateOf(false) }
   val menuItems = remember(device.pinned) {
     listOf(
-      MochiItem(label = "编辑备注"),
-      MochiItem(label = if (device.pinned) "取消置顶" else "置顶常用"),
-      MochiItem(label = "删除设备"),
+      MochiItem(
+        label = "编辑备注",
+        icon = { tint -> TguIcon(TguIconNames.EDIT, null, size = 18.dp, tint = tint) },
+      ),
+      MochiItem(
+        label = if (device.pinned) "取消置顶" else "置顶常用",
+        icon = { tint -> TguIcon(TguIconNames.PIN, null, size = 18.dp, tint = tint) },
+      ),
+      MochiItem(
+        label = "删除设备",
+        destructive = true,
+        divider = true,
+        icon = { tint -> TguIcon(TguIconNames.DELETE, null, size = 18.dp, tint = tint) },
+      ),
     ).toImmutableList()
   }
   val subtitleText = buildString {
@@ -358,7 +366,10 @@ internal fun SavedDeviceManageRow(
       null
     },
     trailing = {
-      Row(verticalAlignment = Alignment.CenterVertically) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
         if (onToggleIdleWatch != null) {
           MochiIconButton(
             onClick = onToggleIdleWatch,
@@ -373,10 +384,11 @@ internal fun SavedDeviceManageRow(
             )
           }
         }
-        MochiDropdown(
+        TguMochiIconDropdown(
           expanded = menuExpanded,
           onExpandedChange = { menuExpanded = it },
           items = menuItems,
+          size = MochiButtonDefaults.IconSizeSmall,
           onItemClick = { idx ->
             menuExpanded = false
             when (idx) {
@@ -386,18 +398,12 @@ internal fun SavedDeviceManageRow(
             }
           },
         ) {
-          MochiIconButton(
-            onClick = { menuExpanded = true },
-            size = MochiButtonDefaults.IconSizeSmall,
-            style = MochiButtonStyle.Text,
-          ) {
-            TguIcon(
-              name = TguIconNames.MORE,
-              contentDescription = "设备操作",
-              tint = MochiTheme.colorScheme.onSurfaceVariant,
-              size = 18.dp,
-            )
-          }
+          TguIcon(
+            name = TguIconNames.MORE,
+            contentDescription = "设备操作",
+            tint = MochiTheme.colorScheme.onSurfaceVariant,
+            size = 18.dp,
+          )
         }
       }
     },

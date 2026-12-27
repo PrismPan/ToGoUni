@@ -8,6 +8,7 @@ import com.togouni.core.designsystem.motion.TguMotionPolicy
 import com.togouni.core.designsystem.motion.isTguNumericWheelCandidate
 import com.togouni.core.designsystem.motion.resolveTguMotionPolicy
 import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
+import com.togouni.core.designsystem.motion.resolveTguTextMotionSlotKey
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.designsystem.theme.normalizeDarkDynamicMochiColorScheme
@@ -60,21 +61,21 @@ class TguMochiFoundationTest {
 
   @Test
   fun performanceTierMappings_alignWithMochiGlassAndGraphicsLevels() {
-    // Global root materials keep bar/sheet/alert null (preventing Mochi sheet ?: bar fallback),
-    // while enabling native Liquid Glass on interactive controls & menus per tier.
+    // Global root materials keep bar = null (top/bottom chrome opt in via resolveTguFloatingBarMaterials),
+    // while unifying controls, dropdown menus, alert dialogs, and bottom sheets onto native Liquid Glass.
     val highRoot = resolveTguMochiMaterials(VisualPerformanceTier.HIGH)
     assertNull(highRoot.bar)
-    assertNull(highRoot.sheetGlass)
     assertEquals(MochiGlassStyle.Regular, highRoot.controlGlass?.style)
     assertEquals(MochiGlassStyle.Regular, highRoot.menuGlass?.style)
     assertEquals(MochiGlassStyle.Regular, highRoot.alertGlass?.style)
+    assertEquals(MochiGlassStyle.Regular, highRoot.sheetGlass?.style)
 
     val balancedRoot = resolveTguMochiMaterials(VisualPerformanceTier.BALANCED)
     assertNull(balancedRoot.bar)
-    assertNull(balancedRoot.sheetGlass)
     assertEquals(MochiGlassStyle.Frosted, balancedRoot.controlGlass?.style)
     assertEquals(MochiGlassStyle.Frosted, balancedRoot.menuGlass?.style)
     assertEquals(MochiGlassStyle.Frosted, balancedRoot.alertGlass?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedRoot.sheetGlass?.style)
 
     assertFalse(resolveTguMochiMaterials(VisualPerformanceTier.LITE).anyGlass)
 
@@ -83,6 +84,8 @@ class TguMochiFoundationTest {
     assertEquals(MochiGlassStyle.Regular, highBar.bar?.style)
     assertEquals(MochiGlassStyle.Regular, highBar.controlGlass?.style)
     assertEquals(MochiGlassStyle.Regular, highBar.menuGlass?.style)
+    assertEquals(MochiGlassStyle.Regular, highBar.alertGlass?.style)
+    assertEquals(MochiGlassStyle.Regular, highBar.sheetGlass?.style)
     assertEquals(MochiGraphicsLevel.High, resolveTguMochiGraphicsLevel(VisualPerformanceTier.HIGH))
     assertEquals(MochiShadows(), resolveTguMochiShadows(VisualPerformanceTier.HIGH))
     assertNull(resolveTguMochiReduceMotion(VisualPerformanceTier.HIGH))
@@ -91,6 +94,8 @@ class TguMochiFoundationTest {
     assertEquals(MochiGlassStyle.Frosted, balancedBar.bar?.style)
     assertEquals(MochiGlassStyle.Frosted, balancedBar.controlGlass?.style)
     assertEquals(MochiGlassStyle.Frosted, balancedBar.menuGlass?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedBar.alertGlass?.style)
+    assertEquals(MochiGlassStyle.Frosted, balancedBar.sheetGlass?.style)
     assertEquals(MochiGraphicsLevel.High, resolveTguMochiGraphicsLevel(VisualPerformanceTier.BALANCED))
     assertEquals(MochiShadows(), resolveTguMochiShadows(VisualPerformanceTier.BALANCED))
     assertNull(resolveTguMochiReduceMotion(VisualPerformanceTier.BALANCED))
@@ -134,17 +139,20 @@ class TguMochiFoundationTest {
     assertEquals(TguMotionPolicy.Reduced, resolveTguMotionPolicy(VisualPerformanceTier.BALANCED, reduceMotion = true))
 
     assertTrue(TguMotionPolicy.Full.enableTabPageTransition)
+    assertTrue(TguMotionPolicy.Full.enableGlobalTextMotion)
     assertTrue(TguMotionPolicy.Full.enablePressDeform)
     assertTrue(TguMotionPolicy.Full.enableListPlacement)
 
     assertTrue(TguMotionPolicy.Balanced.enableTabPageTransition)
     assertTrue(TguMotionPolicy.Balanced.enableNumericWheel)
+    assertFalse(TguMotionPolicy.Balanced.enableGlobalTextMotion)
     assertFalse(TguMotionPolicy.Balanced.enablePressDeform)
     assertFalse(TguMotionPolicy.Balanced.enableListPlacement)
 
     assertFalse(TguMotionPolicy.Reduced.enableTabPageTransition)
     assertFalse(TguMotionPolicy.Reduced.enableTagMotion)
     assertFalse(TguMotionPolicy.Reduced.enableNumericWheel)
+    assertFalse(TguMotionPolicy.Reduced.enableGlobalTextMotion)
 
     assertEquals(MochiPageTransition.MochiDepthPush, resolveTguNavPageTransition(VisualPerformanceTier.HIGH, false))
     assertEquals(MochiPageTransition.MochiDepthPush, resolveTguNavPageTransition(VisualPerformanceTier.BALANCED, false))
@@ -161,6 +169,32 @@ class TguMochiFoundationTest {
     assertFalse(isTguNumericWheelCandidate("暂无课程"))
     assertFalse(isTguNumericWheelCandidate("高等数学C(理三1) · 第二公共教学楼 A301"))
     assertFalse(isTguNumericWheelCandidate("line1\n2"))
+
+    // Homologous numeric readouts keep the same wheel slot key so MochiCounterText rolls in-place.
+    assertEquals(
+      resolveTguTextMotionSlotKey("¥128.40", enableNumericWheel = true),
+      resolveTguTextMotionSlotKey("¥99", enableNumericWheel = true),
+    )
+    assertEquals(
+      resolveTguTextMotionSlotKey("68 间空闲", enableNumericWheel = true),
+      resolveTguTextMotionSlotKey("42 间空闲", enableNumericWheel = true),
+    )
+    assertEquals(
+      resolveTguTextMotionSlotKey("总分 95", enableNumericWheel = true),
+      resolveTguTextMotionSlotKey("总分 95.5", enableNumericWheel = true),
+    )
+    // Structurally distinct transitions (e.g. Chaoxing title -> graded score) always change slot key
+    // so the unified spring text swap triggers consistently regardless of title length or digits.
+    assertFalse(
+      resolveTguTextMotionSlotKey("定积分测试题", enableNumericWheel = true) ==
+        resolveTguTextMotionSlotKey("总分 95.0", enableNumericWheel = true),
+    )
+    assertFalse(
+      resolveTguTextMotionSlotKey("第3章作业", enableNumericWheel = true) ==
+        resolveTguTextMotionSlotKey("总分 95.0", enableNumericWheel = true),
+    )
+    assertEquals("swap:未提交", resolveTguTextMotionSlotKey("未提交", enableNumericWheel = true))
+    assertEquals("swap:已完成", resolveTguTextMotionSlotKey("已完成", enableNumericWheel = true))
   }
 
   @Test

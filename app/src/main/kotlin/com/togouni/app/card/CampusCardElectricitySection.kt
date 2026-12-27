@@ -49,6 +49,7 @@ import com.togouni.connector.wxykt.ElectricityLevelDef
 import com.togouni.connector.wxykt.ElectricityOption
 import com.togouni.core.designsystem.charts.TguMochiLineChart
 import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiIconDropdown
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
@@ -75,7 +76,6 @@ import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiHorizontalDivider
 import ui.feice.mochi.basic.MochiIconButton
-import ui.feice.mochi.basic.MochiIconDropdown
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiRemovableChip
@@ -170,16 +170,6 @@ internal fun DormElectricityCard(
           onClick = onOpenWeChat,
         ),
       )
-      if (isBiometricCardPinEnabled && biometricSupported) {
-        add(
-          MochiItem(
-            label = "关闭指纹/面容快捷支付",
-            destructive = true,
-            icon = { tint -> TguIcon(TguIconNames.BIOMETRIC, null, size = 18.dp, tint = tint) },
-            onClick = onDisableBiometricCardPin,
-          ),
-        )
-      }
       if (developerModeEnabled) {
         add(
           MochiItem(
@@ -471,7 +461,7 @@ internal fun DormElectricityCard(
             }
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               MochiIconButton(
                 onClick = onRefreshSaved,
@@ -485,7 +475,7 @@ internal fun DormElectricityCard(
                   TguIcon(name = TguIconNames.REFRESH, contentDescription = "刷新电量", size = 18.dp)
                 }
               }
-              MochiIconDropdown(
+              TguMochiIconDropdown(
                 expanded = showMoreMenu,
                 onExpandedChange = { showMoreMenu = it },
                 items = menuItems,

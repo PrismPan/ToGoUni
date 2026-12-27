@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -404,6 +405,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
           MochiTitleBar(
             title = titleText,
             subtitle = hintText.takeIf(String::isNotBlank),
+            modifier = Modifier.zIndex(1f),
             navigationIcon = {
               MochiBarIconButton(onClick = { finish() }) {
                 TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
