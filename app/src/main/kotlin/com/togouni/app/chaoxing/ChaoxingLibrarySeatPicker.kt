@@ -70,7 +70,7 @@ import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -204,7 +204,7 @@ internal fun LibraryQuickReserveDialog(
     val dismissSheet = LocalTguSheetDismiss.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       if (loading) {
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
           progress = null,
           active = true,
           strokeWidth = 2.dp,
@@ -539,7 +539,7 @@ internal fun LibraryNativeSeatPickerView(
               }
             }
             if (detailLoading || expansion.librarySeatsLoading) {
-              MochiWavyProgressBar(
+              M3WavyProgressBar(
                 progress = null,
                 active = true,
                 strokeWidth = 2.dp,

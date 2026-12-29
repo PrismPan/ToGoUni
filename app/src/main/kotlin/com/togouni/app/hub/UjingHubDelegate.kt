@@ -400,7 +400,7 @@ internal class UjingHubDelegate(
       )
     }
 
-  fun ensureCampusRadarLoaded(force: Boolean = false) {
+  fun ensureCampusRadarLoaded() {
     val coord = coordinator ?: return
     storesJob?.cancel()
     storesJob = scope.launch {
@@ -411,7 +411,7 @@ internal class UjingHubDelegate(
       val cacheFresh = cached.isNotEmpty() &&
         cachedAtMs > 0L &&
         (System.currentTimeMillis() - cachedAtMs) < STORE_CACHE_TTL_MS
-      if (!force && cacheFresh) return@launch
+      if (cacheFresh) return@launch
 
       modal.update { it.copy(storesLoading = true, errorMessage = null) }
       coord.fetchNearStores(keyword = "").fold(
@@ -567,7 +567,7 @@ internal class UjingHubDelegate(
     val coord = coordinator ?: return
     val trimmed = keyword.trim()
     if (trimmed.isBlank()) {
-      ensureCampusRadarLoaded(force = true)
+      ensureCampusRadarLoaded()
       return
     }
     storesJob?.cancel()

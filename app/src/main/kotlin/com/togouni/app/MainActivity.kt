@@ -527,7 +527,7 @@ class MainActivity : ComponentActivity() {
           onReconnectSavedWasher = viewModel::reconnectSavedWasher,
           onRefreshUjingCategoryOrders = viewModel::refreshUjingCategoryOrders,
           onSearchUjingStores = viewModel::searchUjingStores,
-          onOpenUjingStorePicker = { viewModel.ensureUjingCampusRadarLoaded(force = false) },
+          onOpenUjingStorePicker = viewModel::ensureUjingCampusRadarLoaded,
           onSelectUjingStore = viewModel::selectUjingWasherStore,
           onStartUjingWasherPay = { device, mode, channel ->
             viewModel.payAndPrepareWasher(
@@ -996,25 +996,25 @@ class MainActivity : ComponentActivity() {
         )
 
         // Pre-permission rationale dialog shown BEFORE every runtime permission prompt
-        pendingRationale?.let { flow ->
-          PermissionRationaleDialog(
-            request = flow.request,
-            onConfirm = {
-              pendingRationale = null
-              val perms = flow.request.requiredPermissions()
-              if (perms.isEmpty()) {
-                flow.onGranted()
-              } else {
-                activePermissionFlow = flow
-                multiPermissionLauncher.launch(perms)
-              }
-            },
-            onDismiss = {
-              pendingRationale = null
-              flow.onDenied()
-            },
-          )
-        }
+        PermissionRationaleDialog(
+          request = pendingRationale?.request,
+          onConfirm = {
+            val flow = pendingRationale ?: return@PermissionRationaleDialog
+            pendingRationale = null
+            val perms = flow.request.requiredPermissions()
+            if (perms.isEmpty()) {
+              flow.onGranted()
+            } else {
+              activePermissionFlow = flow
+              multiPermissionLauncher.launch(perms)
+            }
+          },
+          onDismiss = {
+            val flow = pendingRationale ?: return@PermissionRationaleDialog
+            pendingRationale = null
+            flow.onDenied()
+          },
+        )
       }
     }
   }

@@ -31,6 +31,7 @@ kotlin {
 dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.lifecycle.runtime.compose)
   val composeBom = platform(libs.androidx.compose.bom)
   api(composeBom)
   api(libs.androidx.compose.ui)
@@ -41,5 +42,6 @@ dependencies {
 
   api(libs.mochi.compose)
   api(libs.mochi.icons)
+  api(libs.mochi.m3)
   api(libs.kotlinx.collections.immutable)
 }

@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.ChaoxingSignInActivity
@@ -81,17 +81,17 @@ internal fun ChaoxingSectionLabel(
 
 @Composable
 internal fun ChaoxingCodeSignInDialog(
-  target: ChaoxingSignInActivity,
+  target: ChaoxingSignInActivity?,
   onDismiss: () -> Unit,
-  onSubmit: (code: String) -> Unit,
+  onSubmit: (activeId: String, code: String) -> Unit,
 ) {
-  var codeInput by remember(target.activeId) { mutableStateOf("") }
-  TguMochiSheet(
-    visible = true,
-    title = "${target.signInType.label} — ${target.courseName}",
+  TguMochiPayloadSheet(
+    value = target,
+    title = { item -> "${item.signInType.label} — ${item.courseName}" },
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium),
-  ) {
+  ) { activeTarget ->
+    var codeInput by remember(activeTarget.activeId) { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Text(
         text = "请输入老师现场公布的签到码或手势数字序列，点击后手动提交一次。",
@@ -117,7 +117,7 @@ internal fun ChaoxingCodeSignInDialog(
           Text("取消")
         }
         MochiButton(
-          onClick = { onSubmit(codeInput.trim()) },
+          onClick = { onSubmit(activeTarget.activeId, codeInput.trim()) },
           enabled = codeInput.isNotBlank(),
           modifier = Modifier.weight(1f),
         ) {

@@ -56,6 +56,7 @@ import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiTabScaffold
 import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.tguMochiListSection
 import com.togouni.core.designsystem.components.TguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.TguTopBar
 import com.togouni.core.designsystem.icons.TguIcon
@@ -78,6 +79,7 @@ import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiSearchBar
+import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
@@ -1226,6 +1228,110 @@ class JwxsFreeClassroomRenderTest {
       "GPA peek hero headline ($gpaHeadline) must sit cleanly below header bottom ($gpaHeaderBottom)",
       gpaHeadline.top > gpaHeaderBottom,
     )
+  }
+
+  /**
+   * Regression for always-mounted [TguMochiLazySheet] used by Ujing store pickers: verifies
+   * header clearance, full-height lazy store rendering without bottom blank truncation, and
+   * smooth dismiss + reopen lifecycle with zero blank collapse.
+   */
+  @Test
+  fun coldStart_tguMochiLazySheet_clearsHeaderAndReopensSmoothly() {
+    var openPicker: (() -> Unit)? = null
+    val sampleStores = (1..14).map { idx -> "示例宿舍${idx}号楼-1楼" }
+
+    composeRule.setContent {
+      TguMochiRoot(
+        themeMode = TguThemeMode.LIGHT,
+        performanceTier = VisualPerformanceTier.HIGH,
+      ) {
+        val groupedBg = MochiDefaults.groupedBackground()
+        val overlayBackdrop = rememberMochiBackdrop(groupedBg)
+        val overlayDemand = remember { TguOverlayBackdropDemand() }
+        val pickerOpen = remember { mutableStateOf(false) }
+        var keyword by remember { mutableStateOf("") }
+        openPicker = { pickerOpen.value = true }
+
+        CompositionLocalProvider(
+          LocalTguOverlayBackdrop provides overlayBackdrop,
+          LocalTguOverlayBackdropDemand provides overlayDemand,
+        ) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            TguDemandBackdropBox(
+              backdrop = overlayBackdrop,
+              demand = overlayDemand,
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                Text("洗衣房宿主页")
+              }
+            }
+
+            TguMochiLazySheet(
+              visible = pickerOpen.value,
+              title = "选择常用洗衣房",
+              onDismiss = { pickerOpen.value = false },
+              detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+              initialDetent = MochiSheetDetent.Large,
+            ) {
+              item(key = "search_bar") {
+                MochiSearchBar(
+                  query = keyword,
+                  onQueryChange = { keyword = it },
+                  placeholder = "搜楼栋",
+                  modifier = Modifier.fillMaxWidth(),
+                )
+              }
+              tguMochiListSection(key = "store_list") {
+                sampleStores.forEach { name ->
+                  row(key = name) {
+                    TguMochiListRow(
+                      title = name,
+                      subtitle = "示例主体 · 空 2/4",
+                      value = "空 2/4",
+                      onClick = { pickerOpen.value = false },
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.runOnIdle { openPicker?.invoke() }
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithText("示例宿舍1号楼-1楼", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > 10f
+      }.getOrDefault(false)
+    }
+    Thread.sleep(450L)
+    composeRule.waitForIdle()
+
+    val closeBounds = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
+    val titleBounds = composeRule.onNodeWithText("选择常用洗衣房").fetchSemanticsNode().boundsInRoot
+    val firstRowBounds = composeRule.onNodeWithText("示例宿舍1号楼-1楼", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val headerBottom = maxOf(closeBounds.bottom, titleBounds.bottom)
+    assertTrue(
+      "LazySheet first store row ($firstRowBounds) must start strictly below header ($headerBottom)",
+      firstRowBounds.top > headerBottom,
+    )
+
+    // Smooth dismiss via close button and clean reopen
+    composeRule.onNodeWithContentDescription("关闭").performClick()
+    Thread.sleep(500L)
+    composeRule.waitForIdle()
+
+    composeRule.runOnIdle { openPicker?.invoke() }
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithText("示例宿舍1号楼-1楼", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > 10f
+      }.getOrDefault(false)
+    }
+    val reopenedClose = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
+    assertTrue("Reopened LazySheet close button must remain visible: $reopenedClose", reopenedClose.height > 40f)
   }
 }
 

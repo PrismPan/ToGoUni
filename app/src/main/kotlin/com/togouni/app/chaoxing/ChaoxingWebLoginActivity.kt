@@ -35,7 +35,7 @@ import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguMochiRoot
 import com.togouni.core.designsystem.theme.TguThemeMode
 import ui.feice.mochi.basic.MochiBarButton
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiTitleBar
@@ -111,7 +111,7 @@ class ChaoxingWebLoginActivity : ComponentActivity() {
             },
           )
           if (loadProgress in 1..99) {
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
               progress = loadProgress / 100f,
               active = false,
               amplitude = 0.dp,

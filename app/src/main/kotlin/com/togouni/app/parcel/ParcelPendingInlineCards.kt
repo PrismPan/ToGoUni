@@ -105,7 +105,7 @@ import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.MochiMaterialsScope
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.theme.MochiTheme
 import java.io.ByteArrayInputStream
@@ -216,15 +216,16 @@ internal object ParcelSilentSyncDiagnostics {
 
 @Composable
 internal fun ParcelSilentSyncDiagDialog(
+  visible: Boolean,
   onOpenTaobaoPendingPage: () -> Unit,
   onShowBanner: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  val report = remember { ParcelSilentSyncDiagnostics.lastReport }
+  val report = remember(visible) { ParcelSilentSyncDiagnostics.lastReport }
   val lines = remember(report) { report.lines().toImmutableList() }
   TguMochiSheet(
-    visible = true,
+    visible = visible,
     title = "同步状态诊断（脱敏）",
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
@@ -1002,7 +1003,7 @@ internal fun ParcelSilentSyncBar(
             Text("停止", style = MochiTheme.textStyles.labelMedium, softWrap = false)
           }
         }
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
           progress = animatedProgress,
           active = true,
           modifier = Modifier.fillMaxWidth(),

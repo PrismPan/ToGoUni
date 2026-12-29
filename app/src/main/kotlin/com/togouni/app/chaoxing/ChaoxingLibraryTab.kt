@@ -56,7 +56,7 @@ import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.icons.MochiIconStyle
@@ -202,7 +202,7 @@ internal fun ChaoxingLibrarySeatTab(
       ) {
         if (expansion.libraryRoomsLoading || expansion.libraryActionBusy) {
           item(key = "lib_loading_bar") {
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
               progress = null,
               active = true,
               strokeWidth = 2.dp,

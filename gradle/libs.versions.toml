@@ -19,7 +19,7 @@ kotlin = "2.3.20"
 kotlinxCollectionsImmutable = "0.5.2"
 kotlinxSerialization = "1.13.0"
 ksp = "2.3.15"
-mochi = "0.8.1"
+mochi = "0.8.5"
 okhttp = "4.12.0"
 room = "2.8.5"
 tink = "1.24.0"
@@ -57,6 +57,7 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 mochi-compose = { module = "io.github.feice11:mochi-compose", version.ref = "mochi" }
 mochi-icons = { module = "io.github.feice11:mochi-icons", version.ref = "mochi" }
+mochi-m3 = { module = "io.github.feice11:mochi-m3", version.ref = "mochi" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { module = "com.squareup.okhttp3:mockwebserver", version.ref = "okhttp" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }

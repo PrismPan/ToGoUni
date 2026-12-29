@@ -36,6 +36,7 @@ import ui.feice.mochi.basic.MochiOpenMode
 import ui.feice.mochi.basic.MochiPopoverButton
 import ui.feice.mochi.basic.MochiTabRow
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 
 /**
@@ -95,7 +96,7 @@ fun TguMochiFilterDropdown(
     options.map { label -> MochiItem(label = label) }.toImmutableList()
   }
   val scheme = MochiTheme.colorScheme
-  val triggerContainer = if (scheme.isDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLowest
+  val triggerContainer = if (scheme.isDark) scheme.surfaceContainerHigh else MochiDefaults.groupedContainer()
   val dropdownColors = MochiDropdownDefaults.dropdownColors(
     buttonColor = triggerContainer,
     buttonContentColor = scheme.onSurface,
@@ -194,7 +195,7 @@ fun TguMochiFilterPopover(
   val triggerContainer = when {
     active && scheme.isDark -> scheme.surfaceContainerHighest
     scheme.isDark -> scheme.surfaceContainerHigh
-    else -> scheme.surfaceContainerLowest
+    else -> MochiDefaults.groupedContainer()
   }
   val dropdownColors = MochiDropdownDefaults.dropdownColors(
     buttonColor = triggerContainer,
@@ -265,7 +266,7 @@ fun TguMochiFilterPopover(
  * Pure Mochi Liquid Glass circular icon dropdown trigger for inline list-card overflow actions
  * (e.g. Ujing saved devices, Electricity room card).
  * Gives the trigger a clear, tactile circular surface (`surfaceContainerHigh`) so it never blends
- * invisibly into white `surfaceContainerLowest` cards, preserving Mochi's Cover morph ("从哪来回哪去")
+ * invisibly into light tonal or white list cards, preserving Mochi's Cover morph ("从哪来回哪去")
  * while rendering the expanded menu with genuine AGSL Liquid Glass via [LocalTguOverlayBackdrop].
  */
 @Composable

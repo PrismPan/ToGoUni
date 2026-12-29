@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import ui.feice.mochi.basic.MochiBarIconButton
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.navigation.MochiTitleBar
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiMaterials
@@ -418,7 +418,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
             },
           )
           if (progress in 1..99) {
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
               progress = progress / 100f,
               active = false,
               amplitude = 0.dp,

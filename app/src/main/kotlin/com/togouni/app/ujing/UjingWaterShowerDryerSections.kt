@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,12 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiLazySheet
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
-import com.togouni.core.designsystem.components.TguMochiSheet
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.tguMochiListSection
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.theme.tguSemanticColors
@@ -55,7 +55,6 @@ import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiHorizontalDivider
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiLogView
 import ui.feice.mochi.basic.MochiProgressRing
@@ -64,7 +63,6 @@ import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.theme.MochiTheme
 
@@ -441,51 +439,53 @@ internal fun UjingShowerPageContent(
     }
   }
 
-  if (showShowerStorePicker && uiState.showerStores.isNotEmpty()) {
-    val filteredStores = remember(uiState.showerStores, showerStoreSearch) {
-      val kw = showerStoreSearch.trim()
-      if (kw.isBlank()) uiState.showerStores
-      else uiState.showerStores.filter { it.storeName.contains(kw, ignoreCase = true) }
+  val filteredShowerStores = remember(uiState.showerStores, showerStoreSearch) {
+    val kw = showerStoreSearch.trim()
+    if (kw.isBlank()) uiState.showerStores
+    else uiState.showerStores.filter { it.storeName.contains(kw, ignoreCase = true) }
+  }
+  TguMochiLazySheet(
+    visible = showShowerStorePicker && uiState.showerStores.isNotEmpty(),
+    title = "选择洗浴门店",
+    onDismiss = { showShowerStorePicker = false },
+    detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+    initialDetent = MochiSheetDetent.Medium,
+  ) {
+    if (uiState.showerStores.size > 6) {
+      item(key = "shower_store_search") {
+        MochiSearchBar(
+          query = showerStoreSearch,
+          onQueryChange = { showerStoreSearch = it },
+          placeholder = "筛选楼栋 / 浴室名",
+          onCancel = { showerStoreSearch = "" },
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
     }
-    TguMochiSheet(
-      visible = true,
-      title = "选择洗浴门店",
-      onDismiss = { showShowerStorePicker = false },
-      detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
-      initialDetent = MochiSheetDetent.Medium,
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (uiState.showerStores.size > 6) {
-          MochiSearchBar(
-            query = showerStoreSearch,
-            onQueryChange = { showerStoreSearch = it },
-            placeholder = "筛选楼栋 / 浴室名",
-            modifier = Modifier.fillMaxWidth(),
+    if (filteredShowerStores.isEmpty()) {
+      item(key = "shower_store_empty") {
+        TguMochiListCard(showDividers = false) {
+          TguMochiListRow(
+            title = "未找到匹配洗浴门店",
+            subtitle = "请尝试调整楼栋或浴室关键词",
           )
         }
-        TguMochiListCard(showDividers = false) {
-          LazyColumn(
-            modifier = Modifier
-              .fillMaxWidth()
-              .heightIn(max = 320.dp),
-            flingBehavior = MochiScrollDefaults.flingBehavior(),
-          ) {
-            itemsIndexed(filteredStores, key = { _, it -> it.storeId }) { idx, store ->
-              val isPicked = store.storeId == effectiveStoreId
-              val total = store.freeCount + store.busyCount + store.faultCount
-              TguMochiListRow(
-                title = store.storeName,
-                subtitle = if (total > 0) "空闲 ${store.freeCount} · 使用中 ${store.busyCount}" else null,
-                checked = isPicked,
-                onClick = {
-                  showShowerStorePicker = false
-                  onSelectShowerStore(store)
-                },
-              )
-              if (idx < filteredStores.lastIndex) {
-                MochiHorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-              }
-            }
+      }
+    } else {
+      tguMochiListSection(key = "shower_store_list") {
+        filteredShowerStores.forEach { store ->
+          row(key = store.storeId) {
+            val isPicked = store.storeId == effectiveStoreId
+            val total = store.freeCount + store.busyCount + store.faultCount
+            TguMochiListRow(
+              title = store.storeName,
+              subtitle = if (total > 0) "空闲 ${store.freeCount} · 使用中 ${store.busyCount}" else null,
+              checked = isPicked,
+              onClick = {
+                showShowerStorePicker = false
+                onSelectShowerStore(store)
+              },
+            )
           }
         }
       }
@@ -651,41 +651,38 @@ internal fun UjingDryerPageContent(
     }
   }
 
-  val dryerDiagReport = uiState.dryerDiagReport
-  if (dryerDiagReport != null) {
-    val context = LocalContext.current
-    var copied by remember(dryerDiagReport) { mutableStateOf(false) }
-    val lines = remember(dryerDiagReport) { dryerDiagReport.lines().toImmutableList() }
-    TguMochiSheet(
-      visible = true,
-      title = "吹风协议诊断报告",
-      onDismiss = onDismissDryerDiagReport,
-      detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
-      initialDetent = MochiSheetDetent.Large,
-      actions = {
-        MochiBarButton(
-          text = if (copied) "已复制" else "复制",
-          onClick = {
-            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            cm?.setPrimaryClip(ClipData.newPlainText("ToGoUni Dryer Diag", dryerDiagReport))
-            copied = true
-          },
-        )
-      },
-    ) {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = "仅执行只读查询（未下单），已自动隐藏手机号与令牌。",
-          style = MochiTheme.textStyles.labelSmall,
-          color = MochiTheme.colorScheme.onSurfaceVariant,
-        )
-        MochiLogView(
-          lines = lines,
-          modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 180.dp, max = 360.dp),
-        )
-      }
+  val context = LocalContext.current
+  TguMochiPayloadSheet(
+    value = uiState.dryerDiagReport,
+    title = { "吹风协议诊断报告" },
+    onDismiss = onDismissDryerDiagReport,
+    detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+    initialDetent = MochiSheetDetent.Large,
+    actions = { report ->
+      var copied by remember(report) { mutableStateOf(false) }
+      MochiBarButton(
+        text = if (copied) "已复制" else "复制",
+        onClick = {
+          val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+          cm?.setPrimaryClip(ClipData.newPlainText("ToGoUni Dryer Diag", report))
+          copied = true
+        },
+      )
+    },
+  ) { report ->
+    val lines = remember(report) { report.lines().toImmutableList() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(
+        text = "仅执行只读查询（未下单），已自动隐藏手机号与令牌。",
+        style = MochiTheme.textStyles.labelSmall,
+        color = MochiTheme.colorScheme.onSurfaceVariant,
+      )
+      MochiLogView(
+        lines = lines,
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 180.dp, max = 360.dp),
+      )
     }
   }
 

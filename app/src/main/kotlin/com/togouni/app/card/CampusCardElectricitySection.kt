@@ -769,42 +769,37 @@ internal fun DormElectricityCard(
     }
   }
 
-  if (showDirectCardDialog && savedElectricity != null) {
-    DirectCardElectricityDialog(
-      savedElectricity = savedElectricity,
-      wallet = wallet,
-      rechargeAmountDraft = rechargeAmountDraft,
-      onAmountDraftChange = { rechargeAmountDraft = it },
-      isBiometricCardPinEnabled = isBiometricCardPinEnabled,
-      biometricSupported = biometricSupported,
-      isRechargePreparing = isRechargePreparing,
-      onDismiss = { showDirectCardDialog = false },
-      onStartDirectCardPay = onStartDirectCardPay,
-      onRechargeElectricity = onRechargeElectricity,
-    )
-  }
+  DirectCardElectricityDialog(
+    savedElectricity = savedElectricity.takeIf { showDirectCardDialog },
+    wallet = wallet,
+    rechargeAmountDraft = rechargeAmountDraft,
+    onAmountDraftChange = { rechargeAmountDraft = it },
+    isBiometricCardPinEnabled = isBiometricCardPinEnabled,
+    biometricSupported = biometricSupported,
+    isRechargePreparing = isRechargePreparing,
+    onDismiss = { showDirectCardDialog = false },
+    onStartDirectCardPay = onStartDirectCardPay,
+    onRechargeElectricity = onRechargeElectricity,
+  )
 
   val showPinDialog = payFlow.stage == ElectricityPayStage.READY_FOR_PIN ||
     payFlow.stage == ElectricityPayStage.SUBMITTING_PIN
-  if (showPinDialog) {
-    NativeElectricityPinDialog(
-      payFlow = payFlow,
-      isBiometricCardPinEnabled = isBiometricCardPinEnabled,
-      biometricSupported = biometricSupported,
-      onUpdateReadyPayAmount = onUpdateReadyPayAmount,
-      onConsumeBiometricPromptPending = onConsumeBiometricPromptPending,
-      onSubmitBiometricPay = onSubmitBiometricPay,
-      onReportBiometricError = onReportBiometricError,
-      onSubmitNativePin = onSubmitNativePin,
-      onCancelPayFlow = onCancelPayFlow,
-      onRechargeElectricity = onRechargeElectricity,
-    )
-  }
+  NativeElectricityPinDialog(
+    visible = showPinDialog,
+    payFlow = payFlow,
+    isBiometricCardPinEnabled = isBiometricCardPinEnabled,
+    biometricSupported = biometricSupported,
+    onUpdateReadyPayAmount = onUpdateReadyPayAmount,
+    onConsumeBiometricPromptPending = onConsumeBiometricPromptPending,
+    onSubmitBiometricPay = onSubmitBiometricPay,
+    onReportBiometricError = onReportBiometricError,
+    onSubmitNativePin = onSubmitNativePin,
+    onCancelPayFlow = onCancelPayFlow,
+    onRechargeElectricity = onRechargeElectricity,
+  )
 
-  if (!diagReport.isNullOrBlank()) {
-    ElectricityDiagReportDialog(
-      diagReport = diagReport,
-      onDismiss = onDismissDiagReport,
-    )
-  }
+  ElectricityDiagReportDialog(
+    diagReport = diagReport?.takeIf { it.isNotBlank() },
+    onDismiss = onDismissDiagReport,
+  )
 }

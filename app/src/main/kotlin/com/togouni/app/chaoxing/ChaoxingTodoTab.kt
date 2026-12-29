@@ -56,7 +56,7 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSegmentedControl
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -332,7 +332,7 @@ private fun ChaoxingTodoDashboardBody(
 
           if (isLoading) {
             item(key = "todo_loading_bar") {
-              MochiWavyProgressBar(
+              M3WavyProgressBar(
                 progress = null,
                 active = true,
                 strokeWidth = 2.dp,
@@ -616,7 +616,7 @@ internal fun ChaoxingNoticesFeed(
     }
     if (isLoading) {
       item(key = "notices_loading_bar") {
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
           progress = null,
           active = true,
           strokeWidth = 2.dp,

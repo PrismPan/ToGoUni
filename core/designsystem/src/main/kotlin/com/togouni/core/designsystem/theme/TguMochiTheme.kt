@@ -1,16 +1,31 @@
 package com.togouni.core.designsystem.theme
 
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import ui.feice.mochi.anim.LocalMochiReduceMotion
@@ -20,22 +35,24 @@ import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.icons.MochiLucide
 import ui.feice.mochi.list.LocalMochiSegmentedLists
+import ui.feice.mochi.theme.DefaultKeyColor
 import ui.feice.mochi.theme.LocalMochiTonalSurfaces
 import ui.feice.mochi.theme.MochiColorScheme
 import ui.feice.mochi.theme.MochiGlass
 import ui.feice.mochi.theme.MochiGlassStyle
 import ui.feice.mochi.theme.MochiGraphics
 import ui.feice.mochi.theme.MochiGraphicsLevel
+import ui.feice.mochi.theme.MochiLookColors
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.MochiScrollEdge
 import ui.feice.mochi.theme.MochiShadows
 import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.theme.MochiTopBarStyle
+import ui.feice.mochi.theme.PaletteStyle
 import ui.feice.mochi.theme.ProvideMochiIcons
 import ui.feice.mochi.theme.defaultMotionScheme
 import ui.feice.mochi.theme.defaultShapes
 import ui.feice.mochi.theme.defaultTextStyles
-import ui.feice.mochi.theme.dynamicMochiColorScheme
 
 /**
  * Exposes semantic campus status colors (`success` / `warning` / `info`) inside [MochiTheme].
@@ -205,9 +222,125 @@ fun resolveTguEffectiveDark(themeMode: TguThemeMode, systemDark: Boolean): Boole
 }
 
 /**
- * Global Mochi 0.8.1 appearance specification shared across all Activities via [TguMochiRoot].
- * Defaults enable Material You light-mode tonal card surfaces ([LocalMochiTonalSurfaces]) and
- * separate segmented list cards ([LocalMochiSegmentedLists]) as ToGoUni's unified visual baseline.
+ * Selects the best dynamic theme seed ARGB from Android's [WallpaperColors] (`primary`, `secondary`,
+ * `tertiary`), preferring the first candidate with clear chromaticity (`saturation >= 0.12f` and
+ * `value in 0.12f..0.96f`) so bright/white-background wallpapers pick their actual accent hue
+ * instead of washing out to neutral grey. Falls back to the highest-chroma non-achromatic
+ * wallpaper candidate, and finally to [systemMonetArgb] (`android.R.color.system_accent1_500`)
+ * when wallpaper colors are unavailable or completely achromatic.
+ */
+fun selectTguWallpaperSeedArgb(
+  primaryArgb: Int?,
+  secondaryArgb: Int?,
+  tertiaryArgb: Int?,
+  systemMonetArgb: Int?,
+): Int? {
+  val candidates = listOfNotNull(primaryArgb, secondaryArgb, tertiaryArgb)
+    .map { it or 0xFF000000.toInt() }
+  if (candidates.isNotEmpty()) {
+    fun rgbSaturationAndValue(argb: Int): Pair<Float, Float> {
+      val r = (argb ushr 16) and 0xFF
+      val g = (argb ushr 8) and 0xFF
+      val b = argb and 0xFF
+      val max = maxOf(r, g, b)
+      val min = minOf(r, g, b)
+      val value = max / 255f
+      val sat = if (max == 0) 0f else (max - min).toFloat() / max.toFloat()
+      return sat to value
+    }
+
+    val expressive = candidates.firstOrNull { argb ->
+      val (sat, value) = rgbSaturationAndValue(argb)
+      sat >= 0.12f && value in 0.12f..0.96f
+    }
+    if (expressive != null) return expressive
+
+    val bestChromatic = candidates
+      .map { argb -> argb to rgbSaturationAndValue(argb) }
+      .filter { (_, sv) -> sv.first >= 0.05f && sv.second >= 0.06f }
+      .maxByOrNull { (_, sv) -> sv.first * sv.second }
+      ?.first
+    if (bestChromatic != null) return bestChromatic
+  }
+  return systemMonetArgb?.let { it or 0xFF000000.toInt() }
+}
+
+private fun readSystemMonetAccentArgb(context: Context): Int? =
+  runCatching { context.getColor(android.R.color.system_accent1_500) }.getOrNull()
+
+private fun readSystemWallpaperColors(context: Context): WallpaperColors? =
+  runCatching {
+    WallpaperManager.getInstance(context)?.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+  }.getOrNull()
+
+private fun resolveSeedColorFrom(
+  wallpaperColors: WallpaperColors?,
+  systemMonetArgb: Int?,
+): Color {
+  val argb = selectTguWallpaperSeedArgb(
+    primaryArgb = wallpaperColors?.primaryColor?.toArgb(),
+    secondaryArgb = wallpaperColors?.secondaryColor?.toArgb(),
+    tertiaryArgb = wallpaperColors?.tertiaryColor?.toArgb(),
+    systemMonetArgb = systemMonetArgb,
+  )
+  return if (argb != null) Color(argb) else DefaultKeyColor
+}
+
+/**
+ * Resolves the live dynamic seed color by preferring [WallpaperManager.getWallpaperColors]
+ * (`FLAG_SYSTEM`, permission-free on API 27+) and falling back to Android's system Monet accent
+ * (`system_accent1_500`) and Mochi's [DefaultKeyColor]. Re-reads on both
+ * [WallpaperManager.OnColorsChangedListener] callbacks and `ON_RESUME` so wallpaper updates on
+ * OEM ROMs take effect immediately without recreating the process.
+ */
+@Composable
+private fun rememberTguDynamicSeedColor(): Color {
+  val context = LocalContext.current
+  val uiMode = LocalConfiguration.current.uiMode
+  val lifecycleOwner = LocalLifecycleOwner.current
+  var refreshTick by remember { mutableIntStateOf(0) }
+  var liveWallpaperColors by remember(context) {
+    mutableStateOf(readSystemWallpaperColors(context))
+  }
+
+  DisposableEffect(context, lifecycleOwner) {
+    val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
+    val handler = Handler(Looper.getMainLooper())
+    val colorsListener = WallpaperManager.OnColorsChangedListener { colors, which ->
+      if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
+        liveWallpaperColors = colors ?: readSystemWallpaperColors(context)
+        refreshTick++
+      }
+    }
+    runCatching { wm?.addOnColorsChangedListener(colorsListener, handler) }
+
+    val lifecycleObserver = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        liveWallpaperColors = readSystemWallpaperColors(context)
+        refreshTick++
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+      runCatching { wm?.removeOnColorsChangedListener(colorsListener) }
+    }
+  }
+
+  val monetArgb = remember(context, uiMode, refreshTick) {
+    readSystemMonetAccentArgb(context)
+  }
+  return remember(liveWallpaperColors, monetArgb) {
+    resolveSeedColorFrom(liveWallpaperColors, monetArgb)
+  }
+}
+
+/**
+ * Global Mochi 0.8.5 appearance specification shared across all Activities via [TguMochiRoot].
+ * Defaults enable Material 3 Expressive (`SPEC_2025`) tonal surfaces ([LocalMochiTonalSurfaces])
+ * and separate segmented list cards ([LocalMochiSegmentedLists]) as ToGoUni's unified visual
+ * baseline.
  */
 data class TguMochiAppearanceConfig(
   val tonalSurfaces: Boolean = true,
@@ -220,11 +353,12 @@ val TguDefaultMochiAppearance = TguMochiAppearanceConfig(
 )
 
 /**
- * Unified ToGoUni × Mochi 0.8.1 application root theme.
- * Mount once at the root of each Activity: manages Monet dynamic colors, optional AMOLED pure-black
- * canvas, WCAG dark-container normalization, light-mode tonal surfaces, separate segmented lists,
- * 3-tier graphics/liquid-glass mapping, circular theme reveal transitions, Lucide icon provider,
- * system bar contrast, and Mochi overscroll physics.
+ * Unified ToGoUni × Mochi 0.8.5 application root theme.
+ * Mount once at the root of each Activity: resolves live home-screen wallpaper colors (with
+ * system Monet fallback) through Mochi 0.8.5's `SPEC_2025` [generateColorScheme] pipeline with
+ * `tonalSurfaces`, manages optional AMOLED pure-black canvas, WCAG dark-container normalization,
+ * separate segmented lists, 3-tier graphics/liquid-glass mapping, circular theme reveal
+ * transitions, Lucide icon provider, system bar contrast, and Mochi overscroll physics.
  */
 @Composable
 fun TguMochiRoot(
@@ -245,7 +379,19 @@ fun TguMochiRoot(
     }
   }
 
-  val rawDynamic = dynamicMochiColorScheme(dark = effectiveDark, pureBlackDark = pureBlackDark)
+  val seedColor = rememberTguDynamicSeedColor()
+  val lookColors = remember(seedColor, appearance.tonalSurfaces) {
+    MochiLookColors.seed(
+      seedColor,
+      PaletteStyle.TonalSpot,
+      0.0,
+      appearance.tonalSurfaces,
+    )
+  }
+  val rawDynamic = lookColors.colorScheme(
+    isDark = effectiveDark,
+    pureBlackDark = pureBlackDark,
+  )
   val normalizedScheme = remember(rawDynamic) {
     if (rawDynamic.isDark) normalizeDarkDynamicMochiColorScheme(rawDynamic) else rawDynamic
   }

@@ -23,6 +23,7 @@ import com.togouni.core.designsystem.theme.resolveTguMochiGraphicsLevel
 import com.togouni.core.designsystem.theme.resolveTguMochiMaterials
 import com.togouni.core.designsystem.theme.resolveTguMochiReduceMotion
 import com.togouni.core.designsystem.theme.resolveTguMochiShadows
+import com.togouni.core.designsystem.theme.selectTguWallpaperSeedArgb
 import com.togouni.core.designsystem.theme.tguContrastRatio
 import com.togouni.core.model.CampusConnectorId
 import org.junit.Assert.assertEquals
@@ -35,6 +36,7 @@ import ui.feice.mochi.navigation.MochiPageTransition
 import ui.feice.mochi.theme.MochiGlassStyle
 import ui.feice.mochi.theme.MochiGraphicsLevel
 import ui.feice.mochi.theme.MochiShadows
+import ui.feice.mochi.theme.PaletteStyle
 import ui.feice.mochi.theme.darkColorScheme
 import ui.feice.mochi.theme.lightColorScheme
 
@@ -317,6 +319,67 @@ class TguMochiFoundationTest {
     )
     assertTrue(segmentedLeadingBudget in 120.dp..176.dp)
     assertTrue(groupedLeadingBudget in 120.dp..176.dp)
+  }
+
+  @Test
+  fun selectTguWallpaperSeedArgb_prefersExpressiveWallpaperAndProducesTonalSpec2025() {
+    val monetGold = 0xFF8A6218.toInt()
+    val pink = 0xFFE8A4C4.toInt()
+    val navy = 0xFF2C3E7A.toInt()
+    val nearWhite = 0xFFECEAEF.toInt()
+    val neutralGrey = 0xFF888888.toInt()
+
+    // Expressive primary wallpaper color wins immediately over stale OEM Monet gold.
+    assertEquals(
+      navy,
+      selectTguWallpaperSeedArgb(
+        primaryArgb = navy,
+        secondaryArgb = pink,
+        tertiaryArgb = null,
+        systemMonetArgb = monetGold,
+      ),
+    )
+
+    // Light/white-background wallpaper skips near-white primary and picks true chromatic secondary.
+    assertEquals(
+      pink,
+      selectTguWallpaperSeedArgb(
+        primaryArgb = nearWhite,
+        secondaryArgb = pink,
+        tertiaryArgb = navy,
+        systemMonetArgb = monetGold,
+      ),
+    )
+
+    // Fully achromatic or missing wallpaper colors cleanly fall back to system Monet accent.
+    assertEquals(
+      monetGold,
+      selectTguWallpaperSeedArgb(
+        primaryArgb = nearWhite,
+        secondaryArgb = neutralGrey,
+        tertiaryArgb = 0xFF101010.toInt(),
+        systemMonetArgb = monetGold,
+      ),
+    )
+    assertEquals(
+      monetGold,
+      selectTguWallpaperSeedArgb(
+        primaryArgb = null,
+        secondaryArgb = null,
+        tertiaryArgb = null,
+        systemMonetArgb = monetGold,
+      ),
+    )
+
+    // Mochi 0.8.5 SPEC_2025 lightColorScheme keeps light surfaceBright tinted (never stark #FFFFFF)
+    // and distinct from surfaceContainer.
+    val lightTonal = lightColorScheme(
+      Color(pink),
+      PaletteStyle.TonalSpot,
+    )
+    assertFalse(lightTonal.surfaceBright == Color.White)
+    assertFalse(lightTonal.surfaceBright == lightTonal.surfaceContainer)
+    assertTrue(lightTonal.surfaceBright.luminance() > lightTonal.surfaceContainer.luminance())
   }
 
   @Test

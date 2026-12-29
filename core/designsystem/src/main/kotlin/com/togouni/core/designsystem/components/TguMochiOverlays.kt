@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
@@ -51,6 +52,7 @@ import ui.feice.mochi.basic.MochiSheetScaffold
 import ui.feice.mochi.basic.MochiSheetState
 import ui.feice.mochi.basic.rememberMochiSheetState
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
+import ui.feice.mochi.list.LocalMochiListItemSpacing
 import ui.feice.mochi.navigation.MochiNavigator
 
 /**
@@ -384,6 +386,7 @@ fun TguMochiLazySheet(
   detents: List<MochiSheetDetent> = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
   initialDetent: MochiSheetDetent = detents.firstOrNull() ?: MochiSheetDetent.Large,
   listState: LazyListState = rememberLazyListState(),
+  itemSpacing: Dp = 12.dp,
   actions: (@Composable () -> Unit)? = null,
   onHidden: () -> Unit = {},
   reopenKey: Any? = null,
@@ -399,21 +402,24 @@ fun TguMochiLazySheet(
     onHidden = onHidden,
     reopenKey = reopenKey,
   ) { dismissSheet ->
-    MochiLazySheetScaffold(
-      header = {
-        MochiSheetHeader(
-          title = title,
-          navigationIcon = {
-            MochiBarIconButton(onClick = dismissSheet) {
-              TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
-            }
-          },
-          actions = actions,
-        )
-      },
-      listState = listState,
-      content = content,
-    )
+    CompositionLocalProvider(LocalMochiListItemSpacing provides itemSpacing) {
+      MochiLazySheetScaffold(
+        header = {
+          MochiSheetHeader(
+            title = title,
+            navigationIcon = {
+              MochiBarIconButton(onClick = dismissSheet) {
+                TguIcon(name = TguIconNames.CLOSE, contentDescription = "关闭")
+              }
+            },
+            actions = actions,
+          )
+        },
+        listState = listState,
+        verticalArrangement = Arrangement.spacedBy(itemSpacing),
+        content = content,
+      )
+    }
   }
 }
 

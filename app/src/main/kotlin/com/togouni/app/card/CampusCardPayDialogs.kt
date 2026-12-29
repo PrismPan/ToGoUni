@@ -42,6 +42,7 @@ import com.togouni.app.hub.ElectricityPayStage
 import com.togouni.connector.wxykt.WxyktClient
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
@@ -68,7 +69,7 @@ import ui.feice.mochi.theme.MochiTheme
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DirectCardElectricityDialog(
-  savedElectricity: SavedElectricityState,
+  savedElectricity: SavedElectricityState?,
   wallet: WalletSnapshot?,
   rechargeAmountDraft: String,
   onAmountDraftChange: (String) -> Unit,
@@ -83,13 +84,14 @@ internal fun DirectCardElectricityDialog(
   val validAmt = WxyktClient.parseValidatedAmountYuan(rechargeAmountDraft) != null
   val spendableFen = wallet?.totalAssets?.fen
 
-  TguMochiSheet(
-    visible = true,
-    title = "校园卡余额直扣电费",
+  TguMochiPayloadSheet(
+    value = savedElectricity,
+    title = { "校园卡余额直扣电费" },
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
     initialDetent = MochiSheetDetent.Medium,
-  ) {
+  ) { activeElectricity ->
+    val savedElectricity = activeElectricity
     Column(
       modifier = Modifier.fillMaxWidth(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -164,6 +166,7 @@ internal fun DirectCardElectricityDialog(
 
 @Composable
 internal fun NativeElectricityPinDialog(
+  visible: Boolean,
   payFlow: ElectricityPayFlowState,
   isBiometricCardPinEnabled: Boolean,
   biometricSupported: Boolean,
@@ -176,14 +179,19 @@ internal fun NativeElectricityPinDialog(
   onRechargeElectricity: (String) -> Unit,
 ) {
   val context = LocalContext.current
-  var cardPinDraft by remember(payFlow.amountYuan, payFlow.roomLabel, payFlow.isAlipayBridge) {
+  var retainedPayFlow by remember { mutableStateOf(payFlow) }
+  if (visible) {
+    retainedPayFlow = payFlow
+  }
+  val activePayFlow = if (visible) payFlow else retainedPayFlow
+  var cardPinDraft by remember(visible, activePayFlow.amountYuan, activePayFlow.roomLabel, activePayFlow.isAlipayBridge) {
     mutableStateOf("")
   }
-  var optInBiometric by remember(payFlow.roomLabel, isBiometricCardPinEnabled) {
+  var optInBiometric by remember(visible, activePayFlow.roomLabel, isBiometricCardPinEnabled) {
     mutableStateOf(false)
   }
-  var editingAmount by remember(payFlow.amountYuan) { mutableStateOf(false) }
-  var customAmountDraft by remember(payFlow.amountYuan) { mutableStateOf(payFlow.amountYuan) }
+  var editingAmount by remember(visible, activePayFlow.amountYuan) { mutableStateOf(false) }
+  var customAmountDraft by remember(visible, activePayFlow.amountYuan) { mutableStateOf(activePayFlow.amountYuan) }
   var activeBiometricSignal by remember { mutableStateOf<CancellationSignal?>(null) }
 
   DisposableEffect(Unit) {
@@ -194,26 +202,36 @@ internal fun NativeElectricityPinDialog(
     }
   }
 
-  LaunchedEffect(payFlow.errorMessage) {
-    if (!payFlow.errorMessage.isNullOrBlank()) {
+  LaunchedEffect(visible) {
+    if (!visible) {
+      activeBiometricSignal?.cancel()
+      activeBiometricSignal = null
+      cardPinDraft = ""
+      editingAmount = false
+    }
+  }
+
+  LaunchedEffect(visible, payFlow.errorMessage) {
+    if (visible && !payFlow.errorMessage.isNullOrBlank()) {
       cardPinDraft = ""
     }
   }
-  LaunchedEffect(payFlow.isBiometricPromptPending) {
-    if (payFlow.isBiometricPromptPending) {
+  LaunchedEffect(visible, payFlow.isBiometricPromptPending) {
+    if (visible && payFlow.isBiometricPromptPending) {
       onConsumeBiometricPromptPending()
     }
   }
 
-  val isSubmitting = payFlow.stage == ElectricityPayStage.SUBMITTING_PIN
-  val hasUnappliedAmountEdit = editingAmount && customAmountDraft.trim() != payFlow.amountYuan
+  val isSubmitting = activePayFlow.stage == ElectricityPayStage.SUBMITTING_PIN
+  val hasUnappliedAmountEdit = editingAmount && customAmountDraft.trim() != activePayFlow.amountYuan
 
   fun launchBiometricPrompt() {
+    if (!visible) return
     activeBiometricSignal?.cancel()
     activeBiometricSignal = TguBiometricAuth.authenticate(
       context = context,
-      title = "验证支付宿舍电费 ¥${payFlow.amountYuan}",
-      subtitle = cleanCampusPrefix(payFlow.roomLabel),
+      title = "验证支付宿舍电费 ¥${activePayFlow.amountYuan}",
+      subtitle = cleanCampusPrefix(activePayFlow.roomLabel),
       onSuccess = {
         activeBiometricSignal = null
         onSubmitBiometricPay()
@@ -229,13 +247,20 @@ internal fun NativeElectricityPinDialog(
   }
 
   TguMochiSheet(
-    visible = true,
-    title = "支付电费 ¥${payFlow.amountYuan}",
+    visible = visible,
+    title = "支付电费 ¥${activePayFlow.amountYuan}",
     onDismiss = {
       if (!isSubmitting) {
+        activeBiometricSignal?.cancel()
+        activeBiometricSignal = null
         cardPinDraft = ""
         onCancelPayFlow()
       }
+    },
+    onHidden = {
+      activeBiometricSignal?.cancel()
+      activeBiometricSignal = null
+      cardPinDraft = ""
     },
     detents = listOf(MochiSheetDetent.Large),
     initialDetent = MochiSheetDetent.Large,
@@ -248,6 +273,7 @@ internal fun NativeElectricityPinDialog(
       }
     },
   ) {
+    val payFlow = activePayFlow
     Column(
       modifier = Modifier.fillMaxWidth(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -497,30 +523,30 @@ internal fun NativeElectricityPinDialog(
 
 @Composable
 internal fun ElectricityDiagReportDialog(
-  diagReport: String,
+  diagReport: String?,
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  var diagCopied by remember(diagReport) { mutableStateOf(false) }
-  val lines = remember(diagReport) { diagReport.lines().toImmutableList() }
 
-  TguMochiSheet(
-    visible = true,
-    title = "卡账户协议诊断报告",
+  TguMochiPayloadSheet(
+    value = diagReport,
+    title = { "卡账户协议诊断报告" },
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
     initialDetent = MochiSheetDetent.Large,
-    actions = {
+    actions = { report ->
+      var diagCopied by remember(report) { mutableStateOf(false) }
       MochiBarButton(
         text = if (diagCopied) "已复制" else "复制",
         onClick = {
           val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-          cm?.setPrimaryClip(ClipData.newPlainText("ToGoUni WXYKT Diag", diagReport))
+          cm?.setPrimaryClip(ClipData.newPlainText("ToGoUni WXYKT Diag", report))
           diagCopied = true
         },
       )
     },
-  ) {
+  ) { report ->
+    val lines = remember(report) { report.lines().toImmutableList() }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Text(
         text = "已自动撤销全部 0.01 元测试单并隐藏令牌与卡号。点击右上角「一键复制」发给开发者即可定位根因。",

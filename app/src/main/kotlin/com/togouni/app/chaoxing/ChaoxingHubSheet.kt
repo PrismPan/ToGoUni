@@ -476,18 +476,14 @@ fun ChaoxingHubSheetContent(
     }
   }
 
-  codeSignInTarget?.let { target ->
-    if (v16Actions != null) {
-      ChaoxingCodeSignInDialog(
-        target = target,
-        onDismiss = { codeSignInTarget = null },
-        onSubmit = { code ->
-          codeSignInTarget = null
-          v16Actions.onSubmitCodeSignIn(target.activeId, code)
-        },
-      )
-    }
-  }
+  ChaoxingCodeSignInDialog(
+    target = codeSignInTarget?.takeIf { v16Actions != null },
+    onDismiss = { codeSignInTarget = null },
+    onSubmit = { activeId, code ->
+      codeSignInTarget = null
+      v16Actions?.onSubmitCodeSignIn(activeId, code)
+    },
+  )
 
   TguMochiPayloadSheet(
     value = diagReport,

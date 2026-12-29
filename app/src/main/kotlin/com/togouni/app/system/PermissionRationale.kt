@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.togouni.core.designsystem.components.TguMochiDialog
 import com.togouni.core.designsystem.icons.TguIconNames
@@ -70,14 +74,19 @@ enum class TguPermissionRequest(
 
 @Composable
 fun PermissionRationaleDialog(
-  request: TguPermissionRequest,
+  request: TguPermissionRequest?,
   onConfirm: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  var retained by remember { mutableStateOf<TguPermissionRequest?>(null) }
+  if (request != null) {
+    retained = request
+  }
+  val active = retained
   TguMochiDialog(
-    visible = true,
-    title = request.title,
-    message = request.rationale,
+    visible = request != null,
+    title = active?.title.orEmpty(),
+    message = active?.rationale,
     onDismissRequest = onDismiss,
     actions = persistentListOf(
       MochiDialogAction(label = "暂不授权", role = MochiDialogActionRole.Cancel, onClick = onDismiss),

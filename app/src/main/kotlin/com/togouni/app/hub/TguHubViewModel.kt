@@ -1197,8 +1197,8 @@ class TguHubViewModel(
 
   fun refreshUjingCurrentTab() = ujingDelegate.refreshCurrentTab()
 
-  fun ensureUjingCampusRadarLoaded(force: Boolean = false) =
-    ujingDelegate.ensureCampusRadarLoaded(force)
+  fun ensureUjingCampusRadarLoaded() =
+    ujingDelegate.ensureCampusRadarLoaded()
 
   fun refreshUjingCategoryOrders(category: UjingServiceCategory) =
     ujingDelegate.refreshCategoryOrders(category)

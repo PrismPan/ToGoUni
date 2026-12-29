@@ -65,6 +65,7 @@ import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
 import com.togouni.core.designsystem.components.tguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiStatusChip
@@ -94,7 +95,7 @@ import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.theme.MochiTheme
@@ -186,7 +187,7 @@ internal fun ParcelWaybillTab(
     item(key = "waybill_action_bar") {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (hubState.isRefreshingAllWaybills) {
-          MochiWavyProgressBar(
+          M3WavyProgressBar(
             progress = null,
             active = true,
             strokeWidth = 2.5.dp,
@@ -403,16 +404,14 @@ internal fun ParcelWaybillTab(
     }
   }
 
-  if (selectedWaybill != null) {
-    ParcelWaybillDetailSheet(
-      waybill = selectedWaybill,
-      isRefreshing = selectedWaybill.waybillNumber in hubState.refreshingWaybills,
-      feedback = hubState.waybillFeedback[selectedWaybill.waybillNumber],
-      actions = actions,
-      onShowBanner = onShowBanner,
-      onDismiss = { selectedWaybillNumber = null },
-    )
-  }
+  ParcelWaybillDetailSheet(
+    waybill = selectedWaybill,
+    refreshingWaybills = hubState.refreshingWaybills,
+    waybillFeedback = hubState.waybillFeedback,
+    actions = actions,
+    onShowBanner = onShowBanner,
+    onDismiss = { selectedWaybillNumber = null },
+  )
 
   ParcelWaybillSilentExtractor(
     activeRequest = hubState.pendingWebTrackQueue.firstOrNull(),
@@ -423,66 +422,21 @@ internal fun ParcelWaybillTab(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ParcelWaybillDetailSheet(
-  waybill: ParcelWaybill,
-  isRefreshing: Boolean,
-  feedback: WaybillTrackFeedback?,
+  waybill: ParcelWaybill?,
+  refreshingWaybills: Set<String>,
+  waybillFeedback: Map<String, WaybillTrackFeedback>,
   actions: TguParcelActions,
   onShowBanner: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
   val view = LocalView.current
+  var showCarrierPicker by remember(waybill?.waybillNumber) { mutableStateOf(false) }
+  var pendingDeleteWaybillNo by remember { mutableStateOf<String?>(null) }
 
-  val events = remember(waybill.eventsJson) {
-    ParcelTrackingParser.decodeEvents(waybill.eventsJson)
-      .filterNot { ParcelTrackingParser.isNoResultPlaceholder(it.description) }
-  }
-  val displayStatus = remember(waybill.status, waybill.eventsJson, waybill.isArchived) {
-    resolveDisplayStatus(waybill)
-  }
-  val arrivalCandidate = remember(waybill, events) {
-    ParcelTrackingParser.extractArrivalPickupCandidate(waybill, events)
-  }
-  val webFallbacks = remember(waybill.waybillNumber, waybill.carrier) {
-    ParcelTrackingParser.buildWebFallbackUrls(waybill.waybillNumber, waybill.carrier)
-  }
-
-  var showCarrierPicker by remember(waybill.waybillNumber) { mutableStateOf(false) }
-  var phoneLast4Input by remember(waybill.waybillNumber) { mutableStateOf("") }
-  var showPhoneInput by remember(waybill.waybillNumber) {
-    mutableStateOf(
-      feedback?.needsPhoneLast4 == true ||
-        (ParcelTrackingParser.commonlyRequiresPhoneLast4(waybill.carrier) && events.isEmpty()),
-    )
-  }
-  var showDeleteConfirm by remember(waybill.waybillNumber) { mutableStateOf(false) }
-
-  LaunchedEffect(feedback?.needsPhoneLast4) {
-    if (feedback?.needsPhoneLast4 == true) {
-      showPhoneInput = true
-    }
-  }
-
-  val openTrackingWeb: (label: String, url: String) -> Unit = { label, url ->
-    val intent = ParcelWebIdentityActivity.createIntent(
-      context = context,
-      title = "${waybill.carrier.displayName} $label",
-      url = url,
-      antiScreenshot = false,
-      boostBrightness = false,
-    )
-    val launched = runCatching {
-      context.startActivity(intent)
-      true
-    }.getOrDefault(false)
-    if (!launched) {
-      onShowBanner("无法打开内置查件页，请重试")
-    }
-  }
-
-  TguMochiSheet(
-    visible = true,
-    title = waybill.carrier.displayName,
+  TguMochiPayloadSheet(
+    value = waybill,
+    title = { it.carrier.displayName },
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
     initialDetent = MochiSheetDetent.Large,
@@ -492,13 +446,59 @@ private fun ParcelWaybillDetailSheet(
         onClick = { showCarrierPicker = !showCarrierPicker },
       )
     },
-  ) {
+  ) { activeWaybill ->
+    val isRefreshing = activeWaybill.waybillNumber in refreshingWaybills
+    val feedback = waybillFeedback[activeWaybill.waybillNumber]
+    val events = remember(activeWaybill.eventsJson) {
+      ParcelTrackingParser.decodeEvents(activeWaybill.eventsJson)
+        .filterNot { ParcelTrackingParser.isNoResultPlaceholder(it.description) }
+    }
+    val displayStatus = remember(activeWaybill.status, activeWaybill.eventsJson, activeWaybill.isArchived) {
+      resolveDisplayStatus(activeWaybill)
+    }
+    val arrivalCandidate = remember(activeWaybill, events) {
+      ParcelTrackingParser.extractArrivalPickupCandidate(activeWaybill, events)
+    }
+    val webFallbacks = remember(activeWaybill.waybillNumber, activeWaybill.carrier) {
+      ParcelTrackingParser.buildWebFallbackUrls(activeWaybill.waybillNumber, activeWaybill.carrier)
+    }
+    var phoneLast4Input by remember(activeWaybill.waybillNumber) { mutableStateOf("") }
+    var showPhoneInput by remember(activeWaybill.waybillNumber) {
+      mutableStateOf(
+        feedback?.needsPhoneLast4 == true ||
+          (ParcelTrackingParser.commonlyRequiresPhoneLast4(activeWaybill.carrier) && events.isEmpty()),
+      )
+    }
+
+    LaunchedEffect(feedback?.needsPhoneLast4) {
+      if (feedback?.needsPhoneLast4 == true) {
+        showPhoneInput = true
+      }
+    }
+
+    val openTrackingWeb: (label: String, url: String) -> Unit = { label, url ->
+      val intent = ParcelWebIdentityActivity.createIntent(
+        context = context,
+        title = "${activeWaybill.carrier.displayName} $label",
+        url = url,
+        antiScreenshot = false,
+        boostBrightness = false,
+      )
+      val launched = runCatching {
+        context.startActivity(intent)
+        true
+      }.getOrDefault(false)
+      if (!launched) {
+        onShowBanner("无法打开内置查件页，请重试")
+      }
+    }
+    val waybill = activeWaybill
     Column(
       modifier = Modifier.fillMaxWidth(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       if (isRefreshing) {
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
           progress = null,
           active = true,
           strokeWidth = 2.5.dp,
@@ -629,7 +629,7 @@ private fun ParcelWaybillDetailSheet(
               MochiIconButton(
                 onClick = {
                   view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                  showDeleteConfirm = true
+                  pendingDeleteWaybillNo = waybill.waybillNumber
                 },
                 size = MochiButtonDefaults.IconSizeSmall,
                 style = MochiButtonStyle.Text,
@@ -801,17 +801,20 @@ private fun ParcelWaybillDetailSheet(
   }
 
   TguMochiConfirmDialog(
-    visible = showDeleteConfirm,
+    visible = pendingDeleteWaybillNo != null,
     title = "删除该运单记录？",
     message = "将从本地列表中移除该运单及其缓存轨迹（不影响取件码看板中已添加的取件码）。",
     confirmLabel = "确认删除",
     destructive = true,
     onConfirm = {
-      showDeleteConfirm = false
-      actions.onDeleteWaybill(waybill.waybillNumber)
+      val targetNo = pendingDeleteWaybillNo
+      pendingDeleteWaybillNo = null
+      if (targetNo != null) {
+        actions.onDeleteWaybill(targetNo)
+      }
       onDismiss()
     },
-    onDismissRequest = { showDeleteConfirm = false },
+    onDismissRequest = { pendingDeleteWaybillNo = null },
   )
 }
 
@@ -897,11 +900,12 @@ private fun WaybillTimelineRow(
 
 @Composable
 internal fun AddWaybillDialog(
+  visible: Boolean,
   onDismiss: () -> Unit,
   onSubmit: (rawInput: String, label: String) -> Unit,
 ) {
-  var rawInput by remember { mutableStateOf("") }
-  var label by remember { mutableStateOf("") }
+  var rawInput by remember(visible) { mutableStateOf("") }
+  var label by remember(visible) { mutableStateOf("") }
 
   val previewCarrier = remember(rawInput, label) {
     val no = ParcelPickupParser.extractWaybillNumber(rawInput)
@@ -909,7 +913,7 @@ internal fun AddWaybillDialog(
   }
 
   TguMochiSheet(
-    visible = true,
+    visible = visible,
     title = "添加运单号",
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium),

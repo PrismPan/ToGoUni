@@ -76,7 +76,7 @@ import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import ui.feice.mochi.shape.MochiCapsule
@@ -721,7 +721,7 @@ internal fun ChaoxingWorkDetailView(
         .align(Alignment.TopCenter)
         .fillMaxWidth(),
     ) {
-      MochiWavyProgressBar(
+      M3WavyProgressBar(
         progress = null,
         active = true,
         strokeWidth = 2.5.dp,

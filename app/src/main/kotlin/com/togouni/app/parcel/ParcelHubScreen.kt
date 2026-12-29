@@ -213,15 +213,14 @@ internal fun ParcelHubContent(
     },
   )
 
-  if (showAddWaybillDialog) {
-    AddWaybillDialog(
-      onDismiss = { showAddWaybillDialog = false },
-      onSubmit = { rawInput, label ->
-        showAddWaybillDialog = false
-        actions.onAddWaybill(rawInput, label)
-      },
-    )
-  }
+  AddWaybillDialog(
+    visible = showAddWaybillDialog,
+    onDismiss = { showAddWaybillDialog = false },
+    onSubmit = { rawInput, label ->
+      showAddWaybillDialog = false
+      actions.onAddWaybill(rawInput, label)
+    },
+  )
 }
 
 @Composable

@@ -50,7 +50,7 @@ import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -135,7 +135,7 @@ internal fun ChaoxingSignInTab(
 
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (expansion.signInLoading) {
-          MochiWavyProgressBar(
+          M3WavyProgressBar(
             progress = null,
             active = true,
             strokeWidth = 2.dp,
@@ -459,7 +459,7 @@ private fun ChaoxingSignInDetailSheet(
       )
 
       if (detailLoading) {
-        MochiWavyProgressBar(
+        M3WavyProgressBar(
           progress = null,
           active = true,
           strokeWidth = 2.dp,

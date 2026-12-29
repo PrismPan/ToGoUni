@@ -6,11 +6,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,12 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.togouni.core.designsystem.components.TguMochiLazySheet
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
-import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.tguMochiListSection
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.model.MoneyFen
@@ -38,19 +36,16 @@ import com.togouni.core.model.UjingStoreSummary
 import com.togouni.core.model.UjingTrackMode
 import com.togouni.core.model.UjingWashMode
 import kotlinx.coroutines.delay
-import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiHorizontalDivider
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.list.MochiListLeadingStyle
-import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.theme.MochiTheme
 import java.util.Locale
 
@@ -504,23 +499,23 @@ internal fun UjingWasherPageContent(
     onRefresh = { onRefreshCategoryOrders(UjingServiceCategory.WASHER) },
   )
 
-  if (showWasherStorePicker) {
-    UjingWasherStorePickerSheet(
-      uiState = uiState,
-      storeKeyword = storeKeyword,
-      onKeywordChange = { storeKeyword = it },
-      onSearchStores = onSearchStores,
-      onSelectStore = { store ->
-        showWasherStorePicker = false
-        onSelectWasherStore(store)
-      },
-      onDismiss = { showWasherStorePicker = false },
-    )
-  }
+  UjingWasherStorePickerSheet(
+    visible = showWasherStorePicker,
+    uiState = uiState,
+    storeKeyword = storeKeyword,
+    onKeywordChange = { storeKeyword = it },
+    onSearchStores = onSearchStores,
+    onSelectStore = { store ->
+      showWasherStorePicker = false
+      onSelectWasherStore(store)
+    },
+    onDismiss = { showWasherStorePicker = false },
+  )
 }
 
 @Composable
 private fun UjingWasherStorePickerSheet(
+  visible: Boolean,
   uiState: UjingHubState,
   storeKeyword: String,
   onKeywordChange: (String) -> Unit,
@@ -561,118 +556,100 @@ private fun UjingWasherStorePickerSheet(
     }
   }
 
-  TguMochiSheet(
-    visible = true,
+  TguMochiLazySheet(
+    visible = visible,
     title = "选择常用洗衣房",
     onDismiss = onDismiss,
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
     initialDetent = MochiSheetDetent.Large,
-    actions = {
-      if (!uiState.storesLoading) {
-        MochiBarButton(
-          text = "刷新全校",
-          onClick = {
-            onKeywordChange("")
-            onSearchStores("")
-          },
-        )
-      }
-    },
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        MochiSearchBar(
-          query = storeKeyword,
-          onQueryChange = onKeywordChange,
-          placeholder = "搜楼栋（如 东苑1-1-3 / 西苑）",
-          onSearch = { onSearchStores(storeKeyword.trim()) },
-          onCancel = {
-            onKeywordChange("")
-            onSearchStores("")
-          },
-          modifier = Modifier.weight(1f),
-        )
-        MochiButton(
-          onClick = { onSearchStores(storeKeyword.trim()) },
-          enabled = !uiState.storesLoading,
-          style = MochiButtonStyle.Tonal,
+    item(key = "washer_store_search_bar") {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          if (uiState.storesLoading) {
-            MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
-          } else {
-            Text("搜索", maxLines = 1, softWrap = false)
+          MochiSearchBar(
+            query = storeKeyword,
+            onQueryChange = onKeywordChange,
+            placeholder = "搜楼栋（如 东苑1-1-3 / 西苑）",
+            onSearch = { onSearchStores(storeKeyword.trim()) },
+            onCancel = { onKeywordChange("") },
+            modifier = Modifier.weight(1f),
+          )
+          MochiButton(
+            onClick = { onSearchStores(storeKeyword.trim()) },
+            enabled = !uiState.storesLoading,
+            style = MochiButtonStyle.Tonal,
+          ) {
+            if (uiState.storesLoading) {
+              MochiProgressRing(progress = null, size = 16.dp, strokeWidth = 2.dp)
+            } else {
+              Text("搜索", maxLines = 1, softWrap = false)
+            }
           }
         }
+
+        Text(
+          text = when {
+            uiState.storesLoading && uiState.nearStores.isEmpty() -> "正在按需拉取天工大全部楼栋…"
+            uiState.storesLoading -> "正在后台更新全校楼栋（当前 ${filteredStores.size} 个）…"
+            uiState.nearStores.isEmpty() -> "输入楼栋关键词点击「搜索」联网查询"
+            trimmedQuery.isBlank() -> "已聚合天工大全部主体，共 ${filteredStores.size} 个洗衣房"
+            else -> "匹配 ${filteredStores.size} / ${uiState.nearStores.size} 个（点「搜索」联网深搜）"
+          },
+          style = MochiTheme.textStyles.labelSmall,
+          color = MochiTheme.colorScheme.onSurfaceVariant,
+        )
       }
+    }
 
-      Text(
-        text = when {
-          uiState.storesLoading && uiState.nearStores.isEmpty() -> "正在按需拉取天工大全部楼栋…"
-          uiState.storesLoading -> "正在后台更新全校楼栋（当前 ${filteredStores.size} 个）…"
-          uiState.nearStores.isEmpty() -> "点击右上角「刷新全校」拉取全部楼栋"
-          trimmedQuery.isBlank() -> "已聚合天工大全部主体，共 ${filteredStores.size} 个洗衣房"
-          else -> "匹配 ${filteredStores.size} / ${uiState.nearStores.size} 个（点「搜索」联网深搜）"
-        },
-        style = MochiTheme.textStyles.labelSmall,
-        color = MochiTheme.colorScheme.onSurfaceVariant,
-      )
-
-      if (filteredStores.isEmpty()) {
+    if (filteredStores.isEmpty()) {
+      item(key = "washer_store_empty") {
         TguMochiListCard(showDividers = false) {
           TguMochiListRow(
             title = if (uiState.storesLoading) "正在搜索全校洗衣房…" else "未找到匹配洗衣房",
-            subtitle = if (uiState.storesLoading) null else "请点击「搜索」联网查询或右上角「刷新全校」",
+            subtitle = if (uiState.storesLoading) null else "请调整楼栋关键词或点击「搜索」联网查询",
             loading = uiState.storesLoading,
           )
         }
-      } else {
-        TguMochiListCard(showDividers = false) {
-          LazyColumn(
-            modifier = Modifier
-              .fillMaxWidth()
-              .heightIn(max = 380.dp),
-            flingBehavior = MochiScrollDefaults.flingBehavior(),
-          ) {
-            itemsIndexed(filteredStores, key = { _, it -> it.storeId }) { idx, store ->
-              val isPicked = store.storeId == uiState.selectedStoreId
-              val storeIdle = store.totalIdleDevices
-              val storeTotal = store.totalDeviceCount
-              val detailMeta = buildString {
-                if (store.subjectName.isNotBlank()) {
-                  append(store.subjectName.trim())
-                }
-                val tagPart = if (store.deviceTags.isNotEmpty()) {
-                  store.deviceTags.take(2).joinToString(" · ") { "${it.deviceTypeName} ${it.idleCount}/${it.totalCount}" }
-                } else if (store.distanceMeters > 0) {
-                  "约 ${store.distanceMeters}m"
-                } else {
-                  ""
-                }
-                if (tagPart.isNotBlank()) {
-                  if (isNotEmpty()) append(" · ")
-                  append(tagPart)
-                }
+      }
+    } else {
+      tguMochiListSection(key = "washer_store_list") {
+        filteredStores.forEach { store ->
+          row(key = store.storeId) {
+            val isPicked = store.storeId == uiState.selectedStoreId
+            val storeIdle = store.totalIdleDevices
+            val storeTotal = store.totalDeviceCount
+            val detailMeta = buildString {
+              if (store.subjectName.isNotBlank()) {
+                append(store.subjectName.trim())
               }
-              TguMochiListRow(
-                title = store.storeName,
-                subtitle = detailMeta.takeIf { it.isNotBlank() },
-                value = if (storeTotal > 0) "空 $storeIdle/$storeTotal" else "查看",
-                status = if (storeTotal > 0 && storeIdle == 0) {
-                  { TguMochiStatusChip(text = "暂满", tone = TguMochiTone.WARNING) }
-                } else {
-                  null
-                },
-                checked = isPicked,
-                onClick = { onSelectStore(store) },
-              )
-              if (idx < filteredStores.lastIndex) {
-                MochiHorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+              val tagPart = if (store.deviceTags.isNotEmpty()) {
+                store.deviceTags.take(2).joinToString(" · ") { "${it.deviceTypeName} ${it.idleCount}/${it.totalCount}" }
+              } else if (store.distanceMeters > 0) {
+                "约 ${store.distanceMeters}m"
+              } else {
+                ""
+              }
+              if (tagPart.isNotBlank()) {
+                if (isNotEmpty()) append(" · ")
+                append(tagPart)
               }
             }
+            TguMochiListRow(
+              title = store.storeName,
+              subtitle = detailMeta.takeIf { it.isNotBlank() },
+              value = if (storeTotal > 0) "空 $storeIdle/$storeTotal" else "查看",
+              status = if (storeTotal > 0 && storeIdle == 0) {
+                { TguMochiStatusChip(text = "暂满", tone = TguMochiTone.WARNING) }
+              } else {
+                null
+              },
+              checked = isPicked,
+              onClick = { onSelectStore(store) },
+            )
           }
         }
       }

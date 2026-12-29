@@ -52,7 +52,7 @@ import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiSegmentedControl
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.chart.MochiChartPoint
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -64,7 +64,7 @@ private val STATS_CHART_TABS = persistentListOf("月度趋势", "设备占比", 
 
 /**
  * Pure Mochi Ujing 5th Tab ("统计"):
- * - Live wash cycle tracking with [MochiWavyProgressBar] and idle-watch management
+ * - Live wash cycle tracking with [M3WavyProgressBar] and idle-watch management
  * - Spending KPI section & category breakdown
  * - Interactive 3-segment chart card using [TguMochiLineChart], [TguMochiSectorChart], [TguMochiBarChart]
  * - Top machines ranking section
@@ -204,7 +204,7 @@ internal fun UjingStatsAndTrackingPageContent(
                 )
               }
             }
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
               progress = progress.progressFraction.coerceIn(0f, 1f),
               active = !isCompleted,
               color = if (isCompleted) semantic.success else MochiTheme.colorScheme.primary,

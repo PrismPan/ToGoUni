@@ -1294,19 +1294,18 @@ private fun ParcelSecondaryScreen(
         onDismissRequest = { showListenerRationaleDialog = false },
       )
 
-      if (showSyncDiagDialog) {
-        ParcelSilentSyncDiagDialog(
-          onOpenTaobaoPendingPage = {
-            ParcelIdentityLauncher.launchIdentityContainer(
-              context = context,
-              slot = ParcelIdentitySlot.CAINIAO_SECONDARY,
-              antiScreenshot = state.payCodeAntiScreenshot,
-            )
-          },
-          onShowBanner = onShowBanner,
-          onDismiss = { showSyncDiagDialog = false },
-        )
-      }
+      ParcelSilentSyncDiagDialog(
+        visible = showSyncDiagDialog,
+        onOpenTaobaoPendingPage = {
+          ParcelIdentityLauncher.launchIdentityContainer(
+            context = context,
+            slot = ParcelIdentitySlot.CAINIAO_SECONDARY,
+            antiScreenshot = state.payCodeAntiScreenshot,
+          )
+        },
+        onShowBanner = onShowBanner,
+        onDismiss = { showSyncDiagDialog = false },
+      )
 
       TguMochiPayloadSheet(
         value = editingSlot,

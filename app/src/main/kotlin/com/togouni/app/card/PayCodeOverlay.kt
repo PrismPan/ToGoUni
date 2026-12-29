@@ -86,7 +86,7 @@ import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
@@ -655,7 +655,7 @@ private fun PayCodeCountdownSection(
   val secondsRemaining = interval - (elapsedSec % interval)
   val intervalFloat = interval.toFloat()
 
-  MochiWavyProgressBar(
+  M3WavyProgressBar(
     progress = (secondsRemaining / intervalFloat).coerceIn(0f, 1f),
     active = false,
     amplitude = 0.dp,

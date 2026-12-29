@@ -24,7 +24,7 @@ import com.togouni.core.designsystem.motion.TguMochiNumericText
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.designsystem.motion.tguMochiPressDeform
 import com.togouni.core.designsystem.theme.tguSemanticColors
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import ui.feice.mochi.theme.MochiTheme
 
@@ -115,7 +115,7 @@ fun TguMochiStatusChip(
  * Unboxed Mochi hero readout stage rendered directly on `groupedBackground`.
  * Shared across the Home tab and all five secondary campus workbenches:
  * 1 contextual eyebrow chip + 1 tabular primary readout + 1 concise fact line +
- * optional live [MochiWavyProgressBar] + 1 subtle footnote + optional action bar.
+ * optional live [M3WavyProgressBar] + 1 subtle footnote + optional action bar.
  */
 @Composable
 fun TguMochiHeroStage(
@@ -187,7 +187,7 @@ fun TguMochiHeroStage(
       )
     }
     if (progress != null) {
-      MochiWavyProgressBar(
+      M3WavyProgressBar(
         progress = progress.coerceIn(0f, 1f),
         modifier = Modifier
           .fillMaxWidth(0.68f)
@@ -265,7 +265,7 @@ fun TguMochiSheetHeroStage(
       minFontScale = 0.72f,
     )
     if (progress != null) {
-      MochiWavyProgressBar(
+      M3WavyProgressBar(
         progress = progress.coerceIn(0f, 1f),
         modifier = Modifier
           .fillMaxWidth(0.72f)

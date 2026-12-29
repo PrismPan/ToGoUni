@@ -69,7 +69,7 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSwitch
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -473,7 +473,7 @@ private fun InlineLiveWebCodeCard(
               )
             }
             if (progress in 1..99) {
-              MochiWavyProgressBar(
+              M3WavyProgressBar(
                 progress = progress / 100f,
                 active = false,
                 amplitude = 0.dp,

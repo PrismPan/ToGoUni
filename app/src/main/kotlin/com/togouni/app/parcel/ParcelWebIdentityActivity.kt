@@ -66,7 +66,7 @@ import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiLogView
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiToastHost
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.basic.rememberMochiToastState
 import ui.feice.mochi.navigation.MochiBackButton
@@ -606,7 +606,7 @@ private fun ParcelWebIdentityContent(
           )
         }
         if (progress in 1..99) {
-          MochiWavyProgressBar(
+          M3WavyProgressBar(
             progress = progress / 100f,
             active = false,
             amplitude = 0.dp,
@@ -621,8 +621,19 @@ private fun ParcelWebIdentityContent(
     MochiToastHost(toastState)
   }
 
-  if (showDiagDialog) {
-    val lines = listOf(
+  val diagLines = remember(
+    showDiagDialog,
+    currentPath,
+    progress,
+    domSummary,
+    shimJs,
+    docStartInstalled,
+    blockedSchemeCount,
+    lastHttpError,
+    lastPageError,
+    lastJsError,
+  ) {
+    listOf(
       "当前路径：${currentPath.ifBlank { "未知" }}",
       "加载进度：$progress%",
       "DOM 状态：$domSummary",
@@ -632,19 +643,19 @@ private fun ParcelWebIdentityContent(
       "最近页面错误：$lastPageError",
       "最近脚本异常：$lastJsError",
     ).toImmutableList()
-    TguMochiSheet(
-      visible = true,
-      title = "页面状态诊断（脱敏）",
-      onDismiss = { showDiagDialog = false },
-      detents = listOf(MochiSheetDetent.Medium),
-      initialDetent = MochiSheetDetent.Medium,
-    ) {
-      MochiLogView(
-        lines = lines,
-        modifier = Modifier
-          .fillMaxWidth()
-          .heightIn(min = 160.dp, max = 320.dp),
-      )
-    }
+  }
+  TguMochiSheet(
+    visible = showDiagDialog,
+    title = "页面状态诊断（脱敏）",
+    onDismiss = { showDiagDialog = false },
+    detents = listOf(MochiSheetDetent.Medium),
+    initialDetent = MochiSheetDetent.Medium,
+  ) {
+    MochiLogView(
+      lines = diagLines,
+      modifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = 160.dp, max = 320.dp),
+    )
   }
 }

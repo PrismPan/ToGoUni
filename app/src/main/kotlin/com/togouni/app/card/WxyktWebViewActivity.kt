@@ -41,7 +41,7 @@ import com.togouni.core.designsystem.theme.TguThemeMode
 import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.navigation.MochiTitleBar
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -132,7 +132,7 @@ class WxyktWebViewActivity : ComponentActivity() {
             }
           }
           if (progress in 1..99) {
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
               progress = progress / 100f,
               active = false,
               amplitude = 0.dp,

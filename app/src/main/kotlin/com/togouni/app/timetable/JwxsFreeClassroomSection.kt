@@ -76,7 +76,7 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiHorizontalDivider
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSurface
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
@@ -470,7 +470,7 @@ fun JwxsFreeClassroomSection(
         )
 
         if (isAwaitingZoneResult && settledGroupedRooms.isNotEmpty()) {
-          MochiWavyProgressBar(
+          M3WavyProgressBar(
             progress = null,
             active = true,
             strokeWidth = 2.5.dp,
@@ -1030,7 +1030,7 @@ private fun ClassroomThreeColRow(
       val dotColor = if (meta.isLongFree) semantic.success else MochiTheme.colorScheme.primary
       MochiSurface(
         shape = MochiRoundedRectangle(13.dp),
-        color = MochiTheme.colorScheme.surfaceContainerLowest,
+        color = MochiDefaults.groupedContainer(),
         contentColor = MochiTheme.colorScheme.onSurface,
         onClick = { onRoomClick(room) },
         modifier = Modifier.weight(1f),

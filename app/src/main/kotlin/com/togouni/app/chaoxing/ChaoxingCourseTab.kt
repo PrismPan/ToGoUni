@@ -45,7 +45,7 @@ import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiSearchBar
-import ui.feice.mochi.basic.MochiWavyProgressBar
+import ui.feice.mochi.m3.M3WavyProgressBar
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.theme.MochiTheme
@@ -233,7 +233,7 @@ internal fun ChaoxingCourseChaptersTab(
       ) {
         if (expansion.chaptersLoading) {
           item(key = "chapters_loading_bar") {
-            MochiWavyProgressBar(
+            M3WavyProgressBar(
               progress = null,
               active = true,
               strokeWidth = 2.dp,
