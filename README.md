@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-  <img alt="ToGoUni Aries 1 — 天津工业大学一站式开源智慧校园客户端" src="docs/assets/banner-light.svg" width="100%">
+  <img alt="ToGoUni Aries 2 — 天津工业大学一站式开源智慧校园客户端" src="docs/assets/banner-light.svg" width="100%">
 </picture>
 
 <br/>
@@ -46,43 +46,41 @@
 
 ## 📱 界面预览
 
-> 展示截图均来自 `Aries 1` 真实渲染，采用 100% 纯合成演示数据（零真实个人信息）。
+> 展示截图均来自 `Aries 2` 真实渲染，采用 100% 纯合成演示数据（零真实个人信息）。
 
 ### 🧭 核心主页与深浅色体验
 <table>
   <tr>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/today-light.png" alt="今日工作台（浅色模式）" width="100%"/>
-      <br/><sub><b>☀️ 今日工作台（浅色）</b><br/>无框动态焦点舞台 · 实时倒计时</sub>
+      <br/><sub><b>☀️ 今日工作台（浅色）</b><br/>无框焦点舞台 · 快捷簇 · 每日一言</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/today-dark.png" alt="今日工作台（深色模式）" width="100%"/>
-      <br/><sub><b>🌙 今日工作台（深色）</b><br/>Material You 动态深色自愈</sub>
+      <br/><sub><b>🌙 今日工作台（深色）</b><br/>动态深色自愈 · Google Sans 排印</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/timetable-dark.png" alt="全周网格课表（深色模式）" width="100%"/>
-      <br/><sub><b>📅 全周网格课表</b><br/>自定义微调 · 离线秒开</sub>
+      <br/><sub><b>📅 全周网格课表</b><br/>莫奈派生色块 · 离线秒开</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/hub-light.png" alt="校园服务矩阵（浅色模式）" width="100%"/>
-      <br/><sub><b>🧭 五大校园服务矩阵</b><br/>学业 · 生活 · 快递一站直达</sub>
+      <br/><sub><b>🧭 五大校园服务矩阵</b><br/>悬浮液态玻璃底栏 · 分块列表</sub>
     </td>
   </tr>
 </table>
 
-### 🔥 主题质感、液态玻璃与二级工作台
-
-> 注：前两张为 `Aries 1` 早期展示图；当前开发分支已全面升级为 **Mochi Compose 0.8.1** 纯原生 Material You 浅色带壁纸色调表面与独立分块列表（移除旧版手写壁纸模糊层）。
+### 🔥 主页定制、液态玻璃与二级工作台
 
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/wallpaper-today.png" alt="早期 Aries 1 视觉预览" width="100%"/>
-      <br/><sub><b>🖼️ 首页视觉演进（Aries 1）</b><br/>Material You 色彩与层级</sub>
+      <img src="docs/assets/screenshots/home-customize.png" alt="主页自定义液态玻璃抽屉" width="100%"/>
+      <br/><sub><b>🧩 主页自定义抽屉</b><br/>液态玻璃 · 主页结构与快捷操作</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/settings-wallpaper.png" alt="外观性能与隐私安全中心" width="100%"/>
-      <br/><sub><b>🎨 外观性能与隐私中心</b><br/>三档画质 · 加密换机备份</sub>
+      <br/><sub><b>🎨 外观性能与隐私中心</b><br/>壁纸色调 · Google Sans · 加密备份</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/jwxs-secondary.png" alt="教务系统二级全屏工作台" width="100%"/>
@@ -97,13 +95,14 @@
 
 ---
 
-## 🎨 Mochi 0.8.1 统一交互与液态玻璃引擎
+## 🎨 Mochi 0.8.5 统一交互与液态玻璃引擎
 
-ToGoUni 底层已全面重构为基于 **[Mochi Compose 0.8.1](https://github.com/feice11/mochi-compose)** 的纯原生六层 UI 与物理弹簧动画架构（完全移除 Material 3、Haze、`material-icons-extended` 与 `zxing-android-embedded` 等重型 UI 依赖）：
+ToGoUni 底层已全面重构为基于 **[Mochi Compose 0.8.5](https://github.com/feice11/mochi-compose)**（含纯 Mochi `mochi-m3:0.8.5`）的纯原生六层 UI 与物理弹簧动画架构（完全移除 Material 3、Haze、`material-icons-extended`、`glance-material3` 与 `zxing-android-embedded` 等重型 UI 依赖）：
 
-- 🧊 **原生液态玻璃、带色表面与独立分块列表**：默认启用 Material You 浅色壁纸色调表面（`LocalMochiTonalSurfaces`）与独立分块卡片列表（`LocalMochiSegmentedLists`），支持 **AMOLED 纯黑模式**、圆形揭示主题切换、按需采样的 AGSL 液态玻璃弹出层、`MochiNavHost` 共享顶栏 `navId` 平滑变形，以及全应用统一的顶栏柔化虚化过渡。
-- 📷 **自研 Camera2 + ZXing-Core 扫码引擎**：无需第三方扫码视图库，支持 U 净设备码、课堂签到码、图书馆座位签到码与快递运单条形码极速识别。
-- ⚡ **三档渲染性能模式与懒加载优化**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、阴影与减弱动态效果；高频长列表按行回收（`mochiListSection`），弹窗宿主同级隔离零重组，兼顾旗舰颜值与轻量化续航。
+- 🧊 **原生液态玻璃、壁纸动态色调与独立分块列表**：通过 `WallpaperManager` 色度优选动态提取壁纸主色生成 `SPEC_2025` 配色，默认启用浅色带壁纸色调表面（`LocalMochiTonalSurfaces`）与独立分块卡片列表（`LocalMochiSegmentedLists`），支持 **AMOLED 纯黑模式**、圆形揭示主题切换、按需采样的 AGSL 液态玻璃弹出层、`MochiNavHost` 共享顶栏 `navId` 平滑变形，以及全应用统一的顶栏柔化虚化过渡。
+- 🔤 **Google Sans 轻量可变字体排印（SIL OFL 1.1）**：内置按拉丁/数字/符号子集裁剪的 `google_sans.ttf`（仅 `~114 KB`，保留 `wght`/`opsz` 可变轴与 `tnum` 等宽数字，中文自动回退系统字体），在「外观与性能」支持 `Google Sans / 跟随系统` 自由切换。
+- 🌀 **统一跨标签弹簧切页与自研扫码引擎**：五大校园二级工作台统一采用 `TguMochiSecondaryTabHost` 方向感知物理弹簧切页与居中悬浮胶囊底栏；内置零三方视图依赖的 **Camera2 + ZXing-Core** 扫码引擎，支持 U 净设备码、课堂签到码、图书馆座位签到码与快递运单条形码极速识别。
+- ⚡ **三档渲染性能模式与零重组懒加载**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、动效与减弱动态效果；高频长列表与选择抽屉按行回收（`mochiListSection` / `TguMochiLazySheet`），弹窗宿主同级隔离零重组，兼顾旗舰颜值与轻量化续航。
 
 ---
 
@@ -111,13 +110,13 @@ ToGoUni 底层已全面重构为基于 **[Mochi Compose 0.8.1](https://github.co
 
 | 模块 | 亮点能力 |
 | :--- | :--- |
-| ☀️ **今日工作台 (`Today`)** | 情境优先三段式信息流（智能动态焦点舞台、动态「此刻待办」、可自定义排序显隐的单色符号校园资产列表与速览抽屉），配套 **Glance 桌面课表微件** |
+| ☀️ **今日工作台 (`Today`)** | 无框动态焦点舞台（实时下节课倒计时）、2–4 枚可定制快捷操作圆钮（23 项覆盖五大服务全标签与扫码/亮码直达）、动态「此刻待办」、纯本地居中「每日一言」、两段式「自定义主页」与 **Glance 桌面课表微件** |
 | 📚 **教务系统 (`:connector:jwxs`)** | 新 URP 课表同步与离线本地微调、成绩与培养方案学分统计、**分段隔离的考试中心**（教务官方考试 / 学习通考试独立提醒）、东/西/北区空教室实时查询 |
 | 💳 **校园一卡通 (`:connector:wxykt`)** | 实时余额与过渡余额秒刷新、消费流水与零依赖原生 Canvas 统计图表、默认防截屏付款码与系统快捷磁贴、**宿舍电费原生缴费**、支付宝一键充值增量过桥、可选指纹/面容快捷支付 |
 | 🫧 **U 净校园生活 (`:connector:ujing`)** | **洗烘 / 饮水 / 洗浴 / 吹风** 四合一，自动合并天工大全校三运营主体雷达与楼栋快筛、扫码直达、离线 BLE 蓝牙控制与运行完成倒计时提醒 |
 | 🎓 **超星学习通 (`:connector:chaoxing`)** | 待办 DDL 聚合看板、**原生分页作业引擎**（作答 / 云端暂存 / 重做 / 公式图与视频 PDF 预览）、课堂签到（二维码/手势/签到码/真实定位手动签到）、课程章节树、**天工大图书馆原生选座**与防违约提醒 |
 | 📦 **快递聚合 (`:connector:parcel`)** | **淘宝校园 / 拼多多 / 京东校园** 三平台内嵌活码舞台与待取码看板、可选端侧通知自动识别取件码、多承运商运单原生时间轴追踪 |
-| 🎨 **视觉与体验细节** | 完整支持 Material You 系统动态取色、AMOLED 纯黑模式、Mochi 液态玻璃与物理弹簧引擎、**三档渲染性能模式**（`HIGH` / `BALANCED` / `LITE`）、Android 16 实时进展通知（Live Updates）、国产 ROM 后台权限自检引导 |
+| 🎨 **视觉与体验细节** | 完整支持壁纸色度动态取色（`SPEC_2025`）、AMOLED 纯黑模式、**Google Sans（OFL 1.1）** 可选排印、Mochi 0.8.5 液态玻璃与统一跨标签物理弹簧引擎、**三档渲染性能模式**（`HIGH` / `BALANCED` / `LITE`）、Android 16 实时进展通知（Live Updates）、国产 ROM 后台权限自检引导 |
 
 ---
 
@@ -165,11 +164,11 @@ flowchart TB
 ### 📲 下载正式版 APK
 
 - **系统要求**：Android 12（API 31）及以上（`targetSdk = 36`）
-- **下载地址**：前往 [**GitHub Releases**](https://github.com/PrismPan/ToGoUni/releases) 下载最新正式签名包（如 `ToGoUni-aries-1-release.apk`）及 `.sha256` 校验文件。
+- **下载地址**：前往 [**GitHub Releases**](https://github.com/PrismPan/ToGoUni/releases) 下载最新正式签名包（如 `ToGoUni-aries-2-release.apk`）及 `.sha256` 校验文件。
 
 ```bash
 # 安装前核对安装包 SHA-256 完整性
-sha256sum -c ToGoUni-aries-1-release.apk.sha256
+sha256sum -c ToGoUni-aries-2-release.apk.sha256
 ```
 
 <details>

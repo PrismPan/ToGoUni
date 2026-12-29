@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Aries 2] - 2026-12-29
+
+纯 Mochi Compose 0.8.5 架构重构、AGSL 液态玻璃交互、Google Sans 排印与主页自定义化大版本更新（`versionName = "Aries 2"`, `versionCode = 4`）。
+
+### Added
+- **纯 Mochi Compose 0.8.5 六层设计系统与动态壁纸色调**：升级至 `mochi-compose:0.8.5`、`mochi-icons:0.8.5` 与零 Material 3 依赖的 `mochi-m3:0.8.5`，默认启用浅色带壁纸色调表面（`LocalMochiTonalSurfaces`）与独立分块列表（`LocalMochiSegmentedLists`）；经 `WallpaperManager` 色度优选动态取色生成 `SPEC_2025` 配色并支持实时热更新、AMOLED 纯黑模式与圆形揭示深浅色切换。
+- **Google Sans 轻量可变字体排印（SIL OFL 1.1）**：内置按拉丁/数字/符号子集裁剪的 `google_sans.ttf`（`~114 KB`，保留 `wght`/`opsz` 可变轴与 `tnum` 等宽数字，中文自动回退系统字体），在「外观与性能 → 字体与排版」支持 `Google Sans / 跟随系统` 一键切换并同步加密换机备份与开源许可声明。
+- **主页自定义化重塑与居中「每日一言」**：快捷操作扩展至覆盖五大校园服务全部二级标签及扫码/亮码直达的 **23 项**，支持 2–4 枚自适应焦点圆钮与长按直达定制；重构「自定义主页」为 `主页结构 | 快捷操作` 两段式抽屉（固定顶部智能建议与快捷区，支持 5 项校园摘要排序与显隐）；新增纯本地零联网居中「每日一言」并支持轻点弹簧切换。
+- **全局三档动效引擎与原生液态玻璃交互**：引入 `TguMotionPolicy` 与 `TguMochiSecondaryTabHost`，统一主页底栏/二级全屏工作台居中悬浮液态玻璃胶囊、跨 Tag 方向感知物理弹簧切页、共享顶栏 `navId` 平滑变形、原生 `40dp` 胶囊筛选下拉/浮层、按行回收长列表（`TguMochiLazyColumn` / `TguMochiLazySheet`）及自研 Camera2 + `zxing-core` 扫码引擎。
+
+### Changed
+- **全应用视觉语言与导航层级收敛**：彻底移除 Google `material3`、`material-icons-extended`、`haze`、`glance-material3` 与 `zxing-android-embedded` 依赖；全应用一级 Tab、二级工作台与速览抽屉统一采用「无框读数舞台 + 标准分块列表 + 中性单色符号」三层表面规范，全局提示收敛至 `MochiToastHost`，波浪进度条全面迁移至 `M3WavyProgressBar`。
+- **五大二级工作台切页体验统一**：一卡通、教务、U 净、学习通与快递五大二级全屏页全部迁离多页硬切 `HorizontalPager`，统一由 `TguMochiSecondaryTabHost` 承载以保留标签页滚动状态并消除跨页跳切与手势冲突。
+
+### Fixed
+- **液态玻璃自采样崩溃与 WebView Vulkan 隔离**：引入按需采样计数（`TguDemandBackdropBox`）与 `LocalTguOverlayBackdrop` 安全桥接，杜绝 `MochiSearchBar` 等内联控件自采样引发的 HWUI `RenderNode` 栈溢出；剥离快递/内嵌 WebView 路由的采样源，保障 Vulkan 合成零崩溃。
+- **底抽屉冷启塌陷、标题重叠与退场动画修复**：通过单向锁存测量门控、零双倍留白标题避让兜底与全量常驻受控弹窗（消除 `if (...) visible = true` 硬卸载），彻底修复抽屉冷启白屏、首帧与顶栏重叠及关闭途中重开卡顿问题。
+- **深色动态色、教务乱码与微件闪烁修复**：修复深色动态配色容器对比度自愈并消除冷启配色渐变闪；清洗教务 `/main/academicInfo` 返回的问号乱码 `gpaName` 并隔离未出分成绩；优化 `TodayScheduleWidget` 按课节时段指纹去重刷新，消除桌面微件闪屏。
+
 ## [Aries 1.02] - 2026-12-25
 
 校园协议修复、学业数据去重与离线体验改善更新（`versionName = "Aries 1.02"`, `versionCode = 3`）。
@@ -52,6 +71,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **快递聚合（`:connector:parcel`）**：淘宝校园 / 拼多多 / 京东校园三平台内嵌活码舞台与纯原生待取看板、可选端侧通知取件码识别、多承运商运单原生时间轴追踪。
 - **隐私、换机与开源工程基础设施**：本机加密换机备份（`.tgu.enc`）、国产 ROM 权限与后台自检引导、按平台解耦的通知渠道、全量零 Mock 单元测试套件、Apache-2.0 许可与 GitHub Actions CI/Release 流水线。
 
+[Aries 2]: https://github.com/PrismPan/ToGoUni/compare/aries-1.02...aries-2
 [Aries 1.02]: https://github.com/PrismPan/ToGoUni/compare/aries-1.01...aries-1.02
 [Aries 1.01]: https://github.com/PrismPan/ToGoUni/compare/aries-1...aries-1.01
 [Aries 1]: https://github.com/PrismPan/ToGoUni/releases/tag/aries-1
