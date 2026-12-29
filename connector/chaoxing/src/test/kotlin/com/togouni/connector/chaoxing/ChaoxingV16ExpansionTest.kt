@@ -467,9 +467,10 @@ class ChaoxingV16ExpansionTest {
       }}
       """.trimIndent()
     var preSignBody =
-      """<html><body><form><input type="hidden" name="name" value="测试同学"/><button>立即签到</button></form></body></html>"""
+      """<html><body><script>$.ajax({url:'/pptSign/analysis?vs=1&DB_STRATEGY=RANDOM&aid=' + activeId});</script><form><input type="hidden" name="name" value="测试同学"/><button>立即签到</button></form></body></html>"""
     var stuSignBody = "success"
     val analysisOrder = mutableListOf<String>()
+    var capturedAnalysisAid = ""
     var capturedAnalysis2Code = ""
 
     server.dispatcher = object : Dispatcher() {
@@ -485,11 +486,14 @@ class ChaoxingV16ExpansionTest {
           path.startsWith("/pptSign/analysis2") -> {
             analysisOrder += "analysis2"
             capturedAnalysis2Code = request.requestUrl?.queryParameter("code").orEmpty()
-            MockResponse().setResponseCode(200).setBody("ok")
+            MockResponse().setResponseCode(200).setBody("success")
           }
           path.startsWith("/pptSign/analysis") -> {
             analysisOrder += "analysis"
-            MockResponse().setResponseCode(200).setBody("""var code = 'chk_env_9981';""")
+            capturedAnalysisAid = request.requestUrl?.queryParameter("aid").orEmpty()
+            MockResponse().setResponseCode(200).setBody(
+              """$.ajax({type:'get',url:'/pptSign/analysis2?DB_STRATEGY=RANDOM&code='+'935970b4086e7f43f0d1885795633b54',success:function(res){}});""",
+            )
           }
           path.startsWith("/pptSign/stuSignajax") -> {
             analysisOrder += "stuSignajax"
@@ -504,7 +508,7 @@ class ChaoxingV16ExpansionTest {
       }
     }
 
-    // 1. Verify full location JSON payload, App UA, preSign -> analysis -> analysis2 -> stuSignajax handshake, and hidden input forwarding
+    // 1. Verify full location JSON payload, App UA, preSign -> analysis (repaired aid) -> analysis2 (live JS concat code) -> stuSignajax handshake
     val okRes = engine.submitLocationSignIn(
       activeId = "7001",
       latitude = 39.064,
@@ -516,7 +520,10 @@ class ChaoxingV16ExpansionTest {
     assertTrue(okRes.isSuccess)
     assertEquals(1, stuSignCallCount)
     assertEquals(listOf("preSign", "analysis", "analysis2", "stuSignajax"), analysisOrder)
-    assertEquals("chk_env_9981", capturedAnalysis2Code)
+    assertEquals("7001", capturedAnalysisAid)
+    assertEquals("935970b4086e7f43f0d1885795633b54", capturedAnalysis2Code)
+    assertEquals("chk_env_9981", engine.extractAnalysisCode("var code = 'chk_env_9981';"))
+    assertEquals("inline_abc123", engine.extractAnalysisCode("url:'/pptSign/analysis2?DB_STRATEGY=RANDOM&code=inline_abc123'"))
     assertTrue(lastSignUa.contains("ChaoXingStudy"))
     assertTrue(lastSignReferer.contains("/newsign/preSign"))
     assertTrue(lastSignReferer.contains("activePrimaryId=7001"))

@@ -554,13 +554,7 @@ class ChaoxingSignInEngine(
     preSignUrl: String,
     explicitAnalysisUrl: String,
   ) {
-    val analysisUrl = explicitAnalysisUrl.takeIf { it.isNotBlank() }
-      ?: "$mobileLearnRoot/pptSign/analysis".toHttpUrl().newBuilder()
-        .addQueryParameter("vs", "1")
-        .addQueryParameter("DB_STRATEGY", "RANDOM")
-        .addQueryParameter("aid", activeId)
-        .build()
-        .toString()
+    val analysisUrl = resolveAnalysisUrl(explicitAnalysisUrl, activeId)
 
     val analysisBody = runSuspendCatching {
       val req = Request.Builder()
@@ -611,11 +605,36 @@ class ChaoxingSignInEngine(
     }
   }
 
+  internal fun resolveAnalysisUrl(explicitAnalysisUrl: String, activeId: String): String {
+    val cleanId = activeId.trim()
+    val parsed = explicitAnalysisUrl.trim().takeIf(String::isNotBlank)?.toHttpUrlOrNull()
+    if (parsed != null && parsed.encodedPath.contains("/pptSign/analysis", ignoreCase = true)) {
+      val currentAid = parsed.queryParameter("aid")?.trim().orEmpty()
+      if (currentAid.isNotBlank() && currentAid.all(Char::isDigit)) {
+        return parsed.toString()
+      }
+      if (cleanId.isNotBlank()) {
+        return parsed.newBuilder()
+          .setQueryParameter("aid", cleanId)
+          .build()
+          .toString()
+      }
+    }
+    return "$mobileLearnRoot/pptSign/analysis".toHttpUrl().newBuilder()
+      .addQueryParameter("vs", "1")
+      .addQueryParameter("DB_STRATEGY", "RANDOM")
+      .addQueryParameter("aid", cleanId)
+      .build()
+      .toString()
+  }
+
   internal fun extractAnalysisCode(raw: String): String {
     if (raw.isBlank()) return ""
-    val fromAssign = ANALYSIS_CODE_ASSIGN_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-    if (fromAssign.isNotBlank()) return fromAssign
-    return ANALYSIS2_CODE_QUERY_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    val fromConcat = ANALYSIS2_CONCAT_CODE_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    if (fromConcat.isNotBlank()) return fromConcat
+    val fromQuery = ANALYSIS2_CODE_QUERY_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    if (fromQuery.isNotBlank()) return fromQuery
+    return ANALYSIS_CODE_ASSIGN_REGEX.find(raw)?.groupValues?.getOrNull(1)?.trim().orEmpty()
   }
 
   internal data class PreSignInspection(
@@ -974,8 +993,9 @@ class ChaoxingSignInEngine(
     private const val X_PI = PI * 3000.0 / 180.0
     private val SAFE_PRESIGN_HIDDEN_KEYS = setOf("name", "validate", "enc", "role")
     private val ANALYSIS_URL_IN_HTML_REGEX = Regex("""(?i)["']((?:https?://[^"'\s]+)?/pptSign/analysis\?[^"'\s]+)["']""")
-    private val ANALYSIS_CODE_ASSIGN_REGEX = Regex("""code\s*=\s*['"]([A-Za-z0-9_%=+-]{4,256})['"]""")
+    private val ANALYSIS2_CONCAT_CODE_REGEX = Regex("""analysis2\?[^'"\s]*\bcode=['"]\s*\+\s*['"]([A-Za-z0-9_%=+-]{4,256})['"]""")
     private val ANALYSIS2_CODE_QUERY_REGEX = Regex("""analysis2\?[^'"\s]*\bcode=([A-Za-z0-9_%=+-]{4,256})""")
+    private val ANALYSIS_CODE_ASSIGN_REGEX = Regex("""\bcode\s*=\s*['"]([A-Za-z0-9_%=+-]{4,256})['"]""")
     private val LOCATION_AUTH_CODE_REGEX = Regex("""(?i)LCR\d{2,4}""")
     private val PHOTO_AUTH_CODE_REGEX = Regex("""(?i)PCR\d{2,4}""")
     private val EXPLICIT_SIGN_STATUS_KEYS = listOf(
