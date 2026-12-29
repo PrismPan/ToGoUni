@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `Aries 1.x` (latest public release) | :white_check_mark: |
+| `Aries 2.x` (latest public release) | :white_check_mark: |
 | Pre-open-source internal snapshots | :x: |
 
 ---

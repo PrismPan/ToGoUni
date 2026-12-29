@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-  <img alt="ToGoUni Aries 2 — 天津工业大学一站式开源智慧校园客户端" src="docs/assets/banner-light.svg" width="100%">
+  <img alt="ToGoUni Aries 2.01 — 天津工业大学一站式开源智慧校园客户端" src="docs/assets/banner-light.svg" width="100%">
 </picture>
 
 <br/>
@@ -35,7 +35,7 @@
 
 ## 👋 关于 ToGoUni
 
-**ToGoUni (TGU)** 是一款面向**天津工业大学**在校生打造的开源智慧校园 Android 客户端。它把日常最常用的 **教务课表、校园一卡通与宿舍电费、U 净洗烘饮水、超星学习通与图书馆选座、三平台快递取件** 优雅地整合进一套基于 **Mochi Compose 液态玻璃与物理弹簧引擎**（Material You 动态取色 + AMOLED 纯黑模式）的轻量界面里。
+**ToGoUni (TGU)** 是一款面向**天津工业大学**在校生打造的开源智慧校园 Android 客户端。它把日常最常用的 **教务课表、校园一卡通与宿舍电费、U 净洗烘饮水、超星学习通与图书馆选座、三平台快递取件** 优雅地整合进一套基于 **融合底层统一 UI 引擎**（液态玻璃交互 + 物理弹簧动效 + 壁纸动态取色 + AMOLED 纯黑模式）的轻量界面里。
 
 我们始终坚持 **「纯本地直连 · 零自建后端」** 理念：你的学号、会话凭据、支付设置与快递数据全部加密保存在手机本地，直连学校与对应官方服务，没有任何第三方中转服务器。
 
@@ -46,7 +46,7 @@
 
 ## 📱 界面预览
 
-> 展示截图均来自 `Aries 2` 真实渲染，采用 100% 纯合成演示数据（零真实个人信息）。
+> 展示截图均来自 `Aries 2.01` 真实渲染，采用 100% 纯合成演示数据（零真实个人信息）。
 
 ### 🧭 核心主页与深浅色体验
 <table>
@@ -70,8 +70,7 @@
   </tr>
 </table>
 
-### 🔥 主页定制、液态玻璃与二级工作台
-
+### ✨ 主页定制与生活服务速览
 <table>
   <tr>
     <td align="center" width="25%">
@@ -79,30 +78,74 @@
       <br/><sub><b>🧩 主页自定义抽屉</b><br/>液态玻璃 · 主页结构与快捷操作</sub>
     </td>
     <td align="center" width="25%">
+      <img src="docs/assets/screenshots/peek-wallet.png" alt="一卡通与宿舍电费速览抽屉" width="100%"/>
+      <br/><sub><b>💳 一卡通与电费速览</b><br/>实时余额 · 剩余电量 · 近期消费</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/peek-laundry.png" alt="U 净洗衣房速览抽屉" width="100%"/>
+      <br/><sub><b>🫧 U 净洗烘状态速览</b><br/>常用楼栋空闲机型 · 运行倒计时</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/peek-chaoxing.png" alt="超星学习通待办速览抽屉" width="100%"/>
+      <br/><sub><b>📝 学习通待办 DDL 速览</b><br/>课程作业聚合 · 截止倒计时提醒</sub>
+    </td>
+  </tr>
+</table>
+
+### 🎓 教务学业全景工作台
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/jwxs-secondary.png" alt="教务概览与考试中心" width="100%"/>
+      <br/><sub><b>🎓 教务概览与考试中心</b><br/>学期进度 · 分段隔离考试日程</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/jwxs-grades.png" alt="教务成绩单与 GPA 汇总" width="100%"/>
+      <br/><sub><b>📈 成绩单与 GPA 统计</b><br/>学期筛选 · 绩点明细 · 未出分隔离</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/jwxs-plan.png" alt="培养方案学分进度" width="100%"/>
+      <br/><sub><b>🎯 培养方案学分进度</b><br/>总学分达成 · 一级根模块汇总</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/jwxs-freeroom.png" alt="东/西/北区空教室查询" width="100%"/>
+      <br/><sub><b>🏫 东/西/北区空教室</b><br/>节次筛选 · 座位容量 · 离线缓存</sub>
+    </td>
+  </tr>
+</table>
+
+### 📦 快递聚合、个性外观与隐私自检
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/parcel-secondary.png" alt="快递聚合待取看板" width="100%"/>
+      <br/><sub><b>📦 快递登机牌待取看板</b><br/>三平台聚合 · 东/西苑快筛</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/assets/screenshots/parcel-waybill.png" alt="多承运商运单原生时间轴" width="100%"/>
+      <br/><sub><b>🚚 运单物流原生追踪</b><br/>多承运商时间轴 · 到站状态联动</sub>
+    </td>
+    <td align="center" width="25%">
       <img src="docs/assets/screenshots/settings-wallpaper.png" alt="外观性能与隐私安全中心" width="100%"/>
       <br/><sub><b>🎨 外观性能与隐私中心</b><br/>壁纸色调 · Google Sans · 加密备份</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/jwxs-secondary.png" alt="教务系统二级全屏工作台" width="100%"/>
-      <br/><sub><b>🎓 教务二级工作台</b><br/>学期进度 · 成绩 · 考试 · 空教室</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/screenshots/parcel-secondary.png" alt="快递聚合二级全屏工作台" width="100%"/>
-      <br/><sub><b>📦 快递聚合工作台</b><br/>登机牌取件卡 · 东/西苑快筛</sub>
+      <img src="docs/assets/screenshots/settings-permissions.png" alt="国产 ROM 权限与后台自检引导" width="100%"/>
+      <br/><sub><b>🛡️ 权限与后台保活自检</b><br/>通知 / 闹钟 / 电池白名单一键直达</sub>
     </td>
   </tr>
 </table>
 
 ---
 
-## 🎨 Mochi 0.8.5 统一交互与液态玻璃引擎
+## 🎨 融合底层统一UI引擎
 
-ToGoUni 底层已全面重构为基于 **[Mochi Compose 0.8.5](https://github.com/feice11/mochi-compose)**（含纯 Mochi `mochi-m3:0.8.5`）的纯原生六层 UI 与物理弹簧动画架构（完全移除 Material 3、Haze、`material-icons-extended`、`glance-material3` 与 `zxing-android-embedded` 等重型 UI 依赖）：
+ToGoUni 底层构建了一套融合 **[Mochi Compose](https://github.com/feice11/mochi-compose)** 与自研六层设计系统（`:core:designsystem`）的纯原生统一 UI 与物理弹簧交互引擎，完全移除 Google `material3`、`haze`、`material-icons-extended`、`glance-material3` 与 `zxing-android-embedded` 等重型 UI 依赖：
 
-- 🧊 **原生液态玻璃、壁纸动态色调与独立分块列表**：通过 `WallpaperManager` 色度优选动态提取壁纸主色生成 `SPEC_2025` 配色，默认启用浅色带壁纸色调表面（`LocalMochiTonalSurfaces`）与独立分块卡片列表（`LocalMochiSegmentedLists`），支持 **AMOLED 纯黑模式**、圆形揭示主题切换、按需采样的 AGSL 液态玻璃弹出层、`MochiNavHost` 共享顶栏 `navId` 平滑变形，以及全应用统一的顶栏柔化虚化过渡。
+- 🧊 **原生液态玻璃、壁纸动态色调与独立分块列表**：通过 `WallpaperManager` 色度优选动态提取壁纸主色生成 `SPEC_2025` 配色，默认启用浅色带壁纸色调表面与独立分块卡片列表，支持 **AMOLED 纯黑模式**、圆形揭示主题切换、按需采样的 AGSL 液态玻璃弹出层、共享顶栏平滑变形，以及全应用统一的顶栏柔化虚化过渡。
 - 🔤 **Google Sans 轻量可变字体排印（SIL OFL 1.1）**：内置按拉丁/数字/符号子集裁剪的 `google_sans.ttf`（仅 `~114 KB`，保留 `wght`/`opsz` 可变轴与 `tnum` 等宽数字，中文自动回退系统字体），在「外观与性能」支持 `Google Sans / 跟随系统` 自由切换。
-- 🌀 **统一跨标签弹簧切页与自研扫码引擎**：五大校园二级工作台统一采用 `TguMochiSecondaryTabHost` 方向感知物理弹簧切页与居中悬浮胶囊底栏；内置零三方视图依赖的 **Camera2 + ZXing-Core** 扫码引擎，支持 U 净设备码、课堂签到码、图书馆座位签到码与快递运单条形码极速识别。
-- ⚡ **三档渲染性能模式与零重组懒加载**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、动效与减弱动态效果；高频长列表与选择抽屉按行回收（`mochiListSection` / `TguMochiLazySheet`），弹窗宿主同级隔离零重组，兼顾旗舰颜值与轻量化续航。
+- 🌀 **统一跨标签弹簧切页与自研扫码引擎**：五大校园二级工作台统一采用方向感知物理弹簧切页与居中悬浮胶囊底栏；内置零三方视图依赖的 **Camera2 + ZXing-Core** 扫码引擎，支持 U 净设备码、课堂签到码、图书馆座位签到码与快递运单条形码极速识别。
+- ⚡ **三档渲染性能模式与零重组懒加载**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、动效与减弱动态效果；高频长列表与选择抽屉按行回收，弹窗宿主同级隔离零重组，兼顾旗舰颜值与轻量化续航。
 
 ---
 
@@ -116,7 +159,7 @@ ToGoUni 底层已全面重构为基于 **[Mochi Compose 0.8.5](https://github.co
 | 🫧 **U 净校园生活 (`:connector:ujing`)** | **洗烘 / 饮水 / 洗浴 / 吹风** 四合一，自动合并天工大全校三运营主体雷达与楼栋快筛、扫码直达、离线 BLE 蓝牙控制与运行完成倒计时提醒 |
 | 🎓 **超星学习通 (`:connector:chaoxing`)** | 待办 DDL 聚合看板、**原生分页作业引擎**（作答 / 云端暂存 / 重做 / 公式图与视频 PDF 预览）、课堂签到（二维码/手势/签到码/真实定位手动签到）、课程章节树、**天工大图书馆原生选座**与防违约提醒 |
 | 📦 **快递聚合 (`:connector:parcel`)** | **淘宝校园 / 拼多多 / 京东校园** 三平台内嵌活码舞台与待取码看板、可选端侧通知自动识别取件码、多承运商运单原生时间轴追踪 |
-| 🎨 **视觉与体验细节** | 完整支持壁纸色度动态取色（`SPEC_2025`）、AMOLED 纯黑模式、**Google Sans（OFL 1.1）** 可选排印、Mochi 0.8.5 液态玻璃与统一跨标签物理弹簧引擎、**三档渲染性能模式**（`HIGH` / `BALANCED` / `LITE`）、Android 16 实时进展通知（Live Updates）、国产 ROM 后台权限自检引导 |
+| 🎨 **视觉与体验细节** | 完整支持壁纸色度动态取色（`SPEC_2025`）、AMOLED 纯黑模式、**Google Sans（OFL 1.1）** 可选排印、融合底层统一 UI 液态玻璃与跨标签物理弹簧引擎、**三档渲染性能模式**（`HIGH` / `BALANCED` / `LITE`）、Android 16 实时进展通知（Live Updates）、国产 ROM 后台权限自检引导 |
 
 ---
 
@@ -164,11 +207,11 @@ flowchart TB
 ### 📲 下载正式版 APK
 
 - **系统要求**：Android 12（API 31）及以上（`targetSdk = 36`）
-- **下载地址**：前往 [**GitHub Releases**](https://github.com/PrismPan/ToGoUni/releases) 下载最新正式签名包（如 `ToGoUni-aries-2-release.apk`）及 `.sha256` 校验文件。
+- **下载地址**：前往 [**GitHub Releases**](https://github.com/PrismPan/ToGoUni/releases) 下载最新正式签名包（如 `ToGoUni-aries-2.01-release.apk`）及 `.sha256` 校验文件。
 
 ```bash
 # 安装前核对安装包 SHA-256 完整性
-sha256sum -c ToGoUni-aries-2-release.apk.sha256
+sha256sum -c ToGoUni-aries-2.01-release.apk.sha256
 ```
 
 <details>
@@ -204,8 +247,8 @@ sha256sum -c ToGoUni-aries-2-release.apk.sha256
 本项目基于 **[Apache License 2.0](LICENSE)** 协议开源，完整第三方依赖与闭源支付组件边界声明见 [NOTICE](NOTICE)。
 
 特别感谢以下优秀开源项目与社区思路的启发与滋养：
-- Android Jetpack · Kotlin · Mochi Compose · OkHttp · Google Tink · ZXing Core · Jsoup
-- [**Alansmaolt/SchedR**](https://github.com/Alansmaolt/SchedR) · [**baijuqi/ujing-mini**](https://github.com/baijuqi/ujing-mini) · [**xianhe51920/handycode**](https://github.com/xianhe51920/handycode)
+- Android Jetpack · Kotlin · [**Mochi Compose**](https://github.com/feice11/mochi-compose) · OkHttp · Google Tink · ZXing Core · Jsoup
+- [**feice11/mochi-compose**](https://github.com/feice11/mochi-compose) · [**Alansmaolt/SchedR**](https://github.com/Alansmaolt/SchedR) · [**baijuqi/ujing-mini**](https://github.com/baijuqi/ujing-mini) · [**xianhe51920/handycode**](https://github.com/xianhe51920/handycode)
 
 ---
 

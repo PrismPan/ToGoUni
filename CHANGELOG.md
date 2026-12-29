@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Aries 2.01] - 2026-12-29
+
+超星学习通位置签到协议与内置官方签到页修复、文档视觉预览扩充更新（`versionName = "Aries 2.01"`, `versionCode = 5`）。
+
+### Fixed
+- **超星学习通原生位置签到握手修复**：适配超星线上 `/pptSign/analysis` 返回的 JS 字符串拼接格式（`analysis2?...&code='+'<hex>'`），补齐 `resolveAnalysisUrl()` 自动修复 `preSign` 页面提取到的残缺 `aid=` 链接，彻底解决原生定位签到因 `/pptSign/analysis2` 未发送而触发「签到环境异常」的问题。
+- **超星内置官方签到页地图空白修复**：对齐超星线上 `CXJSBridge.js` Android 生命周期，新增受限 `*.chaoxing.com` 域名的 `androidjsbridge` 原生接口，捕获 `jsbridge://NotificationReady` 并在 `DOMContentLoaded`/`onPageFinished` 精确触发一次 `jsBridge.setDevice('android')`（唤醒 `window._jsBridgeReady()`）；统一支持 `CLIENT_*LOCATION*` 真实系统定位回传（走 `jsBridge.trigger`）、`CLIENT_EXIT_*` 平滑退出与 `CLIENT_DEVICE_ID` 防挂起响应，并在保持全局禁明文策略不变的前提下对可信超星/地图子资源透明升级 `https://`。
+
+### Docs
+- **README 功能预览扩充与表述统一**：新增 8 张零隐私纯合成实机功能截图（总计 16 张，覆盖一卡通/电费、U 净洗烘、学习通待办速览、教务成绩/培养方案/空教室、运单时间轴与国产 ROM 权限自检），并将底层界面章节统一为「融合底层统一UI引擎」，同步在致谢区补齐 `feice11/mochi-compose` 仓库链接。
+
 ## [Aries 2] - 2026-12-29
 
 纯 Mochi Compose 0.8.5 架构重构、AGSL 液态玻璃交互、Google Sans 排印与主页自定义化大版本更新（`versionName = "Aries 2"`, `versionCode = 4`）。
@@ -71,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **快递聚合（`:connector:parcel`）**：淘宝校园 / 拼多多 / 京东校园三平台内嵌活码舞台与纯原生待取看板、可选端侧通知取件码识别、多承运商运单原生时间轴追踪。
 - **隐私、换机与开源工程基础设施**：本机加密换机备份（`.tgu.enc`）、国产 ROM 权限与后台自检引导、按平台解耦的通知渠道、全量零 Mock 单元测试套件、Apache-2.0 许可与 GitHub Actions CI/Release 流水线。
 
+[Aries 2.01]: https://github.com/PrismPan/ToGoUni/compare/aries-2...aries-2.01
 [Aries 2]: https://github.com/PrismPan/ToGoUni/compare/aries-1.02...aries-2
 [Aries 1.02]: https://github.com/PrismPan/ToGoUni/compare/aries-1.01...aries-1.02
 [Aries 1.01]: https://github.com/PrismPan/ToGoUni/compare/aries-1...aries-1.01

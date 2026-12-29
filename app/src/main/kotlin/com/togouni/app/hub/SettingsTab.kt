@@ -50,7 +50,7 @@ fun SettingsTab(
   val appVersionLabel = remember(context) {
     val raw = runCatching {
       context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Aries 2"
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Aries 2.01"
     if (raw.firstOrNull()?.isDigit() == true) "v$raw" else raw
   }
   var versionTapCount by remember { mutableIntStateOf(0) }
