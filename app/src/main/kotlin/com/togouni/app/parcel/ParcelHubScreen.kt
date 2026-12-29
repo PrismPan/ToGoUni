@@ -9,6 +9,7 @@ import android.view.WindowManager
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,7 @@ import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.effect.glow.mochiPressIndication
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiSwipeAction
 import ui.feice.mochi.list.MochiSwipeRow
@@ -501,7 +503,11 @@ private fun ParcelTicketCard(
     modifier = Modifier
       .fillMaxWidth()
       .background(MochiDefaults.groupedContainer())
-      .clickable(onClick = onCopyCode)
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = mochiPressIndication(shape = MochiTheme.shapes.large),
+        onClick = onCopyCode,
+      )
       .padding(horizontal = 16.dp, vertical = 14.dp)
       .height(IntrinsicSize.Min),
     verticalAlignment = Alignment.CenterVertically,

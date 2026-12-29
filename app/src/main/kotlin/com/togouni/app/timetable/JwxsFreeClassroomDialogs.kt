@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -47,6 +46,7 @@ import com.togouni.core.designsystem.components.TguMochiTone
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.motion.TguMochiSegmentContent
+import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.tguSemanticColors
@@ -436,7 +436,7 @@ internal fun ClassroomDetailDialog(
             if (tier == VisualPerformanceTier.HIGH) {
               LaunchedEffect(room, p) {
                 delay((p - 1) * 16L)
-                revealAlpha.animateTo(1f, animationSpec = tween(160))
+                revealAlpha.animateTo(1f, animationSpec = TguMochiMotion.fadeIn)
               }
             }
             val tileColor = when {

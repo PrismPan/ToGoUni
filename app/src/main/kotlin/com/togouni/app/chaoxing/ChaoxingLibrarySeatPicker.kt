@@ -62,7 +62,6 @@ import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.model.ChaoxingLibraryRoom
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import ui.feice.mochi.basic.MochiBarButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonGroup
 import ui.feice.mochi.basic.MochiButtonStyle
@@ -86,7 +85,6 @@ internal fun LibraryQuickReserveDialog(
   expansion: ChaoxingExpansionState,
   actions: TguChaoxingActions,
   onDismiss: () -> Unit,
-  onOpenManualPicker: (ChaoxingLibraryRoom, String) -> Unit,
 ) {
   val view = LocalView.current
   val today = remember { java.time.LocalDate.now() }
@@ -201,19 +199,6 @@ internal fun LibraryQuickReserveDialog(
     detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
     initialDetent = MochiSheetDetent.Medium,
     verticalArrangement = Arrangement.spacedBy(12.dp),
-    actions = {
-      val dismissSheet = LocalTguSheetDismiss.current
-      MochiBarButton(
-        text = "自选座位",
-        onClick = {
-          val room = activeRoom ?: return@MochiBarButton
-          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-          dismissSheet?.invoke()
-          onOpenManualPicker(room, recommendedSeat?.seatNum.orEmpty())
-        },
-        enabled = !expansion.libraryActionBusy && activeRoom != null,
-      )
-    },
   ) {
     val room = activeRoom ?: return@TguMochiSheet
     val dismissSheet = LocalTguSheetDismiss.current
@@ -250,7 +235,7 @@ internal fun LibraryQuickReserveDialog(
         } else if (loading) {
           "正在查询「${room.roomName}」实时空位…"
         } else {
-          "「${room.roomName}」$dayShortLabel 暂无可用连续时段，可切换日期/阅览室或右上角自选"
+          "「${room.roomName}」$dayShortLabel 暂无可用连续时段，可切换日期或阅览室重试"
         },
       )
 

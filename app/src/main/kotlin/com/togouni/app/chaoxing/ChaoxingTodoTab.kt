@@ -4,7 +4,6 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,10 +39,12 @@ import com.togouni.app.hub.TguChaoxingActions
 import com.togouni.core.designsystem.components.TguMochiEmptyState
 import com.togouni.core.designsystem.components.TguMochiFilterTabBar
 import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiLazyColumn
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.tguMochiListSection
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.motion.TguMochiSegmentContent
@@ -573,7 +574,7 @@ internal fun ChaoxingNoticesFeed(
     }
   }
 
-  LazyColumn(
+  TguMochiLazyColumn(
     modifier = modifier,
     contentPadding = PaddingValues(
       start = horizontalPadding,
@@ -581,8 +582,7 @@ internal fun ChaoxingNoticesFeed(
       top = 12.dp,
       bottom = bottomContentPadding + 16.dp,
     ),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
-    flingBehavior = MochiScrollDefaults.flingBehavior(),
+    itemSpacing = 14.dp,
   ) {
     if (showHeroStage) {
       item(key = "notices_hero_stage") {
@@ -637,24 +637,34 @@ internal fun ChaoxingNoticesFeed(
         )
       }
     } else {
-      item(key = "recent_notices_section") {
-        TguMochiListSection(header = "近 3 天通知 · ${recentNotices.size}") {
-          if (recentNotices.isEmpty()) {
+      tguMochiListSection(
+        key = "recent_notices_section",
+        header = "近 3 天通知 · ${recentNotices.size}",
+      ) {
+        if (recentNotices.isEmpty()) {
+          row(key = "recent_notices_none") {
             TguMochiListRow(title = "近 3 天暂无新通知")
-          } else {
-            recentNotices.forEach { notice ->
-              ChaoxingNoticeRow(
-                notice = notice,
-                onClick = { onInspectNotice(notice) },
-              )
-            }
+          }
+        } else {
+          rows(
+            count = recentNotices.size,
+            key = { idx -> "recent_notice_${recentNotices[idx].id}_$idx" },
+          ) { idx ->
+            val notice = recentNotices[idx]
+            ChaoxingNoticeRow(
+              notice = notice,
+              onClick = { onInspectNotice(notice) },
+            )
           }
         }
       }
 
       if (olderNotices.isNotEmpty()) {
-        item(key = "older_notices_section") {
-          TguMochiListSection(header = "更早通知") {
+        tguMochiListSection(
+          key = "older_notices_section",
+          header = "更早通知",
+        ) {
+          row(key = "older_notices_toggle") {
             TguMochiListRow(
               title = if (showOlderNotices) "收起更早通知" else "展开更早通知",
               value = "${olderNotices.size} 条",
@@ -668,13 +678,17 @@ internal fun ChaoxingNoticesFeed(
               },
               onClick = onToggleOlderNotices,
             )
-            if (showOlderNotices) {
-              olderNotices.forEach { notice ->
-                ChaoxingNoticeRow(
-                  notice = notice,
-                  onClick = { onInspectNotice(notice) },
-                )
-              }
+          }
+          if (showOlderNotices) {
+            rows(
+              count = olderNotices.size,
+              key = { idx -> "older_notice_${olderNotices[idx].id}_$idx" },
+            ) { idx ->
+              val notice = olderNotices[idx]
+              ChaoxingNoticeRow(
+                notice = notice,
+                onClick = { onInspectNotice(notice) },
+              )
             }
           }
         }

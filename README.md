@@ -70,16 +70,19 @@
   </tr>
 </table>
 
-### 🔥 自定义壁纸、液态玻璃与二级工作台
+### 🔥 主题质感、液态玻璃与二级工作台
+
+> 注：前两张为 `Aries 1` 早期展示图；当前开发分支已全面升级为 **Mochi Compose 0.8.1** 纯原生 Material You 浅色带壁纸色调表面与独立分块列表（移除旧版手写壁纸模糊层）。
+
 <table>
   <tr>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/wallpaper-today.png" alt="自定义壁纸与液态毛玻璃主页" width="100%"/>
-      <br/><sub><b>🖼️ 自定义壁纸主页</b><br/>离线预模糊 · 液态毛玻璃卡片</sub>
+      <img src="docs/assets/screenshots/wallpaper-today.png" alt="早期 Aries 1 视觉预览" width="100%"/>
+      <br/><sub><b>🖼️ 首页视觉演进（Aries 1）</b><br/>Material You 色彩与层级</sub>
     </td>
     <td align="center" width="25%">
-      <img src="docs/assets/screenshots/settings-wallpaper.png" alt="个性化与隐私安全中心（壁纸态）" width="100%"/>
-      <br/><sub><b>🎨 个性化与隐私中心</b><br/>自定义壁纸 · 加密换机备份</sub>
+      <img src="docs/assets/screenshots/settings-wallpaper.png" alt="外观性能与隐私安全中心" width="100%"/>
+      <br/><sub><b>🎨 外观性能与隐私中心</b><br/>三档画质 · 加密换机备份</sub>
     </td>
     <td align="center" width="25%">
       <img src="docs/assets/screenshots/jwxs-secondary.png" alt="教务系统二级全屏工作台" width="100%"/>
@@ -94,13 +97,13 @@
 
 ---
 
-## 🎨 Mochi 统一交互与液态玻璃引擎
+## 🎨 Mochi 0.8.1 统一交互与液态玻璃引擎
 
-ToGoUni 底层已全面重构为基于 **[Mochi Compose](https://github.com/feice11/mochi-compose)** 的纯原生 UI 与物理弹簧动画架构（完全移除 Material 3、Haze、`material-icons-extended` 与 `zxing-android-embedded` 等重型 UI 依赖）：
+ToGoUni 底层已全面重构为基于 **[Mochi Compose 0.8.1](https://github.com/feice11/mochi-compose)** 的纯原生六层 UI 与物理弹簧动画架构（完全移除 Material 3、Haze、`material-icons-extended` 与 `zxing-android-embedded` 等重型 UI 依赖）：
 
-- 🧊 **原生液态玻璃与 G2 连续圆角**：根导航栈 `MochiNavHost`、居中紧凑 `MochiTabBar` 悬浮胶囊与分组列表卡片统一采用 Mochi 材质与无描边高对比层级，支持 **Material You 动态取色**、**AMOLED 纯黑模式**与圆形揭示主题切换。
+- 🧊 **原生液态玻璃、带色表面与独立分块列表**：默认启用 Material You 浅色壁纸色调表面（`LocalMochiTonalSurfaces`）与独立分块卡片列表（`LocalMochiSegmentedLists`），支持 **AMOLED 纯黑模式**、圆形揭示主题切换、按需采样的 AGSL 液态玻璃弹出层、`MochiNavHost` 共享顶栏 `navId` 平滑变形，以及全应用统一的顶栏柔化虚化过渡。
 - 📷 **自研 Camera2 + ZXing-Core 扫码引擎**：无需第三方扫码视图库，支持 U 净设备码、课堂签到码、图书馆座位签到码与快递运单条形码极速识别。
-- ⚡ **三档渲染性能模式**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、阴影与减弱动态效果，兼顾旗舰颜值与轻量化续航。
+- ⚡ **三档渲染性能模式与懒加载优化**：一键切换 `精致全特效 (HIGH)` / `均衡流畅 (BALANCED)` / `极速省电 (LITE)`，自动联动玻璃折射质量、阴影与减弱动态效果；高频长列表按行回收（`mochiListSection`），弹窗宿主同级隔离零重组，兼顾旗舰颜值与轻量化续航。
 
 ---
 
@@ -178,8 +181,8 @@ sha256sum -c ToGoUni-aries-1-release.apk.sha256
 
 #### 常用构建与全量验证命令
 ```bash
-# 运行全部单元测试 + Debug / Release (R8) 构建
-./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain
+# 运行全部单元测试 + Debug / Release (R8) 构建 + Android Lint
+./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug --console=plain
 
 # 若处于中国大陆网络环境，可按需开启阿里云镜像加速
 ./gradlew :core:model:test testDebugUnitTest :app:assembleDebug -PuseCnMirror=true --console=plain

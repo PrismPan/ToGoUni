@@ -19,6 +19,8 @@ import ui.feice.mochi.effect.content.MochiThemeRevealState
 import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.icons.MochiLucide
+import ui.feice.mochi.list.LocalMochiSegmentedLists
+import ui.feice.mochi.theme.LocalMochiTonalSurfaces
 import ui.feice.mochi.theme.MochiColorScheme
 import ui.feice.mochi.theme.MochiGlass
 import ui.feice.mochi.theme.MochiGlassStyle
@@ -203,10 +205,26 @@ fun resolveTguEffectiveDark(themeMode: TguThemeMode, systemDark: Boolean): Boole
 }
 
 /**
- * Unified ToGoUni × Mochi application root theme.
+ * Global Mochi 0.8.1 appearance specification shared across all Activities via [TguMochiRoot].
+ * Defaults enable Material You light-mode tonal card surfaces ([LocalMochiTonalSurfaces]) and
+ * separate segmented list cards ([LocalMochiSegmentedLists]) as ToGoUni's unified visual baseline.
+ */
+data class TguMochiAppearanceConfig(
+  val tonalSurfaces: Boolean = true,
+  val segmentedLists: Boolean = true,
+)
+
+val TguDefaultMochiAppearance = TguMochiAppearanceConfig(
+  tonalSurfaces = true,
+  segmentedLists = true,
+)
+
+/**
+ * Unified ToGoUni × Mochi 0.8.1 application root theme.
  * Mount once at the root of each Activity: manages Monet dynamic colors, optional AMOLED pure-black
- * canvas, WCAG dark-container normalization, 3-tier graphics/liquid-glass mapping, circular theme
- * reveal transitions, Lucide icon provider, system bar contrast, and Mochi overscroll physics.
+ * canvas, WCAG dark-container normalization, light-mode tonal surfaces, separate segmented lists,
+ * 3-tier graphics/liquid-glass mapping, circular theme reveal transitions, Lucide icon provider,
+ * system bar contrast, and Mochi overscroll physics.
  */
 @Composable
 fun TguMochiRoot(
@@ -216,6 +234,7 @@ fun TguMochiRoot(
   darkTheme: Boolean = isSystemInDarkTheme(),
   systemBarAppearance: Boolean = true,
   enableThemeReveal: Boolean = true,
+  appearance: TguMochiAppearanceConfig = TguDefaultMochiAppearance,
   content: @Composable () -> Unit,
 ) {
   val effectiveDark = resolveTguEffectiveDark(themeMode, darkTheme)
@@ -245,6 +264,8 @@ fun TguMochiRoot(
       LocalTguPerformanceTier provides performanceTier,
       LocalMochiReduceMotion provides reduceMotion,
       LocalTguThemeRevealState provides revealState,
+      LocalMochiTonalSurfaces provides appearance.tonalSurfaces,
+      LocalMochiSegmentedLists provides appearance.segmentedLists,
     ) {
       MochiTheme(
         colors = normalizedScheme,

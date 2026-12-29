@@ -1,6 +1,6 @@
 # 隐私政策与权限说明（Privacy Policy）
 
-> 生效版本：**Aries 1** · 适用范围：**ToGoUni** Android 客户端（`com.togouni.app`）
+> 生效版本：**Aries 1+** · 适用范围：**ToGoUni** Android 客户端（`com.togouni.app`）
 
 ## 1. 核心隐私承诺
 

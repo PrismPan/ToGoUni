@@ -3,7 +3,6 @@ package com.togouni.app.chaoxing
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,8 +31,10 @@ import com.togouni.app.hub.ChaoxingExpansionState
 import com.togouni.app.hub.TguChaoxingActions
 import com.togouni.core.designsystem.components.TguMochiEmptyState
 import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiLazyColumn
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.tguMochiListSection
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.motion.TguMochiSubPageTransition
@@ -142,11 +143,10 @@ internal fun ChaoxingCourseChaptersTab(
     modifier = Modifier.fillMaxSize(),
   ) { detailCourse ->
     if (detailCourse == null) {
-      LazyColumn(
+      TguMochiLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomContentPadding + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        flingBehavior = MochiScrollDefaults.flingBehavior(),
+        itemSpacing = 12.dp,
       ) {
         item(key = "course_hero_stage") {
           TguMochiHeroStage(
@@ -168,53 +168,58 @@ internal fun ChaoxingCourseChaptersTab(
             )
           }
         } else {
-          item(key = "course_directory_section") {
-            TguMochiListSection(header = "全部课程 · ${courses.size}") {
-              courses.forEach { course ->
-                TguMochiListRow(
-                  title = course.courseName,
-                  subtitle = course.teacherName.ifBlank {
-                    if (course.clazzId.isNotBlank()) "点击查看章节大纲" else "需刷新补全班级号"
-                  },
-                  leading = {
-                    TguIcon(
-                      name = TguIconNames.CHAOXING_COURSE,
-                      contentDescription = null,
-                      tint = MochiTheme.colorScheme.onSurfaceVariant,
-                      size = 20.dp,
-                    )
-                  },
-                  leadingStyle = MochiListLeadingStyle.Symbol,
-                  trailing = if (course.clazzId.isNotBlank()) {
-                    {
-                      MochiIconButton(
-                        onClick = {
-                          view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                          actions.onOpenCourseHome(course)
-                        },
-                        size = MochiButtonDefaults.IconSizeSmall,
-                        style = MochiButtonStyle.Text,
-                      ) {
-                        TguIcon(
-                          name = TguIconNames.EXTERNAL_LINK,
-                          contentDescription = "打开课程主页",
-                          tint = MochiTheme.colorScheme.onSurfaceVariant,
-                          size = 16.dp,
-                        )
-                      }
+          tguMochiListSection(
+            key = "course_directory_section",
+            header = "全部课程 · ${courses.size}",
+          ) {
+            rows(
+              count = courses.size,
+              key = { idx -> "course_${courses[idx].courseId}_${courses[idx].clazzId}_$idx" },
+            ) { idx ->
+              val course = courses[idx]
+              TguMochiListRow(
+                title = course.courseName,
+                subtitle = course.teacherName.ifBlank {
+                  if (course.clazzId.isNotBlank()) "点击查看章节大纲" else "需刷新补全班级号"
+                },
+                leading = {
+                  TguIcon(
+                    name = TguIconNames.CHAOXING_COURSE,
+                    contentDescription = null,
+                    tint = MochiTheme.colorScheme.onSurfaceVariant,
+                    size = 20.dp,
+                  )
+                },
+                leadingStyle = MochiListLeadingStyle.Symbol,
+                trailing = if (course.clazzId.isNotBlank()) {
+                  {
+                    MochiIconButton(
+                      onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        actions.onOpenCourseHome(course)
+                      },
+                      size = MochiButtonDefaults.IconSizeSmall,
+                      style = MochiButtonStyle.Text,
+                    ) {
+                      TguIcon(
+                        name = TguIconNames.EXTERNAL_LINK,
+                        contentDescription = "打开课程主页",
+                        tint = MochiTheme.colorScheme.onSurfaceVariant,
+                        size = 16.dp,
+                      )
                     }
-                  } else {
-                    null
-                  },
-                  chevron = true,
-                  onClick = {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    chapterFilter = ""
-                    viewingCourseDetail = true
-                    actions.onLoadCourseChapters(course)
-                  },
-                )
-              }
+                  }
+                } else {
+                  null
+                },
+                chevron = true,
+                onClick = {
+                  view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                  chapterFilter = ""
+                  viewingCourseDetail = true
+                  actions.onLoadCourseChapters(course)
+                },
+              )
             }
           }
         }

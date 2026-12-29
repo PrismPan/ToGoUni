@@ -60,9 +60,11 @@ import com.togouni.app.hub.WaybillTrackFeedback
 import com.togouni.core.designsystem.components.TguMochiConfirmDialog
 import com.togouni.core.designsystem.components.TguMochiEmptyState
 import com.togouni.core.designsystem.components.TguMochiHeroStage
+import com.togouni.core.designsystem.components.TguMochiLazyColumn
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.tguMochiListSection
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiStatusChip
@@ -170,7 +172,7 @@ internal fun ParcelWaybillTab(
     selectedWaybillNumber?.let { no -> waybills.firstOrNull { it.waybillNumber == no } }
   }
 
-  LazyColumn(
+  TguMochiLazyColumn(
     modifier = Modifier.fillMaxSize(),
     contentPadding = PaddingValues(
       start = 16.dp,
@@ -178,8 +180,7 @@ internal fun ParcelWaybillTab(
       top = 12.dp,
       bottom = bottomContentPadding + 20.dp,
     ),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
-    flingBehavior = MochiScrollDefaults.flingBehavior(),
+    itemSpacing = 14.dp,
   ) {
     // 1. Unboxed Hero Stage
     item(key = "waybill_action_bar") {
@@ -244,87 +245,92 @@ internal fun ParcelWaybillTab(
         )
       }
     } else {
-      item(key = "waybill_active_section") {
-        TguMochiListSection(header = "在途运单 · ${activeWaybills.size}") {
-          activeWaybills.forEach { wb ->
-            val isRefreshing = wb.waybillNumber in hubState.refreshingWaybills
-            val displayStatus = remember(wb.status, wb.eventsJson, wb.isArchived) {
-              resolveDisplayStatus(wb)
-            }
-            val displaySummary = remember(wb.latestSummary, wb.eventsJson) {
-              resolveDisplaySummary(wb)
-            }
-            val titleText = "${wb.carrier.displayName} · ${wb.waybillNumber}"
-            val subtitleText = listOfNotNull(
-              wb.label.takeIf { it.isNotBlank() && it != wb.carrier.displayName },
-              displaySummary.takeIf(String::isNotBlank),
-              if (wb.lastCheckedAtEpochMs > 0L) formatRelativeCheckTime(wb.lastCheckedAtEpochMs) else null,
-            ).joinToString(" · ")
-
-            TguMochiListRow(
-              title = titleText,
-              subtitle = subtitleText,
-              leading = {
-                TguIcon(
-                  name = TguIconNames.PARCEL_WAYBILL,
-                  contentDescription = null,
-                  tint = MochiTheme.colorScheme.onSurfaceVariant,
-                  size = 20.dp,
-                )
-              },
-              leadingStyle = MochiListLeadingStyle.Symbol,
-              status = {
-                TguMochiStatusChip(
-                  text = displayStatus.displayName,
-                  tone = waybillStatusTone(displayStatus),
-                )
-              },
-              loading = isRefreshing,
-              trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  MochiIconButton(
-                    onClick = {
-                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                      actions.onRefreshWaybill(wb.waybillNumber, null, "")
-                    },
-                    enabled = !isRefreshing,
-                    size = MochiButtonDefaults.IconSizeSmall,
-                    style = MochiButtonStyle.Text,
-                  ) {
-                    TguIcon(
-                      name = TguIconNames.REFRESH,
-                      contentDescription = "刷新轨迹",
-                      tint = MochiTheme.colorScheme.onSurfaceVariant,
-                      size = 18.dp,
-                    )
-                  }
-                  MochiIconButton(
-                    onClick = {
-                      copyWaybillToClipboard(context, wb.waybillNumber)
-                      view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                      onShowBanner("已复制运单号")
-                    },
-                    size = MochiButtonDefaults.IconSizeSmall,
-                    style = MochiButtonStyle.Text,
-                  ) {
-                    TguIcon(
-                      name = TguIconNames.COPY,
-                      contentDescription = "复制单号",
-                      tint = MochiTheme.colorScheme.onSurfaceVariant,
-                      size = 18.dp,
-                    )
-                  }
-                }
-              },
-              onClick = {
-                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                selectedWaybillNumber = wb.waybillNumber
-                if (wb.lastCheckedAtEpochMs == 0L && !isRefreshing) {
-                  actions.onRefreshWaybill(wb.waybillNumber, null, "")
-                }
-              },
-            )
+      tguMochiListSection(
+        key = "waybill_active_section",
+        header = "在途运单 · ${activeWaybills.size}",
+      ) {
+        rows(
+          count = activeWaybills.size,
+          key = { idx -> "waybill_${activeWaybills[idx].waybillNumber}" },
+        ) { idx ->
+          val wb = activeWaybills[idx]
+          val isRefreshing = wb.waybillNumber in hubState.refreshingWaybills
+          val displayStatus = remember(wb.status, wb.eventsJson, wb.isArchived) {
+            resolveDisplayStatus(wb)
           }
+          val displaySummary = remember(wb.latestSummary, wb.eventsJson) {
+            resolveDisplaySummary(wb)
+          }
+          val titleText = "${wb.carrier.displayName} · ${wb.waybillNumber}"
+          val subtitleText = listOfNotNull(
+            wb.label.takeIf { it.isNotBlank() && it != wb.carrier.displayName },
+            displaySummary.takeIf(String::isNotBlank),
+            if (wb.lastCheckedAtEpochMs > 0L) formatRelativeCheckTime(wb.lastCheckedAtEpochMs) else null,
+          ).joinToString(" · ")
+
+          TguMochiListRow(
+            title = titleText,
+            subtitle = subtitleText,
+            leading = {
+              TguIcon(
+                name = TguIconNames.PARCEL_WAYBILL,
+                contentDescription = null,
+                tint = MochiTheme.colorScheme.onSurfaceVariant,
+                size = 20.dp,
+              )
+            },
+            leadingStyle = MochiListLeadingStyle.Symbol,
+            status = {
+              TguMochiStatusChip(
+                text = displayStatus.displayName,
+                tone = waybillStatusTone(displayStatus),
+              )
+            },
+            loading = isRefreshing,
+            trailing = {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                MochiIconButton(
+                  onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    actions.onRefreshWaybill(wb.waybillNumber, null, "")
+                  },
+                  enabled = !isRefreshing,
+                  size = MochiButtonDefaults.IconSizeSmall,
+                  style = MochiButtonStyle.Text,
+                ) {
+                  TguIcon(
+                    name = TguIconNames.REFRESH,
+                    contentDescription = "刷新轨迹",
+                    tint = MochiTheme.colorScheme.onSurfaceVariant,
+                    size = 18.dp,
+                  )
+                }
+                MochiIconButton(
+                  onClick = {
+                    copyWaybillToClipboard(context, wb.waybillNumber)
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onShowBanner("已复制运单号")
+                  },
+                  size = MochiButtonDefaults.IconSizeSmall,
+                  style = MochiButtonStyle.Text,
+                ) {
+                  TguIcon(
+                    name = TguIconNames.COPY,
+                    contentDescription = "复制单号",
+                    tint = MochiTheme.colorScheme.onSurfaceVariant,
+                    size = 18.dp,
+                  )
+                }
+              }
+            },
+            onClick = {
+              view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+              selectedWaybillNumber = wb.waybillNumber
+              if (wb.lastCheckedAtEpochMs == 0L && !isRefreshing) {
+                actions.onRefreshWaybill(wb.waybillNumber, null, "")
+              }
+            },
+          )
         }
       }
     }

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,6 +87,8 @@ import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.chart.MochiChartPoint
 import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.effect.glow.mochiPressIndication
 import ui.feice.mochi.theme.MochiTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -321,6 +324,7 @@ internal fun DormElectricityCard(
                       .fillMaxWidth()
                       .heightIn(max = 220.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
+                    flingBehavior = MochiScrollDefaults.flingBehavior(),
                   ) {
                     items(
                       items = optionPairs,
@@ -435,7 +439,12 @@ internal fun DormElectricityCard(
                   color = MochiTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.clickable(enabled = !picker.isLoading, onClick = onStartPicker),
+                  modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = mochiPressIndication(shape = MochiTheme.shapes.small),
+                    enabled = !picker.isLoading,
+                    onClick = onStartPicker,
+                  ),
                 )
               }
               if (formattedKwh != null) {

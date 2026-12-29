@@ -92,6 +92,7 @@ import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.MochiMaterialsScope
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.theme.MochiTheme
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -980,6 +981,7 @@ private fun WorkPdfPreviewDialog(
           modifier = Modifier.fillMaxSize(),
           contentPadding = PaddingValues(top = 72.dp, bottom = 32.dp, start = 12.dp, end = 12.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
+          flingBehavior = MochiScrollDefaults.flingBehavior(),
         ) {
           items(doc.pageCount, key = { it }) { index ->
             WorkLazyPdfPageItem(doc = doc, pageIndex = index, totalPages = doc.pageCount)

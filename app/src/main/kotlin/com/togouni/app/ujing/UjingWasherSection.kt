@@ -50,6 +50,7 @@ import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.list.MochiListLeadingStyle
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.theme.MochiTheme
 import java.util.Locale
 
@@ -634,6 +635,7 @@ private fun UjingWasherStorePickerSheet(
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(max = 380.dp),
+            flingBehavior = MochiScrollDefaults.flingBehavior(),
           ) {
             itemsIndexed(filteredStores, key = { _, it -> it.storeId }) { idx, store ->
               val isPicked = store.storeId == uiState.selectedStoreId

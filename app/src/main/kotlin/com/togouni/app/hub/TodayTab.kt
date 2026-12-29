@@ -61,8 +61,8 @@ import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiHeroIconButton
 import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiLabeledIconButton
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
@@ -722,54 +722,47 @@ fun TodayTab(
       )
     }
 
-    // Stage 1B: Centered circular quick-action cluster (optical center alignment + single baseline)
+    // Stage 1B: Centered native MochiLabeledIconButton quick-action cluster (single caption baseline)
     if (showQuickActions) {
       item(key = "quick_actions_stage") {
-        val slotHeight = MochiButtonDefaults.IconSizeHero
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally),
-          verticalAlignment = Alignment.Top,
+          horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+          verticalAlignment = Alignment.Bottom,
         ) {
-          QuickActionCircleItem(
-            label = "扫 U 净",
-            contentDesc = "扫描 U 净设备二维码",
-            iconName = TguIconNames.SCAN,
-            slotHeight = slotHeight,
+          MochiLabeledIconButton(
             onClick = onQuickScanUjing,
-          )
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            label = "扫 U 净",
+            style = MochiButtonStyle.Glass,
+            size = MochiButtonDefaults.IconSize,
+            modifier = Modifier
+              .tguMochiPressDeform()
+              .semantics { contentDescription = "扫描 U 净设备二维码" },
           ) {
-            Box(
-              modifier = Modifier.height(slotHeight),
-              contentAlignment = Alignment.Center,
-            ) {
-              MochiHeroIconButton(
-                onClick = onOpenPayCode,
-                modifier = Modifier
-                  .tguMochiPressDeform()
-                  .semantics { contentDescription = "打开校园码" },
-              ) {
-                TguIcon(name = TguIconNames.PAY_CODE, contentDescription = null, size = 28.dp)
-              }
-            }
-            Text(
-              text = "校园码",
-              style = MochiTheme.textStyles.footnote,
-              color = MochiTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
-              softWrap = false,
-            )
+            TguIcon(name = TguIconNames.SCAN, contentDescription = null)
           }
-          QuickActionCircleItem(
-            label = "看 DDL",
-            contentDesc = "查看学习通待办",
-            iconName = TguIconNames.CHAOXING_TODO,
-            slotHeight = slotHeight,
+          MochiLabeledIconButton(
+            onClick = onOpenPayCode,
+            label = "校园码",
+            style = MochiButtonStyle.Filled,
+            size = MochiButtonDefaults.IconSizeHero,
+            modifier = Modifier
+              .tguMochiPressDeform()
+              .semantics { contentDescription = "打开校园码" },
+          ) {
+            TguIcon(name = TguIconNames.PAY_CODE, contentDescription = null, size = 28.dp)
+          }
+          MochiLabeledIconButton(
             onClick = onOpenChaoxing,
-          )
+            label = "看 DDL",
+            style = MochiButtonStyle.Glass,
+            size = MochiButtonDefaults.IconSize,
+            modifier = Modifier
+              .tguMochiPressDeform()
+              .semantics { contentDescription = "查看学习通待办" },
+          ) {
+            TguIcon(name = TguIconNames.CHAOXING_TODO, contentDescription = null)
+          }
         }
       }
     }
@@ -979,42 +972,6 @@ private fun TodayPeekSheetHost(
       onOpenTimetable = onOpenTimetable,
       onOpenSecondaryService = onOpenSecondaryService,
       onShowBanner = onShowBanner,
-    )
-  }
-}
-
-@Composable
-private fun QuickActionCircleItem(
-  label: String,
-  contentDesc: String,
-  iconName: String,
-  slotHeight: androidx.compose.ui.unit.Dp,
-  onClick: () -> Unit,
-) {
-  Column(
-    horizontalAlignment = Alignment.CenterHorizontally,
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Box(
-      modifier = Modifier.height(slotHeight),
-      contentAlignment = Alignment.Center,
-    ) {
-      MochiIconButton(
-        onClick = onClick,
-        style = MochiButtonStyle.Glass,
-        modifier = Modifier
-          .tguMochiPressDeform()
-          .semantics { contentDescription = contentDesc },
-      ) {
-        TguIcon(name = iconName, contentDescription = null)
-      }
-    }
-    Text(
-      text = label,
-      style = MochiTheme.textStyles.footnote,
-      color = MochiTheme.colorScheme.onSurfaceVariant,
-      maxLines = 1,
-      softWrap = false,
     )
   }
 }

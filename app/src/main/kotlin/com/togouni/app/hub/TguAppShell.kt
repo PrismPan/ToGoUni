@@ -31,7 +31,6 @@ import com.togouni.app.card.PayCodeOverlay
 import com.togouni.app.timetable.JwxsLoginSheetContent
 import com.togouni.connector.wxykt.PayCodeSocketClient
 import com.togouni.core.designsystem.components.DynamicHealthShieldIcon
-import com.togouni.core.designsystem.components.LocalTguOverlayBanner
 import com.togouni.core.designsystem.components.LocalTguOverlayBackdrop
 import com.togouni.core.designsystem.components.LocalTguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.LocalTguSurfaceVisualStyle
@@ -46,7 +45,7 @@ import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTabScaffold
 import com.togouni.core.designsystem.components.TguMochiTone
-import com.togouni.core.designsystem.components.TguOverlayBannerState
+import com.togouni.core.designsystem.components.TguNavIds
 import com.togouni.core.designsystem.components.TguSurfaceVisualStyle
 import com.togouni.core.designsystem.components.TguTopBar
 import com.togouni.core.designsystem.components.resolveAdaptiveColumns
@@ -220,10 +219,6 @@ fun TguAppShell(
     )
   }
 
-  val overlayBannerState = remember(state.statusBanner, navActions.onDismissBanner) {
-    TguOverlayBannerState(message = state.statusBanner, onDismiss = navActions.onDismissBanner)
-  }
-
   val groupedBg = MochiDefaults.groupedBackground()
   val shellBackdropSafe = state.activeSecondaryService != CampusConnectorId.PARCEL
   val shellOverlayBackdrop = if (MochiTheme.materials.sheetGlass != null || MochiTheme.materials.alertGlass != null) {
@@ -235,7 +230,6 @@ fun TguAppShell(
 
   CompositionLocalProvider(
     LocalTguSurfaceVisualStyle provides surfaceVisualStyle,
-    LocalTguOverlayBanner provides overlayBannerState,
     LocalTguOverlayBackdrop provides if (shellBackdropSafe) shellOverlayBackdrop else null,
     LocalTguOverlayBackdropDemand provides if (shellBackdropSafe && shellOverlayBackdrop != null) shellOverlayDemand else null,
   ) {
@@ -705,9 +699,10 @@ private fun TguMainTopBarHost(
                 state = shieldState,
                 onClick = { onToggleDiagnostics(true) },
               )
-              MochiBarGroup {
+              MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
                 MochiBarGroupItem(
                   onClick = { onToggleWidgetCustomizer(true) },
+                  navId = TguNavIds.ACTION_PRIMARY,
                   contentKey = "today.customize",
                 ) {
                   TguIcon(
@@ -718,6 +713,7 @@ private fun TguMainTopBarHost(
                 }
                 MochiBarGroupItem(
                   onClick = { onOpenHelp(TguTab.TODAY) },
+                  navId = TguNavIds.ACTION_SECONDARY,
                   contentKey = "today.help",
                 ) {
                   TguIcon(
@@ -729,10 +725,11 @@ private fun TguMainTopBarHost(
               }
             }
             TguTab.TIMETABLE -> {
-              MochiBarGroup {
+              MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
                 MochiBarGroupItem(
                   onClick = onTriggerJwxsSync,
                   enabled = !isJwxsLoading,
+                  navId = TguNavIds.ACTION_PRIMARY,
                   contentKey = "timetable.sync",
                 ) {
                   if (isJwxsLoading) {
@@ -751,6 +748,7 @@ private fun TguMainTopBarHost(
                 }
                 MochiBarGroupItem(
                   onClick = { onOpenHelp(TguTab.TIMETABLE) },
+                  navId = TguNavIds.ACTION_SECONDARY,
                   contentKey = "timetable.help",
                 ) {
                   TguIcon(
@@ -762,7 +760,11 @@ private fun TguMainTopBarHost(
               }
             }
             TguTab.CAMPUS -> {
-              MochiBarIconButton(onClick = { onOpenHelp(TguTab.CAMPUS) }) {
+              MochiBarIconButton(
+                onClick = { onOpenHelp(TguTab.CAMPUS) },
+                navId = TguNavIds.ACTION_SECONDARY,
+                contentKey = "campus.help",
+              ) {
                 TguIcon(
                   name = TguIconNames.HELP,
                   contentDescription = "校园服务帮助",

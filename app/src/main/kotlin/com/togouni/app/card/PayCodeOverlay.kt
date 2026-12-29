@@ -89,6 +89,7 @@ import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.theme.MochiTheme
 
 /**
@@ -379,7 +380,10 @@ private fun PayCodeOverlayContent(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
+          .verticalScroll(
+            state = rememberScrollState(),
+            flingBehavior = MochiScrollDefaults.flingBehavior(),
+          )
           .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {

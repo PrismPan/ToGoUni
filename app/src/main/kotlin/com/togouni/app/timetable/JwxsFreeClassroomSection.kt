@@ -1,7 +1,6 @@
 package com.togouni.app.timetable
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -52,8 +51,10 @@ import com.togouni.core.designsystem.components.TguMochiFilterPopover
 import com.togouni.core.designsystem.components.TguMochiFilterTabBar
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
+import com.togouni.core.designsystem.components.resolveTguToneAccentColor
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.motion.TguMochiExpandable
@@ -78,6 +79,7 @@ import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
@@ -549,92 +551,81 @@ fun JwxsFreeClassroomSection(
       }
     }
 
-    // 1b. Persistent Cache Indicator Banner
+    // 1b. Persistent Cache Indicator Row (unified Mochi 0.8.1 TguMochiListCard + TguMochiListRow)
     val cacheHint = academic.freeClassroomsCacheHint?.takeIf { academic.freeClassroomsFromCache && it.isNotBlank() }
     if (cacheHint != null) {
       item(key = "cache_notice_card") {
         val needsRelogin = cacheHint.contains("过期") || cacheHint.contains("重登")
+        val isBusy = academic.freeClassroomsLoading
+        val actionLabel = if (needsRelogin) "重新登录刷新" else "重试实时"
         TguMochiListCard(showDividers = false) {
-          Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              TguMochiStatusChip(text = "缓存数据", tone = TguMochiTone.WARNING)
+          TguMochiListRow(
+            title = "缓存数据",
+            subtitle = cacheHint,
+            leading = {
+              TguIcon(
+                name = TguIconNames.WARNING,
+                contentDescription = null,
+                size = 20.dp,
+                tint = resolveTguToneAccentColor(TguMochiTone.WARNING),
+              )
+            },
+            leadingStyle = MochiListLeadingStyle.Symbol,
+            status = if (!isBusy) {
+              { TguMochiStatusChip(text = actionLabel, tone = TguMochiTone.WARNING) }
+            } else {
+              null
+            },
+            loading = isBusy,
+            enabled = !isBusy,
+            chevron = true,
+            onClick = {
               if (needsRelogin) {
-                MochiButton(
-                  onClick = onTriggerSync,
-                  style = MochiButtonStyle.Tonal,
-                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                  Text("重新登录刷新", style = MochiTheme.textStyles.labelMedium, maxLines = 1, softWrap = false)
-                }
+                onTriggerSync()
               } else {
-                MochiButton(
-                  onClick = { requeryCurrentMode(selectedZone, "", forceRefresh = true) },
-                  enabled = !academic.freeClassroomsLoading,
-                  style = MochiButtonStyle.Tonal,
-                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                  Text("重试实时", style = MochiTheme.textStyles.labelMedium, maxLines = 1, softWrap = false)
-                }
+                requeryCurrentMode(selectedZone, "", forceRefresh = true)
               }
-            }
-            Text(
-              text = cacheHint,
-              style = MochiTheme.textStyles.bodySmall,
-              color = MochiTheme.colorScheme.onSurfaceVariant,
-            )
-          }
+            },
+          )
         }
       }
     }
 
-    // 2. Actionable Error Card
+    // 2. Actionable Error Row (unified Mochi 0.8.1 TguMochiListCard + TguMochiListRow)
     academic.freeClassroomsError?.takeIf { it.isNotBlank() }?.let { err ->
       item(key = "error_card") {
         val isExpired = err.contains("过期") || err.contains("登录")
-        MochiSurface(
-          shape = MochiRoundedRectangle(16.dp),
-          color = MochiTheme.colorScheme.errorContainer,
-          contentColor = MochiTheme.colorScheme.onErrorContainer,
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Text(
-              text = err,
-              style = MochiTheme.textStyles.bodySmall,
-              color = MochiTheme.colorScheme.onErrorContainer,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.End,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
+        val isBusy = academic.freeClassroomsLoading
+        val actionLabel = if (isExpired) "重新登录教务" else "重试查询"
+        TguMochiListCard(showDividers = false) {
+          TguMochiListRow(
+            title = if (isExpired) "教务登录态已过期" else "查询失败",
+            subtitle = err,
+            leading = {
+              TguIcon(
+                name = TguIconNames.ERROR,
+                contentDescription = null,
+                size = 20.dp,
+                tint = resolveTguToneAccentColor(TguMochiTone.ERROR),
+              )
+            },
+            leadingStyle = MochiListLeadingStyle.Symbol,
+            status = if (!isBusy) {
+              { TguMochiStatusChip(text = actionLabel, tone = TguMochiTone.ERROR) }
+            } else {
+              null
+            },
+            loading = isBusy,
+            enabled = !isBusy,
+            chevron = true,
+            onClick = {
               if (isExpired) {
-                MochiButton(onClick = onTriggerSync, style = MochiButtonStyle.Tonal) {
-                  Text("重新登录教务")
-                }
+                onTriggerSync()
               } else {
-                MochiButton(
-                  onClick = { requeryCurrentMode(selectedZone, "", forceRefresh = true) },
-                  enabled = !academic.freeClassroomsLoading,
-                  style = MochiButtonStyle.Tonal,
-                ) {
-                  Text("重试查询", maxLines = 1, softWrap = false)
-                }
+                requeryCurrentMode(selectedZone, "", forceRefresh = true)
               }
-            }
-          }
+            },
+          )
         }
       }
     }

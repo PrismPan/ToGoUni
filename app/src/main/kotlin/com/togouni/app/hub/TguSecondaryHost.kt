@@ -49,6 +49,7 @@ import com.togouni.app.ujing.UjingHubSheetContent
 import com.togouni.core.designsystem.components.TguMochiConfirmDialog
 import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSecondaryScaffold
+import com.togouni.core.designsystem.components.TguNavIds
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.motion.TguMochiMotion
@@ -286,10 +287,11 @@ private fun WxyktSecondaryScreen(
     showSubTabBar = state.isWxyktAuthenticated && !forceShowLogin,
     trailingActions = {
       if (state.isWxyktAuthenticated) {
-        MochiBarGroup {
+        MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
           MochiBarGroupItem(
             onClick = cardActions.onRefreshWxykt,
             enabled = !state.wxyktLoading,
+            navId = TguNavIds.ACTION_PRIMARY,
             contentKey = "wxykt.refresh",
           ) {
             if (state.wxyktLoading) {
@@ -306,6 +308,7 @@ private fun WxyktSecondaryScreen(
               showOverflowMenu = false
               overflowItems.getOrNull(idx)?.onClick?.invoke()
             },
+            navId = TguNavIds.ACTION_SECONDARY,
             contentKey = "wxykt.more",
           ) {
             TguIcon(name = TguIconNames.MORE, contentDescription = "更多一卡通操作")
@@ -473,10 +476,11 @@ private fun JwxsSecondaryScreen(
     },
     showSubTabBar = hasJwxsData,
     trailingActions = {
-      MochiBarGroup {
+      MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
         MochiBarGroupItem(
           onClick = jwxsActions.onTriggerJwxsSync,
           enabled = !state.jwxsLoading && !state.jwxsAcademic.expansionLoading,
+          navId = TguNavIds.ACTION_PRIMARY,
           contentKey = "jwxs.refresh",
         ) {
           if (state.jwxsLoading || state.jwxsAcademic.expansionLoading) {
@@ -493,6 +497,7 @@ private fun JwxsSecondaryScreen(
             showOverflowMenu = false
             overflowItems.getOrNull(idx)?.onClick?.invoke()
           },
+          navId = TguNavIds.ACTION_SECONDARY,
           contentKey = "jwxs.more",
         ) {
           TguIcon(name = TguIconNames.MORE, contentDescription = "更多教务操作")
@@ -603,10 +608,11 @@ private fun UjingSecondaryScreen(
     showSubTabBar = state.ujingHub.isAuthenticated,
     trailingActions = {
       if (state.ujingHub.isAuthenticated) {
-        MochiBarGroup {
+        MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
           MochiBarGroupItem(
             onClick = ujingActions.onRefreshUjing,
             enabled = !state.ujingHub.loading,
+            navId = TguNavIds.ACTION_PRIMARY,
             contentKey = "ujing.refresh",
           ) {
             if (state.ujingHub.loading) {
@@ -623,6 +629,7 @@ private fun UjingSecondaryScreen(
               showOverflowMenu = false
               overflowItems.getOrNull(idx)?.onClick?.invoke()
             },
+            navId = TguNavIds.ACTION_SECONDARY,
             contentKey = "ujing.more",
           ) {
             TguIcon(name = TguIconNames.MORE, contentDescription = "更多 U 净操作")
@@ -637,6 +644,7 @@ private fun UjingSecondaryScreen(
             showOverflowMenu = false
             overflowItems.getOrNull(idx)?.onClick?.invoke()
           },
+          navId = TguNavIds.ACTION_SECONDARY,
           contentKey = "ujing.more",
         ) {
           TguIcon(name = TguIconNames.MORE, contentDescription = "更多 U 净操作")
@@ -893,10 +901,11 @@ private fun ChaoxingSecondaryScreen(
         }
       } else {
         if (state.isChaoxingAuthenticated) {
-          MochiBarGroup {
+          MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
             MochiBarGroupItem(
               onClick = chaoxingActions.onRefreshChaoxing,
               enabled = !state.chaoxingLoading,
+              navId = TguNavIds.ACTION_PRIMARY,
               contentKey = "cx.refresh",
             ) {
               if (state.chaoxingLoading) {
@@ -913,6 +922,7 @@ private fun ChaoxingSecondaryScreen(
                 showOverflowMenu = false
                 overflowItems.getOrNull(idx)?.onClick?.invoke()
               },
+              navId = TguNavIds.ACTION_SECONDARY,
               contentKey = "cx.more",
             ) {
               TguIcon(name = TguIconNames.MORE, contentDescription = "更多学习通操作")
@@ -927,6 +937,7 @@ private fun ChaoxingSecondaryScreen(
               showOverflowMenu = false
               overflowItems.getOrNull(idx)?.onClick?.invoke()
             },
+            navId = TguNavIds.ACTION_SECONDARY,
             contentKey = "cx.more",
           ) {
             TguIcon(name = TguIconNames.MORE, contentDescription = "更多学习通操作")
@@ -1179,7 +1190,7 @@ private fun ParcelSecondaryScreen(
       // while keeping identical Liquid Glass chrome on MochiTitleBar & MochiTabBar across all tabs.
       enableBackdropSampling = selectedSection != 1,
       trailingActions = {
-        MochiBarGroup {
+        MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
           MochiBarGroupItem(
             onClick = {
               if (selectedSection == 2) {
@@ -1202,6 +1213,7 @@ private fun ParcelSecondaryScreen(
                 }
               }
             },
+            navId = TguNavIds.ACTION_PRIMARY,
             contentKey = "parcel.refresh",
           ) {
             if (isHeaderSyncBusy) {
@@ -1218,6 +1230,7 @@ private fun ParcelSecondaryScreen(
               showOverflowMenu = false
               overflowItems.getOrNull(idx)?.onClick?.invoke()
             },
+            navId = TguNavIds.ACTION_SECONDARY,
             contentKey = "parcel.more",
           ) {
             TguIcon(name = TguIconNames.MORE, contentDescription = "更多快递操作")

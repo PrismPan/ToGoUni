@@ -19,7 +19,7 @@
 - `:core:model`（纯 Kotlin JVM，零 Android SDK 依赖）
 - `:core:data`（Room、DataStore、Tink `SecureVault`、OkHttp 与数据接口；仅依赖 `:core:model`）
 - `:connector:{jwxs,wxykt,ujing,chaoxing,parcel}`（仅依赖 `:core:model` 与 `:core:data` 接口，**严禁反向依赖 `:app`**）
-- `:core:designsystem`（主题、玻璃视觉、动效原语与原生 Canvas 图表；零业务 ViewModel/Connector 依赖）
+- `:core:designsystem`（纯 **Mochi Compose 0.8.1** 六层底层架构：`TguMochiTheme`、`TguOverlayBackdrop`、`TguMochiScaffolds`、`TguMochiOverlays`、`TguMochiList`、`TguMochiFeedback`、`TguMochiMotion`、`TguIcons` 与原生 Canvas 图表；零 Material3 / 零 Haze / 零业务 ViewModel 依赖）
 - `:app`（主壳、业务页、Delegate 化 ViewModel 与系统能力）
 
 ### 2.2 关键工程约定
@@ -29,8 +29,8 @@
   - 挂起代码块容错统一使用 `runSuspendCatching`（严禁裸 `runCatching` 吞掉 `CancellationException`）；OkHttp 异步调用统一使用可取消的 `Call.awaitResponse()`。
   - Room 严禁使用 `fallbackToDestructiveMigration()`，数据库结构变更须配套显式 `Migration` 与迁移测试。
 - **深色模式与视觉一致性**：
-  - 严禁硬编码文字色/背景色，统一使用 `MaterialTheme.colorScheme` 与 `MaterialTheme.tguSemanticColors`。
-  - 动效与模糊需响应 `LocalTguPerformanceTier`（`HIGH` / `BALANCED` / `LITE`）。
+  - 严禁硬编码文字色/背景色，统一使用 `MochiTheme.colorScheme` 与 `MochiTheme.tguSemanticColors`（严禁重新引入 Material 3 或 Haze）。
+  - 动效、玻璃材质与阴影须响应 `LocalTguPerformanceTier`（`HIGH` / `BALANCED` / `LITE`）与系统减弱动态效果；所有滚动容器须统一挂载 `MochiScrollDefaults.flingBehavior()`，裸 `.clickable` 须配 `mochiPressIndication`（或 `indication = null`）。
 - **安全与隐私底线**：
   - 严禁在日志、异常文案、测试夹具或诊断报告中写入真实学号、密码、JWT、Cookie、完整卡号、手机号、取件码、运单号或准考证号。
   - 所有单元测试夹具必须使用明显合成的占位数据（如 `0000000000`、`13800138000`、`YT0000000000001`）。
@@ -48,9 +48,9 @@
 ## 4. 本地开发、测试与提交流程
 
 1. Fork 本仓库并基于默认分支创建特性/修复分支（如 `feat/xxx`、`fix/xxx`）。
-2. 提交前在本地运行全量验证并确保退出码为 `0`：
+2. 提交前在本地运行全量验证（含 Android Lint 0 Error）并确保退出码为 `0`：
    ```bash
-   ./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain
+   ./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :core:designsystem:lintDebug --console=plain
    ```
    > 若修改 `:core:model` 公开类型导致 KSP 增量快照不匹配，可在上述命令前增加 `:core:data:clean`。
 3. 提交信息遵循 **Conventional Commits**：

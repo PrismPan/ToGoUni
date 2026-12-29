@@ -64,6 +64,7 @@ import ui.feice.mochi.basic.MochiSheetDetent
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.theme.MochiTheme
 
@@ -467,6 +468,7 @@ internal fun UjingShowerPageContent(
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(max = 320.dp),
+            flingBehavior = MochiScrollDefaults.flingBehavior(),
           ) {
             itemsIndexed(filteredStores, key = { _, it -> it.storeId }) { idx, store ->
               val isPicked = store.storeId == effectiveStoreId

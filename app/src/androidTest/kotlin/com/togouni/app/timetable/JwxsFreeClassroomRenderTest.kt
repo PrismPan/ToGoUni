@@ -2,6 +2,7 @@ package com.togouni.app.timetable
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,12 +55,14 @@ import com.togouni.core.designsystem.components.TguMochiSecondaryScaffold
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiTabScaffold
+import com.togouni.core.designsystem.components.TguMochiTone
 import com.togouni.core.designsystem.components.TguOverlayBackdropDemand
 import com.togouni.core.designsystem.components.TguTopBar
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguMochiRoot
+import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.JwxsFreeClassroom
 import com.togouni.core.model.TiangongFreeClassroomZone
 import kotlin.math.abs
@@ -1090,6 +1093,139 @@ class JwxsFreeClassroomRenderTest {
     }
     val reopenCloseBounds = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
     assertTrue("Reopened sheet close button must remain visible: $reopenCloseBounds", reopenCloseBounds.height > 40f)
+  }
+
+  /**
+   * Regression for bottom-sheet header-body overlap in Mochi 0.8.1: verifies that cold-start
+   * [TguMochiSheet] ("服务连接状态") and [TguMochiPayloadSheet] ("学业与绩点") render their
+   * leading [TguMochiSheetHeroStage] strictly below both the close button and header title,
+   * and remain cleanly separated after dismiss + reopen without white flashes.
+   */
+  @Test
+  fun coldStart_rootSheets_heroStageClearsHeaderWithoutOverlap() {
+    var openDiagnostics: (() -> Unit)? = null
+    var openGpaPeek: (() -> Unit)? = null
+
+    composeRule.setContent {
+      TguMochiRoot(
+        themeMode = TguThemeMode.LIGHT,
+        performanceTier = VisualPerformanceTier.HIGH,
+      ) {
+        val groupedBg = MochiDefaults.groupedBackground()
+        val overlayBackdrop = rememberMochiBackdrop(groupedBg)
+        val overlayDemand = remember { TguOverlayBackdropDemand() }
+        val showDiagnostics = remember { mutableStateOf(false) }
+        val activePeek = remember { mutableStateOf<String?>(null) }
+        val peekSeq = remember { mutableIntStateOf(0) }
+        openDiagnostics = { showDiagnostics.value = true }
+        openGpaPeek = {
+          peekSeq.intValue += 1
+          activePeek.value = "学业与绩点"
+        }
+
+        CompositionLocalProvider(
+          LocalTguOverlayBackdrop provides overlayBackdrop,
+          LocalTguOverlayBackdropDemand provides overlayDemand,
+        ) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            TguDemandBackdropBox(
+              backdrop = overlayBackdrop,
+              demand = overlayDemand,
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                Text("校园服务首页")
+              }
+            }
+
+            TguMochiSheet(
+              visible = showDiagnostics.value,
+              title = "服务连接状态",
+              onDismiss = { showDiagnostics.value = false },
+            ) {
+              TguMochiSheetHeroStage(
+                eyebrow = "连接正常",
+                eyebrowTone = TguMochiTone.SUCCESS,
+                headline = "5 / 5 已连接",
+                subtitle = "已连接的校园服务均运行正常",
+              )
+              TguMochiListCard {
+                TguMochiListRow(title = "天工大教务 (jwxs)", value = "正常")
+              }
+            }
+
+            TguMochiPayloadSheet(
+              value = activePeek.value,
+              requestKey = peekSeq.intValue,
+              title = { it },
+              onDismiss = { activePeek.value = null },
+            ) {
+              TguMochiSheetHeroStage(
+                eyebrow = "4分制平均学分绩点",
+                eyebrowTone = TguMochiTone.PRIMARY,
+                headline = "3.79",
+                subtitle = "已通过 0 / 3 门课程",
+              )
+              TguMochiListCard {
+                TguMochiListRow(title = "高等数学C(理三1)", value = "未出分")
+              }
+            }
+          }
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.runOnIdle { openDiagnostics?.invoke() }
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithText("5 / 5 已连接", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > 10f
+      }.getOrDefault(false)
+    }
+    Thread.sleep(450L)
+    composeRule.waitForIdle()
+
+    val diagClose = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
+    val diagTitle = composeRule.onNodeWithText("服务连接状态").fetchSemanticsNode().boundsInRoot
+    val diagEyebrow = composeRule.onNodeWithText("连接正常", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val diagHeadline = composeRule.onNodeWithText("5 / 5 已连接", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val diagHeaderBottom = maxOf(diagClose.bottom, diagTitle.bottom)
+    assertTrue(
+      "Diagnostics hero eyebrow ($diagEyebrow) must start below header bottom ($diagHeaderBottom; close=$diagClose, title=$diagTitle)",
+      diagEyebrow.top >= diagHeaderBottom - 2f,
+    )
+    assertTrue(
+      "Diagnostics hero headline ($diagHeadline) must sit cleanly below header bottom ($diagHeaderBottom)",
+      diagHeadline.top > diagHeaderBottom,
+    )
+
+    // Dismiss and open payload sheet ("学业与绩点")
+    composeRule.onNodeWithContentDescription("关闭").performClick()
+    Thread.sleep(500L)
+    composeRule.waitForIdle()
+
+    composeRule.runOnIdle { openGpaPeek?.invoke() }
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithText("3.79", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > 10f
+      }.getOrDefault(false)
+    }
+    Thread.sleep(450L)
+    composeRule.waitForIdle()
+
+    val gpaClose = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
+    val gpaTitle = composeRule.onNodeWithText("学业与绩点").fetchSemanticsNode().boundsInRoot
+    val gpaEyebrow = composeRule.onNodeWithText("4分制平均学分绩点", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val gpaHeadline = composeRule.onNodeWithText("3.79", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val gpaHeaderBottom = maxOf(gpaClose.bottom, gpaTitle.bottom)
+    assertTrue(
+      "GPA peek hero eyebrow ($gpaEyebrow) must start below header bottom ($gpaHeaderBottom; close=$gpaClose, title=$gpaTitle)",
+      gpaEyebrow.top >= gpaHeaderBottom - 2f,
+    )
+    assertTrue(
+      "GPA peek hero headline ($gpaHeadline) must sit cleanly below header bottom ($gpaHeaderBottom)",
+      gpaHeadline.top > gpaHeaderBottom,
+    )
   }
 }
 

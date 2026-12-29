@@ -80,6 +80,7 @@ import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import ui.feice.mochi.shape.MochiCapsule
+import ui.feice.mochi.effect.mask.mochiScrollFadeMask
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.MochiDefaults
@@ -509,7 +510,12 @@ internal fun ChaoxingWorkDetailView(
                     }
                   }
                 }
+                val navRowState = rememberLazyListState()
                 LazyRow(
+                  state = navRowState,
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .mochiScrollFadeMask(navRowState, extent = 16.dp, vertical = false),
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalAlignment = Alignment.CenterVertically,
                 ) {

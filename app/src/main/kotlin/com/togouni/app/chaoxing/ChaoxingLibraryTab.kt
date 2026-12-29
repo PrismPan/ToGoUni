@@ -5,7 +5,6 @@ import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -680,11 +679,6 @@ internal fun ChaoxingLibrarySeatTab(
     expansion = expansion,
     actions = actions,
     onDismiss = { showQuickReserve = false },
-    onOpenManualPicker = { room, seat ->
-      showQuickReserve = false
-      initialSeatNum = seat
-      activePickerRoom = room
-    },
   )
 
   val cancelTarget = pendingCancelReserve

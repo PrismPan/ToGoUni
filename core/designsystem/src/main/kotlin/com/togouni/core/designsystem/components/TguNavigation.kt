@@ -19,6 +19,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,15 +37,9 @@ import com.togouni.core.designsystem.theme.tguSemanticColors
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.effect.symbol.MochiSymbolEffect
 import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.navigation.mochiScrollEdgeFade
+import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
-
-@Immutable
-data class TguOverlayBannerState(
-  val message: String? = null,
-  val onDismiss: () -> Unit = {},
-)
-
-val LocalTguOverlayBanner = compositionLocalOf { TguOverlayBannerState() }
 
 @Immutable
 data class TguSurfaceVisualStyle(
@@ -88,35 +83,42 @@ fun resolveAdaptiveColumns(maxWidth: Dp, layoutMode: TguLayoutMode): Int = when 
 fun TguTopBar(
   title: String,
   modifier: Modifier = Modifier,
+  background: Color = MochiDefaults.groupedBackground(),
   trailingActions: @Composable RowScope.() -> Unit = {},
 ) {
-  Row(
+  Box(
     modifier = modifier
       .fillMaxWidth()
-      .statusBarsPadding()
-      .height(60.dp)
-      .padding(horizontal = 16.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+      .mochiScrollEdgeFade(background),
   ) {
-    TguMochiTextSwap(
-      text = title,
-      style = MochiTheme.textStyles.headlineMedium.copy(fontWeight = FontWeight.Bold),
-      color = MochiTheme.colorScheme.onBackground,
-      maxLines = 1,
-      softWrap = false,
-      overflow = TextOverflow.Ellipsis,
-      contentAlignment = Alignment.CenterStart,
-      label = "tgu_topbar_title",
-      modifier = Modifier.weight(1f),
-    )
-
     Row(
-      modifier = Modifier.heightIn(min = 44.dp),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+        .height(60.dp)
+        .padding(horizontal = 16.dp),
       verticalAlignment = Alignment.CenterVertically,
-      content = trailingActions,
-    )
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      TguMochiTextSwap(
+        text = title,
+        style = MochiTheme.textStyles.headlineMedium.copy(fontWeight = FontWeight.Bold),
+        color = MochiTheme.colorScheme.onBackground,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        contentAlignment = Alignment.CenterStart,
+        label = "tgu_topbar_title",
+        modifier = Modifier.weight(1f),
+      )
+
+      Row(
+        modifier = Modifier.heightIn(min = 44.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = trailingActions,
+      )
+    }
   }
 }
 
@@ -169,6 +171,7 @@ fun DynamicHealthShieldIcon(
   // the dot outside MochiBarIconButton's BarFlex press-expansion layer).
   MochiBarIconButton(
     onClick = onClick,
+    navId = TguNavIds.ACTION_HEALTH,
     contentKey = "today.shield",
     modifier = modifier.semantics { contentDescription = desc },
   ) {

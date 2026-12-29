@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+import com.togouni.core.designsystem.components.TguNavIds
 import com.togouni.core.designsystem.components.resolveTguListRowValueMaxWidth
 import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.TguMotionPolicy
@@ -13,6 +14,7 @@ import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
 import com.togouni.core.designsystem.motion.resolveTguTextMotionSlotKey
 import com.togouni.core.designsystem.motion.tguVisualTextUnits
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguDefaultMochiAppearance
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.designsystem.theme.normalizeDarkDynamicMochiColorScheme
 import com.togouni.core.designsystem.theme.resolveTguEffectiveDark
@@ -276,6 +278,45 @@ class TguMochiFoundationTest {
     )
     assertEquals("swap:未提交", resolveTguTextMotionSlotKey("未提交", enableNumericWheel = true))
     assertEquals("swap:已完成", resolveTguTextMotionSlotKey("已完成", enableNumericWheel = true))
+  }
+
+  @Test
+  fun mochi081DefaultAppearanceNavIdsAndSegmentedRowBudget_areConsistent() {
+    assertTrue(TguDefaultMochiAppearance.tonalSurfaces)
+    assertTrue(TguDefaultMochiAppearance.segmentedLists)
+
+    val navIds = setOf(
+      TguNavIds.TRAILING_GROUP,
+      TguNavIds.ACTION_PRIMARY,
+      TguNavIds.ACTION_SECONDARY,
+      TguNavIds.ACTION_HEALTH,
+    )
+    assertEquals(4, navIds.size)
+    navIds.forEach { id -> assertTrue(id.startsWith("tgu.bar.")) }
+
+    // Segmented rows widen leading icon circle to 40dp while hiding chevron (22dp).
+    val segmentedLeadingBudget = resolveTguListRowValueMaxWidth(
+      title = "校园一卡通",
+      hasSubtitle = true,
+      hasStatus = false,
+      hasTrailing = false,
+      hasChevron = true,
+      rowWidthDp = 360.dp,
+      hasLeading = true,
+      segmented = true,
+    )
+    val groupedLeadingBudget = resolveTguListRowValueMaxWidth(
+      title = "校园一卡通",
+      hasSubtitle = true,
+      hasStatus = false,
+      hasTrailing = false,
+      hasChevron = true,
+      rowWidthDp = 360.dp,
+      hasLeading = true,
+      segmented = false,
+    )
+    assertTrue(segmentedLeadingBudget in 120.dp..176.dp)
+    assertTrue(groupedLeadingBudget in 120.dp..176.dp)
   }
 
   @Test

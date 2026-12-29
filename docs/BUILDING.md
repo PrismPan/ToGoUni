@@ -21,19 +21,35 @@
 ### 使用默认官方源（推荐 / CI 标准）
 
 ```bash
-# 运行全部单元测试 + 编译 Debug 与 Release APK
-./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain
+# 运行全部单元测试 + Debug / Release (R8) 构建 + Android Lint（0 Error 门禁）
+./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:assembleRelease :app:lintDebug :core:designsystem:lintDebug --console=plain
 ```
+
+> 若修改 `:core:model` 公开类型或签名导致 KSP 增量快照错配，请在命令前增加 `:core:data:clean`。
 
 ### 使用可选国内镜像加速
 
 若在中国大陆网络环境拉取 Google / Maven Central 较慢，可传入 `-PuseCnMirror=true`（或设置环境变量 `TGU_USE_CN_MIRROR=true`）临时启用阿里云 Maven 镜像：
 
 ```bash
-./gradlew :core:model:test testDebugUnitTest :app:assembleDebug -PuseCnMirror=true --console=plain
+./gradlew :core:model:test testDebugUnitTest :app:assembleDebug :app:lintDebug -PuseCnMirror=true --console=plain
 ```
 
 > Windows PowerShell 请将 `./gradlew` 替换为 `.\gradlew.bat`。
+
+### UI 与液态玻璃渲染回归测试（可选）
+
+涉及 Mochi AGSL 液态玻璃、抽屉弹窗布局或导航转场的改动，建议在 API 37 模拟器配合宿主硬件 GPU（`-gpu host`，避免软件渲染器卡死）运行 `JwxsFreeClassroomRenderTest`：
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r \
+  -e class com.togouni.app.timetable.JwxsFreeClassroomRenderTest \
+  com.togouni.app.test/androidx.test.runner.AndroidJUnitRunner
+adb logcat -d -b crash
+```
 
 ---
 

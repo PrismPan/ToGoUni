@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,6 +69,7 @@ import ui.feice.mochi.basic.MochiSlider
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.chart.MochiChartPoint
+import ui.feice.mochi.effect.mask.mochiScrollFadeMask
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
 import ui.feice.mochi.theme.MochiTheme
 import kotlin.math.abs
@@ -317,7 +319,14 @@ fun JwxsGradesSection(
     // 4. Filter Chips (Term & Property)
     item(key = "grades_filters") {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val termRowState = rememberLazyListState()
+        LazyRow(
+          state = termRowState,
+          modifier = Modifier
+            .fillMaxWidth()
+            .mochiScrollFadeMask(termRowState, extent = 16.dp, vertical = false),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
           item {
             MochiChip(
               label = "全部学期 (${grades.size})",
