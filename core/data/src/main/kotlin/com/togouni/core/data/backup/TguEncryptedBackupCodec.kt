@@ -3,6 +3,7 @@ package com.togouni.core.data.backup
 import com.togouni.core.model.JwxsCourseOverride
 import com.togouni.core.model.ParcelPickupItem
 import com.togouni.core.model.ParcelWaybill
+import com.togouni.core.model.TodayQuickAction
 import com.togouni.core.model.TodayWidgetConfig
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -26,6 +27,7 @@ data class TguBackupPayload(
   val exportedAtEpochMs: Long = 0L,
   val themeModeKey: String = "SYSTEM",
   val pureBlackDark: Boolean = false,
+  val fontFamilyKey: String = "GOOGLE_SANS",
   val layoutModeKey: String = "AUTO",
   val visualPerformanceTierKey: String = "HIGH",
   val timetableGridView: Boolean = true,
@@ -45,6 +47,7 @@ data class TguBackupPayload(
   val backgroundSyncEnabled: Boolean = false,
   val backgroundSyncIntervalMinutes: Int = 60,
   val todayWidgets: List<TodayWidgetConfig> = emptyList(),
+  val todayQuickActions: List<TodayQuickAction> = emptyList(),
   val courseOverrides: List<JwxsCourseOverride> = emptyList(),
   val parcelPickups: List<ParcelPickupItem> = emptyList(),
   val parcelWaybills: List<ParcelWaybill> = emptyList(),

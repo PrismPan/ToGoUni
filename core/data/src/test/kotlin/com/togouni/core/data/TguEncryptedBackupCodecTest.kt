@@ -7,6 +7,7 @@ import com.togouni.core.model.ParcelPickupItem
 import com.togouni.core.model.ParcelPickupStatus
 import com.togouni.core.model.ParcelPlatform
 import com.togouni.core.model.ParcelWaybill
+import com.togouni.core.model.TodayQuickAction
 import com.togouni.core.model.TodayWidgetConfig
 import com.togouni.core.model.TodayWidgetSize
 import com.togouni.core.model.TodayWidgetType
@@ -22,6 +23,7 @@ class TguEncryptedBackupCodecTest {
     exportedAtEpochMs = 1_766_100_000_000L,
     themeModeKey = "DARK",
     pureBlackDark = true,
+    fontFamilyKey = "SYSTEM",
     layoutModeKey = "COMPACT_GRID",
     visualPerformanceTierKey = "STANDARD",
     timetableGridView = false,
@@ -34,6 +36,12 @@ class TguEncryptedBackupCodecTest {
     todayWidgets = listOf(
       TodayWidgetConfig(TodayWidgetType.NEXT_CLASS, enabled = true, size = TodayWidgetSize.WIDE),
       TodayWidgetConfig(TodayWidgetType.PARCEL_PICKUP, enabled = true, size = TodayWidgetSize.COMPACT),
+    ),
+    todayQuickActions = listOf(
+      TodayQuickAction.CHAOXING_LIBRARY,
+      TodayQuickAction.PAY_CODE,
+      TodayQuickAction.JWXS_CLASSROOM,
+      TodayQuickAction.CARD_ELECTRICITY,
     ),
     parcelPickups = listOf(
       ParcelPickupItem(
@@ -99,6 +107,8 @@ class TguEncryptedBackupCodecTest {
       .decodeFromString<TguBackupPayload>(legacyJson)
     assertEquals("DARK", parsed.themeModeKey)
     assertFalse(parsed.pureBlackDark)
+    assertEquals("GOOGLE_SANS", parsed.fontFamilyKey)
+    assertTrue(parsed.todayQuickActions.isEmpty())
   }
 
   @Test

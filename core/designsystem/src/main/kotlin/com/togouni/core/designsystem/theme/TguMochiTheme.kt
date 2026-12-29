@@ -22,10 +22,15 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.togouni.core.designsystem.R
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import ui.feice.mochi.anim.LocalMochiReduceMotion
@@ -46,6 +51,7 @@ import ui.feice.mochi.theme.MochiLookColors
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.MochiScrollEdge
 import ui.feice.mochi.theme.MochiShadows
+import ui.feice.mochi.theme.MochiTextStyles
 import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.theme.MochiTopBarStyle
 import ui.feice.mochi.theme.PaletteStyle
@@ -353,6 +359,71 @@ val TguDefaultMochiAppearance = TguMochiAppearanceConfig(
 )
 
 /**
+ * SIL OFL 1.1 Google Sans variable font (Latin, numerals, punctuation, currency & symbols subset;
+ * CJK glyphs fall back seamlessly to the device system CJK typeface).
+ */
+private val TguGoogleSansFontFamily: FontFamily by lazy {
+  FontFamily(
+    Font(
+      resId = R.font.google_sans,
+      weight = FontWeight.Normal,
+      variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+    ),
+    Font(
+      resId = R.font.google_sans,
+      weight = FontWeight.Medium,
+      variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+    ),
+    Font(
+      resId = R.font.google_sans,
+      weight = FontWeight.SemiBold,
+      variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+    ),
+    Font(
+      resId = R.font.google_sans,
+      weight = FontWeight.Bold,
+      variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+    ),
+  )
+}
+
+/**
+ * Resolves global [MochiTextStyles] for [fontFamily], applying [googleSansFamily] uniformly across
+ * all 20 Mochi text slots when [TguFontFamily.GOOGLE_SANS] is active and returning untouched
+ * [defaultTextStyles] when [TguFontFamily.SYSTEM] is chosen.
+ */
+fun resolveTguTextStyles(
+  fontFamily: TguFontFamily,
+  googleSansFamily: FontFamily? = null,
+): MochiTextStyles {
+  val base = defaultTextStyles()
+  if (fontFamily == TguFontFamily.SYSTEM) return base
+  val resolvedFamily = googleSansFamily ?: TguGoogleSansFontFamily
+  return base.copy(
+    displayLarge = base.displayLarge.copy(fontFamily = resolvedFamily),
+    displayMedium = base.displayMedium.copy(fontFamily = resolvedFamily),
+    displaySmall = base.displaySmall.copy(fontFamily = resolvedFamily),
+    headlineLarge = base.headlineLarge.copy(fontFamily = resolvedFamily),
+    headlineMedium = base.headlineMedium.copy(fontFamily = resolvedFamily),
+    headlineSmall = base.headlineSmall.copy(fontFamily = resolvedFamily),
+    titleLarge = base.titleLarge.copy(fontFamily = resolvedFamily),
+    titleMedium = base.titleMedium.copy(fontFamily = resolvedFamily),
+    titleSmall = base.titleSmall.copy(fontFamily = resolvedFamily),
+    bodyLarge = base.bodyLarge.copy(fontFamily = resolvedFamily),
+    bodyMedium = base.bodyMedium.copy(fontFamily = resolvedFamily),
+    bodySmall = base.bodySmall.copy(fontFamily = resolvedFamily),
+    labelLarge = base.labelLarge.copy(fontFamily = resolvedFamily),
+    labelMedium = base.labelMedium.copy(fontFamily = resolvedFamily),
+    labelSmall = base.labelSmall.copy(fontFamily = resolvedFamily),
+    largeTitle = base.largeTitle.copy(fontFamily = resolvedFamily),
+    navTitle = base.navTitle.copy(fontFamily = resolvedFamily),
+    body = base.body.copy(fontFamily = resolvedFamily),
+    subhead = base.subhead.copy(fontFamily = resolvedFamily),
+    footnote = base.footnote.copy(fontFamily = resolvedFamily),
+  )
+}
+
+/**
  * Unified ToGoUni × Mochi 0.8.5 application root theme.
  * Mount once at the root of each Activity: resolves live home-screen wallpaper colors (with
  * system Monet fallback) through Mochi 0.8.5's `SPEC_2025` [generateColorScheme] pipeline with
@@ -365,6 +436,7 @@ fun TguMochiRoot(
   themeMode: TguThemeMode = TguThemeMode.SYSTEM,
   pureBlackDark: Boolean = false,
   performanceTier: VisualPerformanceTier = VisualPerformanceTier.HIGH,
+  fontFamily: TguFontFamily = TguFontFamily.GOOGLE_SANS,
   darkTheme: Boolean = isSystemInDarkTheme(),
   systemBarAppearance: Boolean = true,
   enableThemeReveal: Boolean = true,
@@ -396,6 +468,7 @@ fun TguMochiRoot(
     if (rawDynamic.isDark) normalizeDarkDynamicMochiColorScheme(rawDynamic) else rawDynamic
   }
   val semanticColors = remember(effectiveDark) { tguSemanticColorsFor(effectiveDark) }
+  val textStyles = remember(fontFamily) { resolveTguTextStyles(fontFamily) }
   val materials = remember(performanceTier) { resolveTguMochiMaterials(performanceTier) }
   val shadows = remember(performanceTier) { resolveTguMochiShadows(performanceTier) }
   val reduceMotion = resolveTguMochiReduceMotion(performanceTier)
@@ -415,7 +488,7 @@ fun TguMochiRoot(
     ) {
       MochiTheme(
         colors = normalizedScheme,
-        textStyles = defaultTextStyles(),
+        textStyles = textStyles,
         shapes = defaultShapes(),
         motionScheme = defaultMotionScheme(),
         systemBarAppearance = systemBarAppearance,

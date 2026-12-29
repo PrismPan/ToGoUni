@@ -18,6 +18,8 @@ import com.togouni.core.model.JwxsExamItem
 import com.togouni.core.model.JwxsFreeClassroomCacheSnapshot
 import com.togouni.core.model.PendingAlipayElectricityBridge
 import com.togouni.core.model.SavedElectricityState
+import com.togouni.core.model.TodayQuickAction
+import com.togouni.core.model.TodayQuickActionDefaults
 import com.togouni.core.model.TodayWidgetConfig
 import com.togouni.core.model.TodayWidgetDefaults
 import com.togouni.core.model.TurnoverStats
@@ -45,6 +47,7 @@ private val Context.tguPrefsDataStore: DataStore<Preferences> by preferencesData
 data class TguAppPreferences(
   val themeModeKey: String = "SYSTEM",
   val pureBlackDark: Boolean = false,
+  val fontFamilyKey: String = "GOOGLE_SANS",
   val layoutModeKey: String = "AUTO",
   val visualPerformanceTierKey: String = "HIGH",
   val customWallpaperPath: String? = null,
@@ -80,6 +83,7 @@ data class TguAppPreferences(
   val pendingAlipayBridge: PendingAlipayElectricityBridge? = null,
   val monthlyStats: TurnoverStats? = null,
   val todayWidgets: List<TodayWidgetConfig> = TodayWidgetDefaults.defaultWidgets(),
+  val todayQuickActions: List<TodayQuickAction> = TodayQuickActionDefaults.defaultActions(),
   val campusCardWidgetMode: CampusCardWidgetMode = CampusCardWidgetMode.BALANCE,
   val activeUjingSession: UjingActiveSession? = null,
   val ujingBalance: UjingBalance? = null,
@@ -162,6 +166,10 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
       val parsed = raw?.let { runCatching { json.decodeFromString<List<TodayWidgetConfig>>(it) }.getOrNull() }
       TodayWidgetDefaults.normalize(parsed)
     }
+    val quickActionsCache = CachedJsonField<List<TodayQuickAction>> { raw ->
+      val parsed = raw?.let { runCatching { json.decodeFromString<List<TodayQuickAction>>(it) }.getOrNull() }
+      TodayQuickActionDefaults.normalize(parsed)
+    }
     val activeUjingCache = CachedJsonField<UjingActiveSession?> { raw ->
       raw?.let { runCatching { json.decodeFromString<UjingActiveSession>(it) }.getOrNull() }
     }
@@ -189,6 +197,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
         TguAppPreferences(
           themeModeKey = p[KEY_THEME_MODE] ?: "SYSTEM",
           pureBlackDark = p[KEY_PURE_BLACK_DARK] ?: false,
+          fontFamilyKey = p[KEY_FONT_FAMILY] ?: "GOOGLE_SANS",
           layoutModeKey = p[KEY_LAYOUT_MODE] ?: "AUTO",
           visualPerformanceTierKey = p[KEY_VISUAL_PERFORMANCE_TIER] ?: "HIGH",
           customWallpaperPath = p[KEY_CUSTOM_WALLPAPER_PATH],
@@ -224,6 +233,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
           pendingAlipayBridge = bridgeCache.resolve(p[KEY_PENDING_ALIPAY_BRIDGE_JSON]),
           monthlyStats = statsCache.resolve(p[KEY_MONTHLY_STATS_JSON]),
           todayWidgets = widgetsCache.resolve(p[KEY_TODAY_WIDGETS_JSON]),
+          todayQuickActions = quickActionsCache.resolve(p[KEY_TODAY_QUICK_ACTIONS_JSON]),
           campusCardWidgetMode = cardMode,
           activeUjingSession = activeUjingCache.resolve(p[KEY_ACTIVE_UJING_SESSION_JSON]),
           ujingBalance = ujingBalCache.resolve(p[KEY_UJING_BALANCE_JSON]),
@@ -257,6 +267,10 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
 
   suspend fun setPureBlackDark(enabled: Boolean) {
     appContext.tguPrefsDataStore.edit { it[KEY_PURE_BLACK_DARK] = enabled }
+  }
+
+  suspend fun setFontFamilyKey(key: String) {
+    appContext.tguPrefsDataStore.edit { it[KEY_FONT_FAMILY] = key }
   }
 
   suspend fun setLayoutModeKey(key: String) {
@@ -428,6 +442,13 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     val normalized = TodayWidgetDefaults.normalize(widgets)
     appContext.tguPrefsDataStore.edit { p ->
       p[KEY_TODAY_WIDGETS_JSON] = json.encodeToString(normalized)
+    }
+  }
+
+  suspend fun saveTodayQuickActions(actions: List<TodayQuickAction>) {
+    val normalized = TodayQuickActionDefaults.normalize(actions)
+    appContext.tguPrefsDataStore.edit { p ->
+      p[KEY_TODAY_QUICK_ACTIONS_JSON] = json.encodeToString(normalized)
     }
   }
 
@@ -672,6 +693,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     private val KEY_PENDING_ALIPAY_BRIDGE_JSON = stringPreferencesKey("pending_alipay_bridge_json")
     private val KEY_MONTHLY_STATS_JSON = stringPreferencesKey("wxykt_monthly_stats_json")
     private val KEY_TODAY_WIDGETS_JSON = stringPreferencesKey("today_widgets_json")
+    private val KEY_TODAY_QUICK_ACTIONS_JSON = stringPreferencesKey("today_quick_actions_json")
     private val KEY_CAMPUS_CARD_WIDGET_MODE = stringPreferencesKey("campus_card_widget_mode")
     private val KEY_ACTIVE_UJING_SESSION_JSON = stringPreferencesKey("active_ujing_session_json")
     private val KEY_UJING_BALANCE_JSON = stringPreferencesKey("ujing_balance_json")
@@ -694,6 +716,7 @@ class TguPreferencesStore(context: Context) : TguPreferencesGateway {
     private val KEY_JWXS_DEFAULT_FREE_ZONE = stringPreferencesKey("jwxs_default_free_zone")
     private val KEY_JWXS_FREE_CLASSROOM_CACHE_JSON = stringPreferencesKey("jwxs_free_classroom_cache_json")
     private val KEY_PURE_BLACK_DARK = booleanPreferencesKey("pure_black_dark")
+    private val KEY_FONT_FAMILY = stringPreferencesKey("font_family_key")
 
     private val TERM_CODE_REGEX = Regex("""^(\d{4})-(\d{4})-([12])(?:-.*)?$""")
 

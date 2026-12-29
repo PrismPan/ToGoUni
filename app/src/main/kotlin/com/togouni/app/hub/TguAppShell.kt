@@ -96,6 +96,8 @@ internal fun TguHubUiState.withoutRootSheetModalFlags(): TguHubUiState =
     !isPersonalizationOpen &&
     !isNotificationSettingsOpen &&
     !isWidgetCustomizerOpen &&
+    widgetCustomizerInitialTab == 0 &&
+    widgetCustomizerRequestSeq == 0 &&
     !isDiagnosticsOpen &&
     activeHelpTab == null &&
     !isJwxsLoginOpen &&
@@ -108,6 +110,8 @@ internal fun TguHubUiState.withoutRootSheetModalFlags(): TguHubUiState =
       isPersonalizationOpen = false,
       isNotificationSettingsOpen = false,
       isWidgetCustomizerOpen = false,
+      widgetCustomizerInitialTab = 0,
+      widgetCustomizerRequestSeq = 0,
       isDiagnosticsOpen = false,
       activeHelpTab = null,
       isJwxsLoginOpen = false,
@@ -329,7 +333,9 @@ fun TguAppShell(
                     onOpenAuthCode = cardActions.onOpenAuthCode,
                     onOpenCampusCard = cardActions.onOpenCampusCard,
                     onCycleCampusCardMode = navActions.onCycleCampusCardMode,
-                    onOpenWidgetCustomizer = { navActions.onToggleWidgetCustomizer(true) },
+                    onOpenWidgetCustomizer = { navActions.onOpenWidgetCustomizerTab(0) },
+                    onOpenQuickActionCustomizer = { navActions.onOpenWidgetCustomizerTab(1) },
+                    onTriggerQuickAction = navActions.onTriggerTodayQuickAction,
                     onOpenUjing = ujingActions.onOpenUjing,
                     onQuickScanUjing = ujingActions.onQuickScanUjing,
                     onOpenChaoxing = {
@@ -470,6 +476,7 @@ private fun TguRootOverlaysHost(
       currentColumns = adaptiveCols,
       onSelectTheme = navActions.onSelectTheme,
       onTogglePureBlackDark = navActions.onTogglePureBlackDark,
+      onSelectFontFamily = navActions.onSelectFontFamily,
       onSelectLayoutMode = navActions.onSelectLayoutMode,
       onSelectPerformanceTier = navActions.onSelectPerformanceTier,
     )
@@ -514,17 +521,24 @@ private fun TguRootOverlaysHost(
     )
   }
 
-  // Pure Mochi Today Summary Customizer Sheet
+  // Pure Mochi Home Customizer Sheet ("自定义主页")
   TguMochiSheet(
     visible = state.isWidgetCustomizerOpen,
-    title = "编辑主页摘要",
+    title = "自定义主页",
+    reopenKey = state.widgetCustomizerRequestSeq,
     onDismiss = { navActions.onToggleWidgetCustomizer(false) },
   ) {
     HomeWidgetCustomizerSheetContent(
       widgets = state.todayWidgets,
+      quickActions = state.todayQuickActions,
+      initialTab = state.widgetCustomizerInitialTab,
+      requestSeq = state.widgetCustomizerRequestSeq,
       onToggleEnabled = navActions.onToggleWidgetEnabled,
       onToggleSize = navActions.onToggleWidgetSize,
       onMoveWidget = navActions.onMoveWidget,
+      onAddQuickAction = navActions.onAddTodayQuickAction,
+      onRemoveQuickAction = navActions.onRemoveTodayQuickAction,
+      onMoveQuickAction = navActions.onMoveTodayQuickAction,
       onResetDefaults = navActions.onResetWidgets,
       onSetStyle = navActions.onSetWidgetStyle,
       onTogglePeekSection = navActions.onToggleWidgetPeekSection,
@@ -896,9 +910,9 @@ private fun TabHelpDialog(tab: TguTab?, onDismiss: () -> Unit) {
   val displayTab = retainedTab
   val (title, body) = when (displayTab) {
     TguTab.TODAY -> "今日页说明" to (
-      "右上角可查看服务健康状态并调整主页摘要显示顺序。\n" +
-        "顶部聚焦当下最紧急的课程、洗衣或截止任务；「此刻待办」仅在有实时待处理事项时出现。\n" +
-        "点击「校园资产与服务」任意行可速览详情或进入完整工作台。"
+      "右上角可查看服务健康状态或自定义主页结构与快捷操作按钮（长按快捷区也可直达）。\n" +
+        "顶部「智能建议」自动聚焦当下最紧急的课程、洗衣或截止任务；「此刻待办」仅在有实时待处理事项时出现。\n" +
+        "轻点居中「每日一言」可切换下一句，点击下方校园摘要任意行可速览详情或进入完整工作台。"
       )
     TguTab.TIMETABLE -> "课表说明" to (
       "以天工大教务系统（jwxs.tiangong.edu.cn）为唯一课表源，自动导入本学期课程、作息时间、当前教学周与考试安排。\n" +

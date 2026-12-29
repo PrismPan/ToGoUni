@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,6 +43,7 @@ import com.togouni.connector.wxykt.ElectricityOption
 import com.togouni.connector.wxykt.WxyktClient
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
+import com.togouni.core.designsystem.components.TguMochiSecondaryTabHost
 import com.togouni.core.designsystem.components.TguMochiTone
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
@@ -77,9 +77,9 @@ import java.time.YearMonth
 fun CampusCardSheetContent(
   initialAccount: String,
   initialSection: Int = 0,
+  selectedSection: Int? = null,
   onSectionChanged: (Int) -> Unit = {},
   isSecondaryHost: Boolean = false,
-  externalPagerState: PagerState? = null,
   forceShowLoginOverride: Boolean? = null,
   onForceShowLoginChange: ((Boolean) -> Unit)? = null,
   bottomContentPadding: Dp = 24.dp,
@@ -141,29 +141,36 @@ fun CampusCardSheetContent(
     initialPage = initialSection.coerceIn(0, 2),
     pageCount = { 3 },
   )
-  val sectionPagerState = externalPagerState ?: internalPagerState
   val pagerScope = rememberCoroutineScope()
   var sectionScrollJob by remember { mutableStateOf<Job?>(null) }
   val latestOnSectionChanged by rememberUpdatedState(onSectionChanged)
-  val activeCardSection = sectionPagerState.targetPage
+  val activeCardSection = if (isSecondaryHost) {
+    (selectedSection ?: initialSection).coerceIn(0, 2)
+  } else {
+    internalPagerState.targetPage
+  }
 
   fun switchCardSection(idx: Int) {
     val target = idx.coerceIn(0, 2)
     latestOnSectionChanged(target)
-    sectionScrollJob?.cancel()
-    sectionScrollJob = pagerScope.launch {
-      sectionPagerState.animateScrollToPage(target, animationSpec = TguMochiMotion.page)
+    if (!isSecondaryHost) {
+      sectionScrollJob?.cancel()
+      sectionScrollJob = pagerScope.launch {
+        internalPagerState.animateScrollToPage(target, animationSpec = TguMochiMotion.pagerScroll)
+      }
     }
   }
 
-  LaunchedEffect(sectionPagerState) {
-    snapshotFlow { sectionPagerState.isScrollInProgress to sectionPagerState.currentPage }
-      .distinctUntilChanged()
-      .collect { (scrolling, page) ->
-        if (!scrolling) {
-          latestOnSectionChanged(page)
+  if (!isSecondaryHost) {
+    LaunchedEffect(internalPagerState) {
+      snapshotFlow { internalPagerState.isScrollInProgress to internalPagerState.currentPage }
+        .distinctUntilChanged()
+        .collect { (scrolling, page) ->
+          if (!scrolling) {
+            latestOnSectionChanged(page)
+          }
         }
-      }
+    }
   }
 
   LaunchedEffect(isLoading, isAuthenticated, errorMessage) {
@@ -327,13 +334,7 @@ fun CampusCardSheetContent(
         Spacer(modifier = Modifier.height(8.dp))
       }
 
-      HorizontalPager(
-        state = sectionPagerState,
-        beyondViewportPageCount = 0,
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f),
-      ) { section ->
+      val sectionBody: @Composable (Int) -> Unit = { section ->
         LazyColumn(
           modifier = Modifier.fillMaxSize(),
           contentPadding = PaddingValues(
@@ -432,6 +433,27 @@ fun CampusCardSheetContent(
             }
           }
         }
+      }
+
+      if (isSecondaryHost) {
+        TguMochiSecondaryTabHost(
+          selectedIndex = activeCardSection,
+          pageCount = 3,
+          onSelectPage = latestOnSectionChanged,
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+          content = sectionBody,
+        )
+      } else {
+        HorizontalPager(
+          state = internalPagerState,
+          beyondViewportPageCount = 1,
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+          pageContent = { section -> sectionBody(section) },
+        )
       }
     }
   }

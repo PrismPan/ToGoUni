@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +42,7 @@ import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
 import com.togouni.core.designsystem.components.TguMochiPayloadSheet
+import com.togouni.core.designsystem.components.TguMochiSecondaryTabHost
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
@@ -73,9 +73,9 @@ import ui.feice.mochi.theme.MochiTheme
 @Composable
 fun ChaoxingHubSheetContent(
   initialSection: Int = 0,
+  selectedSection: Int? = null,
   onSectionChanged: (Int) -> Unit = {},
   isSecondaryHost: Boolean = false,
-  externalPagerState: PagerState? = null,
   externalTodoSubTab: Int? = null,
   onExternalTodoSubTabChange: ((Int) -> Unit)? = null,
   bottomContentPadding: Dp = 0.dp,
@@ -105,27 +105,34 @@ fun ChaoxingHubSheetContent(
     initialPage = initialSection.coerceIn(0, 1),
     pageCount = { 2 },
   )
-  val sectionPagerState = externalPagerState ?: internalPagerState
   val pagerScope = rememberCoroutineScope()
   var sectionScrollJob by remember { mutableStateOf<Job?>(null) }
   val latestOnSectionChanged by rememberUpdatedState(onSectionChanged)
-  val activeSection = sectionPagerState.targetPage
+  val activeSection = if (isSecondaryHost) {
+    (selectedSection ?: initialSection).coerceIn(0, 3)
+  } else {
+    internalPagerState.targetPage
+  }
   fun switchSection(idx: Int) {
     val target = idx.coerceIn(0, 1)
     latestOnSectionChanged(target)
-    sectionScrollJob?.cancel()
-    sectionScrollJob = pagerScope.launch {
-      sectionPagerState.animateScrollToPage(target, animationSpec = TguMochiMotion.page)
+    if (!isSecondaryHost) {
+      sectionScrollJob?.cancel()
+      sectionScrollJob = pagerScope.launch {
+        internalPagerState.animateScrollToPage(target, animationSpec = TguMochiMotion.pagerScroll)
+      }
     }
   }
-  LaunchedEffect(sectionPagerState) {
-    snapshotFlow { sectionPagerState.isScrollInProgress to sectionPagerState.currentPage }
-      .distinctUntilChanged()
-      .collect { (scrolling, page) ->
-        if (!scrolling) {
-          latestOnSectionChanged(page)
+  if (!isSecondaryHost) {
+    LaunchedEffect(internalPagerState) {
+      snapshotFlow { internalPagerState.isScrollInProgress to internalPagerState.currentPage }
+        .distinctUntilChanged()
+        .collect { (scrolling, page) ->
+          if (!scrolling) {
+            latestOnSectionChanged(page)
+          }
         }
-      }
+    }
   }
   var showCompleted by rememberSaveable { mutableStateOf(false) }
   var showOlderNotices by rememberSaveable { mutableStateOf(false) }
@@ -264,14 +271,7 @@ fun ChaoxingHubSheetContent(
         )
       }
 
-      HorizontalPager(
-        state = sectionPagerState,
-        beyondViewportPageCount = 0,
-        userScrollEnabled = !hasActiveSubPage,
-        modifier = Modifier
-          .fillMaxWidth()
-          .weight(1f),
-      ) { section ->
+      val sectionBody: @Composable (Int) -> Unit = { section ->
         Column(
           modifier = Modifier.fillMaxSize(),
           verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -335,6 +335,29 @@ fun ChaoxingHubSheetContent(
             )
           }
         }
+      }
+
+      if (isSecondaryHost) {
+        TguMochiSecondaryTabHost(
+          selectedIndex = activeSection,
+          pageCount = 4,
+          onSelectPage = latestOnSectionChanged,
+          swipeEnabled = !hasActiveSubPage,
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+          content = sectionBody,
+        )
+      } else {
+        HorizontalPager(
+          state = internalPagerState,
+          beyondViewportPageCount = 1,
+          userScrollEnabled = !hasActiveSubPage,
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f),
+          pageContent = { section -> sectionBody(section) },
+        )
       }
 
       if (!isSecondaryHost) {

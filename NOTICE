@@ -14,6 +14,8 @@ Third-Party Open-Source Dependencies
   - Kyant0 Capsule / Backdrop / Shapes — Apache License 2.0
   - MaterialKolor material-color-utilities — Apache License 2.0
   - Lucide Icons (bundled via mochi-icons) — ISC License
+- Google Sans Font Software (googlefonts/googlesans) — SIL Open Font License 1.1
+  Copyright 2025 The Google Sans Project Authors (subset of Latin/numerals/symbols)
 - Kotlin Standard Library, kotlinx.coroutines, kotlinx.serialization,
   kotlinx.collections.immutable — Apache License 2.0
 - OkHttp (Square) — Apache License 2.0

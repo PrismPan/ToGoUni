@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -28,10 +25,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
@@ -44,6 +39,7 @@ import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiSecondaryTabHost
 import com.togouni.core.designsystem.components.TguMochiStatusChip
 import com.togouni.core.designsystem.components.TguMochiTone
 import com.togouni.core.designsystem.icons.TguIcon
@@ -174,7 +170,6 @@ fun UjingHubSheetContent(
   savedDevices: List<UjingDevice>,
   trackedMachines: List<TrackedUjingMachine> = emptyList(),
   billHistory: List<UjingBillHistoryItem> = emptyList(),
-  externalPagerState: PagerState? = null,
   bottomContentPadding: Dp = 0.dp,
   onSelectCategory: (UjingServiceCategory) -> Unit,
   onSelectTab: ((UjingHubTab) -> Unit)? = null,
@@ -288,14 +283,6 @@ fun UjingHubSheetContent(
       }
     } else {
       val activeTabIndex = UJING_HUB_TAB_ORDER.indexOf(uiState.activeTab).coerceAtLeast(0)
-      val internalPagerState = rememberPagerState(
-        initialPage = activeTabIndex,
-        pageCount = { UJING_HUB_TAB_ORDER.size },
-      )
-      val categoryPagerState = externalPagerState ?: internalPagerState
-      val pagerScope = rememberCoroutineScope()
-      var catScrollJob by remember { mutableStateOf<Job?>(null) }
-      var lastSyncedTab by remember { mutableStateOf(uiState.activeTab) }
 
       fun dispatchTabSelected(tab: UjingHubTab) {
         if (onSelectTab != null) {
@@ -305,44 +292,12 @@ fun UjingHubSheetContent(
         }
       }
 
-      fun navigateToTab(tab: UjingHubTab) {
-        val target = UJING_HUB_TAB_ORDER.indexOf(tab)
-        if (target < 0) return
-        lastSyncedTab = tab
-        if (uiState.activeTab != tab) dispatchTabSelected(tab)
-        catScrollJob?.cancel()
-        catScrollJob = pagerScope.launch {
-          categoryPagerState.animateScrollToPage(target, animationSpec = TguMochiMotion.page)
-        }
-      }
-
-      LaunchedEffect(categoryPagerState) {
-        snapshotFlow { categoryPagerState.isScrollInProgress to categoryPagerState.currentPage }
-          .distinctUntilChanged()
-          .collect { (scrolling, page) ->
-            if (!scrolling) {
-              val settled = UJING_HUB_TAB_ORDER.getOrNull(page) ?: return@collect
-              if (settled != lastSyncedTab) {
-                lastSyncedTab = settled
-                if (uiState.activeTab != settled) dispatchTabSelected(settled)
-              }
-            }
-          }
-      }
-
-      LaunchedEffect(uiState.activeTab) {
-        val target = UJING_HUB_TAB_ORDER.indexOf(uiState.activeTab).coerceAtLeast(0)
-        if (uiState.activeTab != lastSyncedTab) {
-          lastSyncedTab = uiState.activeTab
-          if (categoryPagerState.currentPage != target && !categoryPagerState.isScrollInProgress) {
-            navigateToTab(uiState.activeTab)
-          }
-        }
-      }
-
-      HorizontalPager(
-        state = categoryPagerState,
-        beyondViewportPageCount = 0,
+      TguMochiSecondaryTabHost(
+        selectedIndex = activeTabIndex,
+        pageCount = UJING_HUB_TAB_ORDER.size,
+        onSelectPage = { idx ->
+          UJING_HUB_TAB_ORDER.getOrNull(idx)?.let(::dispatchTabSelected)
+        },
         modifier = Modifier
           .fillMaxWidth()
           .weight(1f),

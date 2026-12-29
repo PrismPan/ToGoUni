@@ -19,6 +19,18 @@ enum class TguThemeMode(val label: String) {
   }
 }
 
+enum class TguFontFamily(val label: String) {
+  GOOGLE_SANS("Google Sans"),
+  SYSTEM("跟随系统");
+
+  companion object {
+    fun fromKey(raw: String?): TguFontFamily = when (raw?.trim()?.uppercase()) {
+      "SYSTEM" -> SYSTEM
+      else -> GOOGLE_SANS
+    }
+  }
+}
+
 @Immutable
 data class TguSemanticColors(
   val success: Color,

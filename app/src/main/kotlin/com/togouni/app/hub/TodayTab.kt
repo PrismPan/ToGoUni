@@ -3,6 +3,11 @@ package com.togouni.app.hub
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -25,15 +32,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.togouni.app.system.ClassReminderScheduler
 import com.togouni.core.designsystem.components.TguMochiEmptyState
+import com.togouni.core.designsystem.components.TguMochiFilterTabBar
 import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
@@ -44,6 +55,9 @@ import com.togouni.core.designsystem.components.TguTabReselectHandler
 import com.togouni.core.designsystem.components.resolveTguToneAccentColor
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
+import com.togouni.core.designsystem.motion.TguMochiAnimatedText
+import com.togouni.core.designsystem.motion.TguMochiMotion
+import com.togouni.core.designsystem.motion.TguMochiSegmentContent
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.designsystem.motion.tguMochiBounce
 import com.togouni.core.designsystem.motion.tguMochiPressDeform
@@ -52,17 +66,24 @@ import com.togouni.core.model.CampusCardWidgetMode
 import com.togouni.core.model.CampusConnectorId
 import com.togouni.core.model.CourseSession
 import com.togouni.core.model.ParcelPickupStatus
+import com.togouni.core.model.TodayDailyQuoteCatalog
+import com.togouni.core.model.TodayQuickAction
+import com.togouni.core.model.TodayQuickActionDefaults
+import com.togouni.core.model.TodayQuickActionGroup
 import com.togouni.core.model.TodayWidgetConfig
+import com.togouni.core.model.TodayWidgetDefaults
 import com.togouni.core.model.TodayWidgetType
 import com.togouni.core.model.UjingActiveSession
 import com.togouni.core.model.formatElectricityKwh
 import com.togouni.core.model.stripCampusName
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiLabeledIconButton
+import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
@@ -546,8 +567,9 @@ internal fun resolveTodayActionableItems(
  * Pure Mochi-native Today tab built as a 3-stage context-first flow:
  * 1. Frameless focal [TguMochiHeroStage] + centered quick-action cluster.
  * 2. Dynamic "此刻待办" section for real-time actionable campus events (auto-hidden when calm).
- * 3. Minimalist monochrome-symbol "校园资产与服务" grouped list with 1-tap [TguMochiPayloadSheet] peeks.
+ * 3. Centered Daily Quote ("每日一言") + monochrome-symbol segmented campus summary list with 1-tap [TguMochiPayloadSheet] peeks.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TodayTab(
   state: TguHubUiState,
@@ -558,6 +580,8 @@ fun TodayTab(
   onOpenCampusCard: () -> Unit,
   onCycleCampusCardMode: () -> Unit,
   onOpenWidgetCustomizer: () -> Unit,
+  onOpenQuickActionCustomizer: () -> Unit = onOpenWidgetCustomizer,
+  onTriggerQuickAction: (TodayQuickAction) -> Unit = {},
   onOpenUjing: () -> Unit,
   onQuickScanUjing: () -> Unit,
   onOpenChaoxing: () -> Unit,
@@ -567,6 +591,7 @@ fun TodayTab(
   onShowBanner: (String) -> Unit = {},
 ) {
   val context = LocalContext.current
+  val haptic = LocalHapticFeedback.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val listState = rememberLazyListState()
   TguTabReselectHandler { listState.animateScrollToItem(0) }
@@ -641,11 +666,17 @@ fun TodayTab(
   }
 
   val enabledWidgetTypes = remember(state.todayWidgets) {
-    state.todayWidgets.filter { it.enabled }.mapTo(mutableSetOf()) { it.type }
+    state.todayWidgets.filter { it.enabled }.mapTo(mutableSetOf()) { it.type } + TodayWidgetDefaults.FIXED_WIDGET_TYPES
   }
-  val showQuickActions = TodayWidgetType.QUICK_ACTIONS in enabledWidgetTypes
+  val quickActions = remember(state.todayQuickActions) {
+    TodayQuickActionDefaults.normalize(state.todayQuickActions)
+  }
   val overviewWidgets = remember(state.todayWidgets) {
-    state.todayWidgets.filter { it.enabled && it.type != TodayWidgetType.QUICK_ACTIONS }
+    state.todayWidgets.filter { it.enabled && it.type !in TodayWidgetDefaults.FIXED_WIDGET_TYPES }
+  }
+  var quoteOffset by remember(today) { mutableIntStateOf(0) }
+  val dailyQuote = remember(today, quoteOffset) {
+    TodayDailyQuoteCatalog.quoteForDay(today.toEpochDay(), quoteOffset)
   }
 
   val heroModel = remember(
@@ -694,12 +725,7 @@ fun TodayTab(
     )
   }
 
-  // Avoid duplicating NEXT_CLASS directly under a class-focused hero; keep it visible when Hero shifts elsewhere.
-  val assetWidgets = remember(overviewWidgets, heroModel.target) {
-    overviewWidgets.filter { cfg ->
-      cfg.type != TodayWidgetType.NEXT_CLASS || heroModel.target != TodayHeroTarget.PEEK_NEXT_CLASS
-    }
-  }
+  val assetWidgets = overviewWidgets
 
   val motionPolicy = rememberTguMotionPolicy()
   LazyColumn(
@@ -722,47 +748,42 @@ fun TodayTab(
       )
     }
 
-    // Stage 1B: Centered native MochiLabeledIconButton quick-action cluster (single caption baseline)
-    if (showQuickActions) {
-      item(key = "quick_actions_stage") {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-          verticalAlignment = Alignment.Bottom,
+    // Stage 1B: Customizable adaptive MochiLabeledIconButton quick-action cluster (2–4 actions)
+    item(key = "quick_actions_stage") {
+      val longPressInteraction = remember { MutableInteractionSource() }
+      val clusterModifier = Modifier
+        .fillMaxWidth()
+        .combinedClickable(
+          interactionSource = longPressInteraction,
+          indication = null,
+          onClick = {},
+          onLongClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onOpenQuickActionCustomizer()
+          },
+        )
+      if (motionPolicy.enableTagMotion) {
+        AnimatedContent(
+          targetState = quickActions,
+          transitionSpec = { TguMochiMotion.titleSwapTransition() },
+          contentAlignment = Alignment.Center,
+          label = "today_quick_actions_cluster",
+          modifier = clusterModifier,
+        ) { actions ->
+          TodayQuickActionsCluster(
+            actions = actions,
+            onTriggerAction = onTriggerQuickAction,
+          )
+        }
+      } else {
+        Box(
+          modifier = clusterModifier,
+          contentAlignment = Alignment.Center,
         ) {
-          MochiLabeledIconButton(
-            onClick = onQuickScanUjing,
-            label = "扫 U 净",
-            style = MochiButtonStyle.Glass,
-            size = MochiButtonDefaults.IconSize,
-            modifier = Modifier
-              .tguMochiPressDeform()
-              .semantics { contentDescription = "扫描 U 净设备二维码" },
-          ) {
-            TguIcon(name = TguIconNames.SCAN, contentDescription = null)
-          }
-          MochiLabeledIconButton(
-            onClick = onOpenPayCode,
-            label = "校园码",
-            style = MochiButtonStyle.Filled,
-            size = MochiButtonDefaults.IconSizeHero,
-            modifier = Modifier
-              .tguMochiPressDeform()
-              .semantics { contentDescription = "打开校园码" },
-          ) {
-            TguIcon(name = TguIconNames.PAY_CODE, contentDescription = null, size = 28.dp)
-          }
-          MochiLabeledIconButton(
-            onClick = onOpenChaoxing,
-            label = "看 DDL",
-            style = MochiButtonStyle.Glass,
-            size = MochiButtonDefaults.IconSize,
-            modifier = Modifier
-              .tguMochiPressDeform()
-              .semantics { contentDescription = "查看学习通待办" },
-          ) {
-            TguIcon(name = TguIconNames.CHAOXING_TODO, contentDescription = null)
-          }
+          TodayQuickActionsCluster(
+            actions = quickActions,
+            onTriggerAction = onTriggerQuickAction,
+          )
         }
       }
     }
@@ -844,50 +865,77 @@ fun TodayTab(
       }
     }
 
-    // Stage 3: Restrained monochrome-symbol "校园资产与服务" grouped card
+    // Stage 3: Centered Daily Quote ("每日一言") + monochrome-symbol segmented campus summary list
     item(key = "campus_assets_section") {
-      if (overviewWidgets.isEmpty()) {
-        TguMochiEmptyState(
-          title = "已隐藏全部概览项",
-          message = "随时可以重新启用校园资产与服务条目并调整顺序。",
-          iconName = TguIconNames.CAMPUS,
-          actionLabel = "编辑主页摘要",
-          onAction = onOpenWidgetCustomizer,
-        )
-      } else if (assetWidgets.isNotEmpty()) {
-        TguMochiListSection(
-          header = "校园资产与服务",
-          modifier = if (motionPolicy.enableListPlacement) Modifier.animateItem() else Modifier,
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .then(if (motionPolicy.enableListPlacement) Modifier.animateItem() else Modifier),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        val quoteInteraction = remember { MutableInteractionSource() }
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 2.dp)
+            .clickable(
+              interactionSource = quoteInteraction,
+              indication = null,
+              onClick = { quoteOffset++ },
+            )
+            .semantics { contentDescription = "每日一言：$dailyQuote，轻点切换下一句" },
+          contentAlignment = Alignment.Center,
         ) {
-          assetWidgets.forEach { cfg ->
-            val row = resolveOverviewRow(
-              type = cfg.type,
-              state = state,
-              upcoming = upcoming,
-              liveNow = liveNow,
-              nowEpochMs = nowEpochMs,
-              isOngoingClass = ongoingClassInfo != null,
-            )
-            val symbolTint = resolveTguToneAccentColor(row.iconTone)
-            TguMochiListRow(
-              title = row.title,
-              subtitle = row.subtitle,
-              value = if (row.statusTone == null) row.value else null,
-              status = row.statusTone?.let { tone ->
-                { TguMochiStatusChip(text = row.value, tone = tone) }
-              },
-              chevron = true,
-              leadingStyle = MochiListLeadingStyle.Symbol,
-              leading = {
-                TguIcon(
-                  name = row.iconName,
-                  contentDescription = null,
-                  size = 20.dp,
-                  tint = symbolTint,
-                )
-              },
-              onClick = { openPeek(cfg.type) },
-            )
+          TguMochiAnimatedText(
+            text = dailyQuote,
+            style = MochiTheme.textStyles.footnote.copy(textAlign = TextAlign.Center),
+            color = MochiTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            softWrap = true,
+            contentAlignment = Alignment.Center,
+          )
+        }
+
+        if (assetWidgets.isEmpty()) {
+          TguMochiEmptyState(
+            title = "已隐藏全部主页摘要",
+            message = "随时可以在「自定义主页」中重新开启并调整顺序。",
+            iconName = TguIconNames.CAMPUS,
+            actionLabel = "自定义主页",
+            onAction = onOpenWidgetCustomizer,
+          )
+        } else {
+          TguMochiListSection {
+            assetWidgets.forEach { cfg ->
+              val row = resolveOverviewRow(
+                type = cfg.type,
+                state = state,
+                upcoming = upcoming,
+                liveNow = liveNow,
+                nowEpochMs = nowEpochMs,
+                isOngoingClass = ongoingClassInfo != null,
+              )
+              val symbolTint = resolveTguToneAccentColor(row.iconTone)
+              TguMochiListRow(
+                title = row.title,
+                subtitle = row.subtitle,
+                value = if (row.statusTone == null) row.value else null,
+                status = row.statusTone?.let { tone ->
+                  { TguMochiStatusChip(text = row.value, tone = tone) }
+                },
+                chevron = true,
+                leadingStyle = MochiListLeadingStyle.Symbol,
+                leading = {
+                  TguIcon(
+                    name = row.iconName,
+                    contentDescription = null,
+                    size = 20.dp,
+                    tint = symbolTint,
+                  )
+                },
+                onClick = { openPeek(cfg.type) },
+              )
+            }
           }
         }
       }
@@ -1102,78 +1150,387 @@ private fun resolveOverviewRow(
   TodayWidgetType.QUICK_ACTIONS -> OverviewRowData("快捷操作", null, "", TguIconNames.PAY_CODE)
 }
 
+@Composable
+private fun TodayQuickActionsCluster(
+  actions: List<TodayQuickAction>,
+  onTriggerAction: (TodayQuickAction) -> Unit,
+) {
+  val focalIdx = TodayQuickActionDefaults.focalIndexFor(actions.size)
+  val maxClusterWidth = when (actions.size) {
+    2 -> 212.dp
+    3 -> 288.dp
+    else -> 360.dp
+  }
+  Box(
+    modifier = Modifier.fillMaxWidth(),
+    contentAlignment = Alignment.Center,
+  ) {
+    Row(
+      modifier = Modifier
+        .widthIn(max = maxClusterWidth)
+        .fillMaxWidth(),
+      verticalAlignment = Alignment.Bottom,
+    ) {
+      actions.forEachIndexed { idx, action ->
+        val isFocal = idx == focalIdx
+        val isHeroCircle = isFocal && actions.size <= 3
+        val buttonStyle = if (isFocal) MochiButtonStyle.Filled else MochiButtonStyle.Glass
+        val buttonSize = if (isHeroCircle) MochiButtonDefaults.IconSizeHero else MochiButtonDefaults.IconSize
+        val iconSize = if (isHeroCircle) 28.dp else 22.dp
+        Box(
+          modifier = Modifier.weight(1f),
+          contentAlignment = Alignment.BottomCenter,
+        ) {
+          MochiLabeledIconButton(
+            onClick = { onTriggerAction(action) },
+            label = action.label,
+            style = buttonStyle,
+            size = buttonSize,
+            modifier = Modifier
+              .tguMochiPressDeform()
+              .semantics { contentDescription = "${action.label}：${action.description}" },
+          ) {
+            TguIcon(
+              name = todayQuickActionIconName(action),
+              contentDescription = null,
+              size = iconSize,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+internal fun todayQuickActionIconName(action: TodayQuickAction): String = when (action) {
+  TodayQuickAction.PAY_CODE -> TguIconNames.PAY_CODE
+  TodayQuickAction.AUTH_CODE -> TguIconNames.AUTH_CODE
+  TodayQuickAction.CARD_ELECTRICITY -> TguIconNames.ELECTRICITY
+  TodayQuickAction.CARD_TURNOVER -> TguIconNames.RECEIPT
+  TodayQuickAction.CARD_MORE -> TguIconNames.WALLET
+  TodayQuickAction.TIMETABLE -> TguIconNames.TIMETABLE
+  TodayQuickAction.JWXS_OVERVIEW -> TguIconNames.CAMPUS
+  TodayQuickAction.JWXS_GRADES -> TguIconNames.TREND
+  TodayQuickAction.JWXS_PLAN -> TguIconNames.PLAN
+  TodayQuickAction.JWXS_CLASSROOM -> TguIconNames.FREE_CLASSROOM
+  TodayQuickAction.UJING_SCAN -> TguIconNames.SCAN
+  TodayQuickAction.UJING_WASHER -> TguIconNames.UJING_WASHER
+  TodayQuickAction.UJING_WATER -> TguIconNames.UJING_WATER
+  TodayQuickAction.UJING_SHOWER -> TguIconNames.UJING_SHOWER
+  TodayQuickAction.UJING_DRYER -> TguIconNames.UJING_DRYER
+  TodayQuickAction.UJING_STATS -> TguIconNames.STATS
+  TodayQuickAction.CHAOXING_TODO -> TguIconNames.CHAOXING_TODO
+  TodayQuickAction.CHAOXING_LIBRARY -> TguIconNames.SEAT
+  TodayQuickAction.CHAOXING_COURSE -> TguIconNames.CHAOXING_COURSE
+  TodayQuickAction.CHAOXING_SIGNIN -> TguIconNames.CHAOXING_SIGNIN
+  TodayQuickAction.PARCEL_PICKUP -> TguIconNames.PARCEL
+  TodayQuickAction.PARCEL_IDENTITY -> TguIconNames.AUTH_CODE
+  TodayQuickAction.PARCEL_WAYBILL -> TguIconNames.PARCEL_WAYBILL
+}
+
 /**
- * Pure Mochi-native Today summary customizer rendered inside [TguMochiSheet].
- * Keeps ordering, visibility toggles, and reset defaults without old Bento grid/style clutter.
+ * Pure Mochi-native Home Customizer rendered inside [TguMochiSheet].
+ * Two segments via [MochiSegmentedControl] + [TguMochiSegmentContent]:
+ * 1) "主页结构": Fixed top stage ("智能建议" & "快捷操作按钮" without sort/toggles) + 5 sortable/toggleable summary rows.
+ * 2) "快捷操作": 2–4 active buttons with focal slot indicator + service-filtered library of all 23 component tag actions.
  */
 @Composable
 fun HomeWidgetCustomizerSheetContent(
   widgets: List<TodayWidgetConfig>,
+  quickActions: List<TodayQuickAction> = TodayQuickActionDefaults.defaultActions(),
+  initialTab: Int = 0,
+  requestSeq: Int = 0,
   onToggleEnabled: (TodayWidgetType, Boolean) -> Unit,
   onToggleSize: (TodayWidgetType) -> Unit,
   onMoveWidget: (TodayWidgetType, delta: Int) -> Unit,
+  onAddQuickAction: (TodayQuickAction) -> Unit = {},
+  onRemoveQuickAction: (TodayQuickAction) -> Unit = {},
+  onMoveQuickAction: (TodayQuickAction, delta: Int) -> Unit = { _, _ -> },
   onResetDefaults: () -> Unit,
   onSetStyle: (TodayWidgetType, String) -> Unit = { _, _ -> },
   onTogglePeekSection: (TodayWidgetType, String) -> Unit = { _, _ -> },
   onApplyPreset: (String) -> Unit = {},
 ) {
+  var activeSegment by remember(requestSeq) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+  val segmentLabels = remember { persistentListOf("主页结构", "快捷操作") }
+  val normalizedActions = remember(quickActions) { TodayQuickActionDefaults.normalize(quickActions) }
+  val sortableWidgets = remember(widgets) {
+    widgets.filterNot { it.type in TodayWidgetDefaults.FIXED_WIDGET_TYPES }
+  }
+
   Column(
     modifier = Modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(20.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
+  ) {
+    MochiSegmentedControl(
+      items = segmentLabels,
+      selectedIndex = activeSegment,
+      onSelect = { activeSegment = it },
+      modifier = Modifier.fillMaxWidth(),
+    )
+
+    TguMochiSegmentContent(
+      targetState = activeSegment,
+      directionProvider = { from, to -> if (to > from) 1 else -1 },
+      label = "home_customizer_segment",
+    ) { seg ->
+      if (seg == 0) {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+          TguMochiListSection(
+            header = "顶部固定",
+          ) {
+            TguMochiListRow(
+              title = widgetDisplayTitle(TodayWidgetType.NEXT_CLASS),
+              subtitle = "焦点舞台与此刻待办，按课程与紧急度自动呈现",
+              value = "固定",
+              leadingStyle = MochiListLeadingStyle.Symbol,
+              leading = {
+                TguIcon(
+                  name = TguIconNames.TODAY,
+                  contentDescription = null,
+                  size = 20.dp,
+                  tint = MochiTheme.colorScheme.onSurfaceVariant,
+                )
+              },
+            )
+            TguMochiListRow(
+              title = widgetDisplayTitle(TodayWidgetType.QUICK_ACTIONS),
+              subtitle = normalizedActions.joinToString(" · ") { it.label },
+              value = "${normalizedActions.size} 项",
+              chevron = true,
+              leadingStyle = MochiListLeadingStyle.Symbol,
+              leading = {
+                TguIcon(
+                  name = TguIconNames.PAY_CODE,
+                  contentDescription = null,
+                  size = 20.dp,
+                  tint = MochiTheme.colorScheme.onSurfaceVariant,
+                )
+              },
+              onClick = { activeSegment = 1 },
+            )
+          }
+
+          TguMochiListSection(
+            header = "校园摘要 · 显示与排序",
+            footer = "关闭条目后将同步从「此刻待办」与主页摘要列表中隐藏，开启即可恢复。",
+          ) {
+            sortableWidgets.forEachIndexed { idx, cfg ->
+              TguMochiListRow(
+                title = widgetDisplayTitle(cfg.type),
+                trailing = {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                  ) {
+                    MochiIconButton(
+                      onClick = { onMoveWidget(cfg.type, -1) },
+                      enabled = idx > 0,
+                      style = MochiButtonStyle.Text,
+                      size = 32.dp,
+                      modifier = Modifier.semantics { contentDescription = "上移${widgetDisplayTitle(cfg.type)}" },
+                    ) {
+                      TguIcon(name = TguIconNames.CHEVRON_UP, contentDescription = null, size = 18.dp)
+                    }
+                    MochiIconButton(
+                      onClick = { onMoveWidget(cfg.type, 1) },
+                      enabled = idx < sortableWidgets.lastIndex,
+                      style = MochiButtonStyle.Text,
+                      size = 32.dp,
+                      modifier = Modifier.semantics { contentDescription = "下移${widgetDisplayTitle(cfg.type)}" },
+                    ) {
+                      TguIcon(name = TguIconNames.CHEVRON_DOWN, contentDescription = null, size = 18.dp)
+                    }
+                    MochiSwitch(
+                      checked = cfg.enabled,
+                      onCheckedChange = { onToggleEnabled(cfg.type, it) },
+                    )
+                  }
+                },
+              )
+            }
+          }
+
+          MochiButton(
+            onClick = onResetDefaults,
+            style = MochiButtonStyle.Tonal,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("恢复默认布局")
+          }
+          Spacer(modifier = Modifier.height(4.dp))
+        }
+      } else {
+        QuickActionCustomizerSegment(
+          selectedActions = normalizedActions,
+          onAddAction = onAddQuickAction,
+          onRemoveAction = onRemoveQuickAction,
+          onMoveAction = onMoveQuickAction,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun QuickActionCustomizerSegment(
+  selectedActions: List<TodayQuickAction>,
+  onAddAction: (TodayQuickAction) -> Unit,
+  onRemoveAction: (TodayQuickAction) -> Unit,
+  onMoveAction: (TodayQuickAction, Int) -> Unit,
+) {
+  val focalIdx = TodayQuickActionDefaults.focalIndexFor(selectedActions.size)
+  val canRemove = selectedActions.size > TodayQuickActionDefaults.MIN_COUNT
+  val canAdd = selectedActions.size < TodayQuickActionDefaults.MAX_COUNT
+  var selectedGroupIdx by remember { mutableIntStateOf(0) }
+  val groupTabLabels = remember {
+    persistentListOf("全部", "一卡通", "教务", "U 净", "学习通", "快递")
+  }
+
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
   ) {
     TguMochiListSection(
-      header = "显示与排序",
-      footer = "关闭条目后将同步从「此刻待办」与「校园资产与服务」中隐藏，开启即可恢复。",
+      header = "已选按钮（${selectedActions.size} / ${TodayQuickActionDefaults.MAX_COUNT}）",
+      footer = if (selectedActions.size == 3) {
+        "3 键模式下第 2 项自动居中放大作为主位；调序即可更换主按钮，主页长按快捷区也可直达此处。"
+      } else {
+        "当前模式下第 1 项以主题色高亮作为主按钮；支持保留 ${TodayQuickActionDefaults.MIN_COUNT}–${TodayQuickActionDefaults.MAX_COUNT} 项。"
+      },
     ) {
-      widgets.forEachIndexed { idx, cfg ->
+      selectedActions.forEachIndexed { idx, action ->
+        val isFocal = idx == focalIdx
+        val focalLabel = if (selectedActions.size == 3) "居中主位" else "主按钮"
         TguMochiListRow(
-          title = widgetDisplayTitle(cfg.type),
+          title = action.label,
+          subtitle = if (isFocal) "$focalLabel · ${action.group.label}" else action.group.label,
+          leadingStyle = MochiListLeadingStyle.Symbol,
+          leading = {
+            TguIcon(
+              name = todayQuickActionIconName(action),
+              contentDescription = null,
+              size = 20.dp,
+              tint = if (isFocal) MochiTheme.colorScheme.primary else MochiTheme.colorScheme.onSurfaceVariant,
+            )
+          },
           trailing = {
             Row(
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              horizontalArrangement = Arrangement.spacedBy(0.dp),
             ) {
               MochiIconButton(
-                onClick = { onMoveWidget(cfg.type, -1) },
+                onClick = { onMoveAction(action, -1) },
                 enabled = idx > 0,
                 style = MochiButtonStyle.Text,
-                size = MochiButtonDefaults.IconSizeSmall,
-                modifier = Modifier.semantics { contentDescription = "上移${widgetDisplayTitle(cfg.type)}" },
+                size = 30.dp,
+                modifier = Modifier.semantics { contentDescription = "上移${action.label}" },
               ) {
                 TguIcon(name = TguIconNames.CHEVRON_UP, contentDescription = null, size = 18.dp)
               }
               MochiIconButton(
-                onClick = { onMoveWidget(cfg.type, 1) },
-                enabled = idx < widgets.lastIndex,
+                onClick = { onMoveAction(action, 1) },
+                enabled = idx < selectedActions.lastIndex,
                 style = MochiButtonStyle.Text,
-                size = MochiButtonDefaults.IconSizeSmall,
-                modifier = Modifier.semantics { contentDescription = "下移${widgetDisplayTitle(cfg.type)}" },
+                size = 30.dp,
+                modifier = Modifier.semantics { contentDescription = "下移${action.label}" },
               ) {
                 TguIcon(name = TguIconNames.CHEVRON_DOWN, contentDescription = null, size = 18.dp)
               }
-              MochiSwitch(
-                checked = cfg.enabled,
-                onCheckedChange = { onToggleEnabled(cfg.type, it) },
-              )
+              MochiIconButton(
+                onClick = { onRemoveAction(action) },
+                enabled = canRemove,
+                style = MochiButtonStyle.Text,
+                size = 30.dp,
+                modifier = Modifier.semantics { contentDescription = "移除${action.label}" },
+              ) {
+                TguIcon(
+                  name = TguIconNames.CLOSE,
+                  contentDescription = null,
+                  size = 16.dp,
+                  tint = if (canRemove) {
+                    MochiTheme.colorScheme.error
+                  } else {
+                    MochiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                  },
+                )
+              }
             }
           },
         )
       }
     }
 
-    MochiButton(
-      onClick = onResetDefaults,
-      style = MochiButtonStyle.Tonal,
+    Column(
       modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      Text("恢复默认顺序")
+      TguMochiFilterTabBar(
+        items = groupTabLabels,
+        selectedIndex = selectedGroupIdx,
+        onSelect = { selectedGroupIdx = it },
+      )
+
+      TguMochiSegmentContent(
+        targetState = selectedGroupIdx,
+        directionProvider = { from, to -> if (to > from) 1 else -1 },
+        label = "quick_action_library_group",
+      ) { groupIdx ->
+        val selectedSet = selectedActions.toSet()
+        val groupFilter = if (groupIdx == 0) null else TodayQuickActionGroup.entries.getOrNull(groupIdx - 1)
+        val available = TodayQuickAction.entries.filter { action ->
+          action !in selectedSet && (groupFilter == null || action.group == groupFilter)
+        }
+        TguMochiListSection(
+          header = "可添加直达动作",
+        ) {
+          if (available.isEmpty()) {
+            TguMochiListRow(
+              title = "该分组动作已全部加入快捷操作",
+              subtitle = "可在上方调整顺序或移除不需要的按钮",
+            )
+          } else {
+            available.forEach { action ->
+              TguMochiListRow(
+                title = action.label,
+                subtitle = action.description,
+                leadingStyle = MochiListLeadingStyle.Symbol,
+                leading = {
+                  TguIcon(
+                    name = todayQuickActionIconName(action),
+                    contentDescription = null,
+                    size = 20.dp,
+                    tint = MochiTheme.colorScheme.onSurfaceVariant,
+                  )
+                },
+                trailing = {
+                  MochiIconButton(
+                    onClick = { onAddAction(action) },
+                    enabled = canAdd,
+                    style = MochiButtonStyle.Tonal,
+                    size = MochiButtonDefaults.IconSizeSmall,
+                    modifier = Modifier.semantics { contentDescription = "添加${action.label}" },
+                  ) {
+                    TguIcon(name = TguIconNames.ADD, contentDescription = null, size = 16.dp)
+                  }
+                },
+                onClick = if (canAdd) ({ onAddAction(action) }) else null,
+              )
+            }
+          }
+        }
+      }
     }
+
     Spacer(modifier = Modifier.height(4.dp))
   }
 }
 
 private fun widgetDisplayTitle(type: TodayWidgetType): String = when (type) {
-  TodayWidgetType.NEXT_CLASS -> "今日课程"
+  TodayWidgetType.NEXT_CLASS -> "智能建议"
   TodayWidgetType.QUICK_ACTIONS -> "快捷操作按钮"
   TodayWidgetType.CAMPUS_CARD -> "校园一卡通"
   TodayWidgetType.GPA -> "学业绩点"

@@ -243,6 +243,7 @@ fun EncryptedBackupSheetContent(
             exportedAtEpochMs = System.currentTimeMillis(),
             themeModeKey = prefs.themeModeKey,
             pureBlackDark = prefs.pureBlackDark,
+            fontFamilyKey = prefs.fontFamilyKey,
             layoutModeKey = prefs.layoutModeKey,
             visualPerformanceTierKey = prefs.visualPerformanceTierKey,
             timetableGridView = prefs.timetableGridView,
@@ -262,6 +263,7 @@ fun EncryptedBackupSheetContent(
             backgroundSyncEnabled = prefs.backgroundSyncEnabled,
             backgroundSyncIntervalMinutes = prefs.backgroundSyncIntervalMinutes,
             todayWidgets = prefs.todayWidgets,
+            todayQuickActions = prefs.todayQuickActions,
             courseOverrides = overrides,
             parcelPickups = pickups,
             parcelWaybills = waybills,
@@ -300,6 +302,7 @@ fun EncryptedBackupSheetContent(
           val store = container.preferencesStore
           store.setThemeModeKey(payload.themeModeKey)
           store.setPureBlackDark(payload.pureBlackDark)
+          store.setFontFamilyKey(payload.fontFamilyKey)
           store.setLayoutModeKey(payload.layoutModeKey)
           store.setVisualPerformanceTierKey(payload.visualPerformanceTierKey)
           store.setTimetableGridView(payload.timetableGridView)
@@ -317,6 +320,9 @@ fun EncryptedBackupSheetContent(
           store.setBackgroundSync(payload.backgroundSyncEnabled, payload.backgroundSyncIntervalMinutes)
           if (payload.todayWidgets.isNotEmpty()) {
             store.saveTodayWidgets(payload.todayWidgets)
+          }
+          if (payload.todayQuickActions.isNotEmpty()) {
+            store.saveTodayQuickActions(payload.todayQuickActions)
           }
           payload.courseOverrides.forEach { container.repository.saveCourseOverride(it) }
           container.repository.upsertParcelPickupItems(payload.parcelPickups)
@@ -420,6 +426,7 @@ fun OpenSourceAndPrivacySheetContent() {
     ) {
       val notices = listOf(
         "Mochi Compose 与 Lucide Icons" to "Apache-2.0 / ISC",
+        "Google Sans 字体（googlefonts/googlesans）" to "SIL OFL 1.1",
         "Android Jetpack (Compose / Room / Glance / DataStore / WebKit)" to "Apache-2.0",
         "Kotlin 与 kotlinx.coroutines / serialization / immutable" to "Apache-2.0",
         "OkHttp (Square)" to "Apache-2.0",

@@ -27,6 +27,7 @@ import com.togouni.core.data.network.runSuspendCatching
 import com.togouni.core.designsystem.components.ShieldHealthState
 import com.togouni.core.designsystem.components.TguLayoutMode
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.BellSlot
 import com.togouni.core.model.CampusCardWidgetMode
@@ -47,6 +48,8 @@ import com.togouni.core.model.JwxsPlanModule
 import com.togouni.core.model.ParcelPickupItem
 import com.togouni.core.model.ParcelWaybill
 import com.togouni.core.model.PendingAlipayElectricityBridge
+import com.togouni.core.model.TodayQuickAction
+import com.togouni.core.model.TodayQuickActionDefaults
 import com.togouni.core.model.TodayWidgetConfig
 import com.togouni.core.model.TodayWidgetDefaults
 import com.togouni.core.model.TodayWidgetSize
@@ -109,6 +112,7 @@ class TguHubViewModel(
   preferencesFlow: Flow<TguAppPreferences> = flowOf(TguAppPreferences()),
   private val persistThemeMode: suspend (String) -> Unit = {},
   private val persistPureBlackDark: suspend (Boolean) -> Unit = {},
+  private val persistFontFamily: suspend (String) -> Unit = {},
   private val persistLayoutMode: suspend (String) -> Unit = {},
   private val persistVisualPerformanceTier: suspend (String) -> Unit = {},
   private val persistJwxsKeepAlive: suspend (Boolean) -> Unit = {},
@@ -127,6 +131,7 @@ class TguHubViewModel(
   private val persistDeveloperMode: suspend (Boolean) -> Unit = {},
   private val persistWeekOneMondayIso: suspend (String) -> Unit = {},
   private val persistTodayWidgets: suspend (List<TodayWidgetConfig>) -> Unit = {},
+  private val persistTodayQuickActions: suspend (List<TodayQuickAction>) -> Unit = {},
   private val persistCampusCardWidgetMode: suspend (CampusCardWidgetMode) -> Unit = {},
   private val persistCampusCardLastSection: suspend (Int) -> Unit = {},
   private val persistUjingLastCategory: suspend (String) -> Unit = {},
@@ -174,6 +179,7 @@ class TguHubViewModel(
 
   private val cardModal = MutableStateFlow(CardModalState())
   private val widgetPersistMutex = Mutex()
+  private val quickActionPersistMutex = Mutex()
   private val cardModePersistMutex = Mutex()
   private var lastAutoRefreshMs: Long = 0L
   private var autoRefreshJob: Job? = null
@@ -435,6 +441,7 @@ class TguHubViewModel(
       effectiveWeekOneMondayIso = effectiveWeekOneIso,
       themeMode = resolvedTheme,
       pureBlackDark = nav.overrides.pureBlackDark ?: prefs.pureBlackDark,
+      fontFamily = nav.overrides.fontFamily ?: TguFontFamily.fromKey(prefs.fontFamilyKey),
       layoutMode = resolvedLayout,
       visualPerformanceTier = resolvedPerformanceTier,
       isPersonalizationOpen = overlay.shell.personalizationOpen,
@@ -445,8 +452,11 @@ class TguHubViewModel(
       jwxsDefaultFreeZone = resolvedJwxsDefaultFreeZone,
       timetableGridView = resolvedTimetableGrid,
       todayWidgets = nav.overrides.todayWidgets ?: prefs.todayWidgets,
+      todayQuickActions = nav.overrides.todayQuickActions ?: prefs.todayQuickActions,
       campusCardWidgetMode = nav.overrides.campusCardWidgetMode ?: prefs.campusCardWidgetMode,
       isWidgetCustomizerOpen = overlay.shell.widgetCustomizerOpen,
+      widgetCustomizerInitialTab = overlay.shell.widgetCustomizerInitialTab,
+      widgetCustomizerRequestSeq = overlay.shell.widgetCustomizerRequestSeq,
       classReminderEnabled = prefs.classReminderEnabled,
       classReminderMinutesBefore = prefs.classReminderMinutesBefore,
       examReminderEnabled = prefs.examReminderEnabled,
@@ -714,6 +724,14 @@ class TguHubViewModel(
     }
   }
 
+  fun selectFontFamily(fontFamily: TguFontFamily) {
+    localOverrides.update { it.copy(fontFamily = fontFamily) }
+    viewModelScope.launch {
+      runCatching { persistFontFamily(fontFamily.name) }
+      statusBanner.value = "应用字体已切换为 ${fontFamily.label}"
+    }
+  }
+
   fun setJwxsKeepAliveEnabled(enabled: Boolean) {
     localOverrides.value = localOverrides.value.copy(jwxsKeepAliveEnabled = enabled)
     viewModelScope.launch {
@@ -845,8 +863,18 @@ class TguHubViewModel(
     shellModal.value = shellModal.value.copy(diagnosticsOpen = open)
   }
 
-  fun setWidgetCustomizerOpen(open: Boolean) {
-    shellModal.value = shellModal.value.copy(widgetCustomizerOpen = open)
+  fun setWidgetCustomizerOpen(open: Boolean, initialTab: Int = 0) {
+    shellModal.update { current ->
+      if (open) {
+        current.copy(
+          widgetCustomizerOpen = true,
+          widgetCustomizerInitialTab = initialTab.coerceIn(0, 1),
+          widgetCustomizerRequestSeq = current.widgetCustomizerRequestSeq + 1,
+        )
+      } else {
+        current.copy(widgetCustomizerOpen = false)
+      }
+    }
   }
 
   private fun updateTodayWidgets(transform: (List<TodayWidgetConfig>) -> List<TodayWidgetConfig>) {
@@ -861,7 +889,146 @@ class TguHubViewModel(
     }
   }
 
+  private fun updateTodayQuickActions(transform: (List<TodayQuickAction>) -> List<TodayQuickAction>) {
+    val base = localOverrides.value.todayQuickActions ?: uiState.value.todayQuickActions
+    val updated = TodayQuickActionDefaults.normalize(transform(base))
+    localOverrides.value = localOverrides.value.copy(todayQuickActions = updated)
+    viewModelScope.launch {
+      quickActionPersistMutex.withLock {
+        val latest = localOverrides.value.todayQuickActions ?: updated
+        runCatching { persistTodayQuickActions(latest) }
+      }
+    }
+  }
+
+  fun addTodayQuickAction(action: TodayQuickAction) {
+    val current = localOverrides.value.todayQuickActions ?: uiState.value.todayQuickActions
+    if (action in current) return
+    if (current.size >= TodayQuickActionDefaults.MAX_COUNT) {
+      statusBanner.value = "最多保留 ${TodayQuickActionDefaults.MAX_COUNT} 枚快捷按钮，请先移除 1 项"
+      return
+    }
+    updateTodayQuickActions { it + action }
+  }
+
+  fun removeTodayQuickAction(action: TodayQuickAction) {
+    val current = localOverrides.value.todayQuickActions ?: uiState.value.todayQuickActions
+    if (action !in current) return
+    if (current.size <= TodayQuickActionDefaults.MIN_COUNT) {
+      statusBanner.value = "快捷操作至少保留 ${TodayQuickActionDefaults.MIN_COUNT} 项"
+      return
+    }
+    updateTodayQuickActions { it.filterNot { item -> item == action } }
+  }
+
+  fun moveTodayQuickAction(action: TodayQuickAction, delta: Int) {
+    updateTodayQuickActions { list ->
+      val mutable = list.toMutableList()
+      val idx = mutable.indexOf(action)
+      if (idx < 0) return@updateTodayQuickActions list
+      val target = (idx + delta).coerceIn(0, mutable.lastIndex)
+      if (target == idx) return@updateTodayQuickActions list
+      val item = mutable.removeAt(idx)
+      mutable.add(target, item)
+      mutable
+    }
+  }
+
+  fun triggerTodayQuickAction(
+    action: TodayQuickAction,
+    onQuickScanUjing: () -> Unit = {},
+  ) {
+    when (action) {
+      TodayQuickAction.PAY_CODE -> openPayCode()
+      TodayQuickAction.AUTH_CODE -> openAuthCode()
+      TodayQuickAction.CARD_ELECTRICITY -> {
+        setCampusCardLastSection(0)
+        openSecondaryService(CampusConnectorId.WXYKT)
+      }
+      TodayQuickAction.CARD_TURNOVER -> {
+        setCampusCardLastSection(1)
+        openSecondaryService(CampusConnectorId.WXYKT)
+      }
+      TodayQuickAction.CARD_MORE -> {
+        setCampusCardLastSection(2)
+        openSecondaryService(CampusConnectorId.WXYKT)
+      }
+      TodayQuickAction.TIMETABLE -> selectTab(TguTab.TIMETABLE.id)
+      TodayQuickAction.JWXS_OVERVIEW -> {
+        setJwxsLastSection(0)
+        openSecondaryService(CampusConnectorId.JWXS)
+      }
+      TodayQuickAction.JWXS_GRADES -> {
+        setJwxsLastSection(1)
+        openSecondaryService(CampusConnectorId.JWXS)
+      }
+      TodayQuickAction.JWXS_PLAN -> {
+        setJwxsLastSection(2)
+        openSecondaryService(CampusConnectorId.JWXS)
+      }
+      TodayQuickAction.JWXS_CLASSROOM -> {
+        setJwxsLastSection(3)
+        openSecondaryService(CampusConnectorId.JWXS)
+      }
+      TodayQuickAction.UJING_SCAN -> onQuickScanUjing()
+      TodayQuickAction.UJING_WASHER -> {
+        setUjingLastTab(UjingHubTab.WASHER)
+        openSecondaryService(CampusConnectorId.UJING)
+        selectUjingTab(UjingHubTab.WASHER)
+      }
+      TodayQuickAction.UJING_WATER -> {
+        setUjingLastTab(UjingHubTab.WATER)
+        openSecondaryService(CampusConnectorId.UJING)
+        selectUjingTab(UjingHubTab.WATER)
+      }
+      TodayQuickAction.UJING_SHOWER -> {
+        setUjingLastTab(UjingHubTab.SHOWER)
+        openSecondaryService(CampusConnectorId.UJING)
+        selectUjingTab(UjingHubTab.SHOWER)
+      }
+      TodayQuickAction.UJING_DRYER -> {
+        setUjingLastTab(UjingHubTab.DRYER)
+        openSecondaryService(CampusConnectorId.UJING)
+        selectUjingTab(UjingHubTab.DRYER)
+      }
+      TodayQuickAction.UJING_STATS -> {
+        setUjingLastTab(UjingHubTab.STATS)
+        openSecondaryService(CampusConnectorId.UJING)
+        selectUjingTab(UjingHubTab.STATS)
+      }
+      TodayQuickAction.CHAOXING_TODO -> {
+        setChaoxingLastSection(0)
+        openSecondaryService(CampusConnectorId.CHAOXING)
+      }
+      TodayQuickAction.CHAOXING_LIBRARY -> {
+        setChaoxingLastSection(1)
+        openSecondaryService(CampusConnectorId.CHAOXING)
+      }
+      TodayQuickAction.CHAOXING_COURSE -> {
+        setChaoxingLastSection(2)
+        openSecondaryService(CampusConnectorId.CHAOXING)
+      }
+      TodayQuickAction.CHAOXING_SIGNIN -> {
+        setChaoxingLastSection(3)
+        openSecondaryService(CampusConnectorId.CHAOXING)
+      }
+      TodayQuickAction.PARCEL_PICKUP -> {
+        parcelDelegate.selectSection(0)
+        openSecondaryService(CampusConnectorId.PARCEL)
+      }
+      TodayQuickAction.PARCEL_IDENTITY -> {
+        parcelDelegate.selectSection(1)
+        openSecondaryService(CampusConnectorId.PARCEL)
+      }
+      TodayQuickAction.PARCEL_WAYBILL -> {
+        parcelDelegate.selectSection(2)
+        openSecondaryService(CampusConnectorId.PARCEL)
+      }
+    }
+  }
+
   fun toggleWidgetEnabled(type: TodayWidgetType, enabled: Boolean) {
+    if (type in TodayWidgetDefaults.FIXED_WIDGET_TYPES) return
     updateTodayWidgets { list ->
       list.map { cfg -> if (cfg.type == type) cfg.copy(enabled = enabled) else cfg }
     }
@@ -882,21 +1049,24 @@ class TguHubViewModel(
   }
 
   fun moveWidget(type: TodayWidgetType, delta: Int) {
+    if (type in TodayWidgetDefaults.FIXED_WIDGET_TYPES) return
     updateTodayWidgets { list ->
-      val mutable = list.toMutableList()
-      val idx = mutable.indexOfFirst { it.type == type }
+      val fixed = list.filter { it.type in TodayWidgetDefaults.FIXED_WIDGET_TYPES }
+      val overview = list.filterNot { it.type in TodayWidgetDefaults.FIXED_WIDGET_TYPES }.toMutableList()
+      val idx = overview.indexOfFirst { it.type == type }
       if (idx < 0) return@updateTodayWidgets list
-      val target = (idx + delta).coerceIn(0, mutable.lastIndex)
+      val target = (idx + delta).coerceIn(0, overview.lastIndex)
       if (target == idx) return@updateTodayWidgets list
-      val item = mutable.removeAt(idx)
-      mutable.add(target, item)
-      mutable
+      val item = overview.removeAt(idx)
+      overview.add(target, item)
+      fixed + overview
     }
   }
 
   fun resetWidgetsToDefault() {
     updateTodayWidgets { TodayWidgetDefaults.defaultWidgets() }
-    statusBanner.value = "已恢复默认主页小组件布局"
+    updateTodayQuickActions { TodayQuickActionDefaults.defaultActions() }
+    statusBanner.value = "已恢复默认主页布局与快捷操作"
   }
 
   fun setWidgetStyle(type: TodayWidgetType, styleKey: String) {
@@ -1306,6 +1476,7 @@ class TguHubViewModel(
   private data class LocalPrefsOverride(
     val theme: TguThemeMode? = null,
     val pureBlackDark: Boolean? = null,
+    val fontFamily: TguFontFamily? = null,
     val layout: TguLayoutMode? = null,
     val visualPerformanceTier: VisualPerformanceTier? = null,
     val jwxsKeepAliveEnabled: Boolean? = null,
@@ -1314,6 +1485,7 @@ class TguHubViewModel(
     val jwxsDefaultFreeZone: String? = null,
     val timetableGridView: Boolean? = null,
     val todayWidgets: List<TodayWidgetConfig>? = null,
+    val todayQuickActions: List<TodayQuickAction>? = null,
     val campusCardWidgetMode: CampusCardWidgetMode? = null,
     val campusCardLastSection: Int? = null,
     val ujingLastTab: UjingHubTab? = null,
@@ -1370,6 +1542,8 @@ class TguHubViewModel(
     val diagnosticsOpen: Boolean = false,
     val diagnosticsRefreshing: Boolean = false,
     val widgetCustomizerOpen: Boolean = false,
+    val widgetCustomizerInitialTab: Int = 0,
+    val widgetCustomizerRequestSeq: Int = 0,
     val personalizationOpen: Boolean = false,
     val notificationSettingsOpen: Boolean = false,
   )
@@ -1418,6 +1592,7 @@ class TguHubViewModel(
             preferencesFlow = container.preferencesStore.preferences,
             persistThemeMode = { container.preferencesStore.setThemeModeKey(it) },
             persistPureBlackDark = { container.preferencesStore.setPureBlackDark(it) },
+            persistFontFamily = { container.preferencesStore.setFontFamilyKey(it) },
             persistLayoutMode = { container.preferencesStore.setLayoutModeKey(it) },
             persistVisualPerformanceTier = { container.preferencesStore.setVisualPerformanceTierKey(it) },
             persistJwxsKeepAlive = { container.preferencesStore.setJwxsKeepAliveEnabled(it) },
@@ -1436,6 +1611,7 @@ class TguHubViewModel(
             persistDeveloperMode = { container.preferencesStore.setDeveloperModeEnabled(it) },
             persistWeekOneMondayIso = { container.preferencesStore.setWeekOneMondayIso(it) },
             persistTodayWidgets = { container.preferencesStore.saveTodayWidgets(it) },
+            persistTodayQuickActions = { container.preferencesStore.saveTodayQuickActions(it) },
             persistCampusCardWidgetMode = { container.preferencesStore.setCampusCardWidgetMode(it) },
             persistCampusCardLastSection = { container.preferencesStore.setCampusCardLastSection(it) },
             persistUjingLastCategory = { container.preferencesStore.setUjingLastCategory(it) },

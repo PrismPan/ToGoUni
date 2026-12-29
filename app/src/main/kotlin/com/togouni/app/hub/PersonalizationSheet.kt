@@ -34,6 +34,7 @@ import com.togouni.core.designsystem.components.TguMochiTone
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.performance.recommendPerformanceTier
 import com.togouni.core.designsystem.theme.LocalTguThemeRevealState
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.designsystem.theme.resolveTguEffectiveDark
 import kotlinx.collections.immutable.toImmutableList
@@ -58,6 +59,7 @@ fun PersonalizationSheetContent(
   currentColumns: Int,
   onSelectTheme: (TguThemeMode) -> Unit,
   onTogglePureBlackDark: (Boolean) -> Unit,
+  onSelectFontFamily: (TguFontFamily) -> Unit = {},
   onSelectLayoutMode: (TguLayoutMode) -> Unit,
   onSelectPerformanceTier: (VisualPerformanceTier) -> Unit,
 ) {
@@ -74,6 +76,10 @@ fun PersonalizationSheetContent(
   }
 
   val themeModes = remember { TguThemeMode.entries }
+
+  val fontFamilies = remember { TguFontFamily.entries }
+  val fontFamilyLabels = remember { fontFamilies.map { it.label }.toImmutableList() }
+  val selectedFontIndex = fontFamilies.indexOf(state.fontFamily).coerceAtLeast(0)
 
   val layoutModes = remember { listOf(TguLayoutMode.AUTO, TguLayoutMode.COMPACT_GRID) }
   val layoutLabels = remember { layoutModes.map { it.label }.toImmutableList() }
@@ -172,9 +178,15 @@ fun PersonalizationSheetContent(
     }
 
     TguMochiListSection(
-      header = "排版密度",
-      footer = "当前屏幕有效列数：$currentColumns 列。宽屏或平板下底部标签栏自动切换为常驻侧栏。",
+      header = "字体与排版",
+      footer = "Google Sans 仅优化数字与拉丁字形，中文自动回退系统字体；当前屏幕有效列数：$currentColumns 列。",
     ) {
+      TguMochiListPickerRow(
+        title = "应用字体",
+        options = fontFamilyLabels,
+        selectedIndex = selectedFontIndex,
+        onSelect = { idx -> onSelectFontFamily(fontFamilies[idx]) },
+      )
       TguMochiListPickerRow(
         title = "内容排布",
         options = layoutLabels,

@@ -3,6 +3,7 @@ package com.togouni.app.hub
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.togouni.core.designsystem.components.TguNavIds
 import com.togouni.core.designsystem.components.resolveTguListRowValueMaxWidth
@@ -15,6 +16,7 @@ import com.togouni.core.designsystem.motion.resolveTguTextMotionSlotKey
 import com.togouni.core.designsystem.motion.tguVisualTextUnits
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguDefaultMochiAppearance
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.designsystem.theme.normalizeDarkDynamicMochiColorScheme
 import com.togouni.core.designsystem.theme.resolveTguEffectiveDark
@@ -23,6 +25,7 @@ import com.togouni.core.designsystem.theme.resolveTguMochiGraphicsLevel
 import com.togouni.core.designsystem.theme.resolveTguMochiMaterials
 import com.togouni.core.designsystem.theme.resolveTguMochiReduceMotion
 import com.togouni.core.designsystem.theme.resolveTguMochiShadows
+import com.togouni.core.designsystem.theme.resolveTguTextStyles
 import com.togouni.core.designsystem.theme.selectTguWallpaperSeedArgb
 import com.togouni.core.designsystem.theme.tguContrastRatio
 import com.togouni.core.model.CampusConnectorId
@@ -380,6 +383,48 @@ class TguMochiFoundationTest {
     assertFalse(lightTonal.surfaceBright == Color.White)
     assertFalse(lightTonal.surfaceBright == lightTonal.surfaceContainer)
     assertTrue(lightTonal.surfaceBright.luminance() > lightTonal.surfaceContainer.luminance())
+  }
+
+  @Test
+  fun tguFontFamily_parsesKeysAndAppliesUniformlyAcrossAll20MochiTextStyles() {
+    assertEquals(TguFontFamily.GOOGLE_SANS, TguFontFamily.fromKey(null))
+    assertEquals(TguFontFamily.GOOGLE_SANS, TguFontFamily.fromKey("GOOGLE_SANS"))
+    assertEquals(TguFontFamily.GOOGLE_SANS, TguFontFamily.fromKey("unknown"))
+    assertEquals(TguFontFamily.SYSTEM, TguFontFamily.fromKey("SYSTEM"))
+    assertEquals(TguFontFamily.SYSTEM, TguFontFamily.fromKey(" system "))
+
+    val systemStyles = resolveTguTextStyles(TguFontFamily.SYSTEM)
+    val googleStyles = resolveTguTextStyles(
+      fontFamily = TguFontFamily.GOOGLE_SANS,
+      googleSansFamily = FontFamily.SansSerif,
+    )
+    val allGoogleSlots = listOf(
+      googleStyles.displayLarge,
+      googleStyles.displayMedium,
+      googleStyles.displaySmall,
+      googleStyles.headlineLarge,
+      googleStyles.headlineMedium,
+      googleStyles.headlineSmall,
+      googleStyles.titleLarge,
+      googleStyles.titleMedium,
+      googleStyles.titleSmall,
+      googleStyles.bodyLarge,
+      googleStyles.bodyMedium,
+      googleStyles.bodySmall,
+      googleStyles.labelLarge,
+      googleStyles.labelMedium,
+      googleStyles.labelSmall,
+      googleStyles.largeTitle,
+      googleStyles.navTitle,
+      googleStyles.body,
+      googleStyles.subhead,
+      googleStyles.footnote,
+    )
+    assertEquals(20, allGoogleSlots.size)
+    allGoogleSlots.forEach { slot ->
+      assertEquals(FontFamily.SansSerif, slot.fontFamily)
+    }
+    assertNull(systemStyles.body.fontFamily)
   }
 
   @Test

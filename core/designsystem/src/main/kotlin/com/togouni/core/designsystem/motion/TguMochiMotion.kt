@@ -6,8 +6,10 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -255,6 +257,17 @@ fun rememberTguMotionPolicy(): TguMotionPolicy {
 object TguMochiMotion {
   /** Page push, tab switches, progress bars (critical damping, 0.42s). */
   val page: FiniteAnimationSpec<Float> get() = MochiMotionTokens.Page
+
+  /**
+   * Pixel-calibrated critically damped spring for small fallback `HorizontalPager` hosts
+   * (`visibilityThreshold = 1f` px instead of unit-normalized `0.001f`), preventing 300–500ms
+   * invisible sub-pixel tails where `isScrollInProgress` lingers and cancels rapid taps.
+   */
+  val pagerScroll: FiniteAnimationSpec<Float> = spring(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = 240f,
+    visibilityThreshold = 1f,
+  )
 
   /** Sheet rise, toast, overlay present (0.42s, ζ = 0.86). */
   val present: FiniteAnimationSpec<Float> get() = MochiMotionTokens.Present

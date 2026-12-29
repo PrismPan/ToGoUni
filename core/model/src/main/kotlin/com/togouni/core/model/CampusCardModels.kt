@@ -283,22 +283,159 @@ object TodayWidgetDefaults {
     TodayWidgetConfig(TodayWidgetType.GPA, enabled = true, size = TodayWidgetSize.COMPACT, styleKey = "CREDIT_BAR"),
   )
 
+  /** Fixed top-stage widget types that are always enabled and excluded from overview list sorting. */
+  val FIXED_WIDGET_TYPES: Set<TodayWidgetType> = setOf(
+    TodayWidgetType.NEXT_CLASS,
+    TodayWidgetType.QUICK_ACTIONS,
+  )
+
   /** Ensures newly added widget types always appear while preserving user ordering & settings. */
   fun normalize(saved: List<TodayWidgetConfig>?): List<TodayWidgetConfig> {
     if (saved.isNullOrEmpty()) return defaultWidgets()
     val seen = HashSet<TodayWidgetType>()
-    val result = mutableListOf<TodayWidgetConfig>()
+    val fixed = mutableListOf<TodayWidgetConfig>()
+    val overview = mutableListOf<TodayWidgetConfig>()
     saved.forEach { cfg ->
       if (seen.add(cfg.type)) {
         val safeSize = if (!cfg.type.supportsCompact) TodayWidgetSize.WIDE else cfg.size
         val validStyles = TodayWidgetCatalog.stylesFor(cfg.type).map { it.key }
         val safeStyle = if (cfg.styleKey in validStyles) cfg.styleKey else "DEFAULT"
-        result += cfg.copy(size = safeSize, styleKey = safeStyle)
+        val normalized = if (cfg.type in FIXED_WIDGET_TYPES) {
+          cfg.copy(enabled = true, size = safeSize, styleKey = safeStyle)
+        } else {
+          cfg.copy(size = safeSize, styleKey = safeStyle)
+        }
+        if (cfg.type in FIXED_WIDGET_TYPES) fixed += normalized else overview += normalized
       }
     }
     defaultWidgets().forEach { def ->
-      if (seen.add(def.type)) result += def
+      if (seen.add(def.type)) {
+        if (def.type in FIXED_WIDGET_TYPES) fixed += def else overview += def
+      }
     }
-    return result
+    val orderedFixed = listOf(TodayWidgetType.NEXT_CLASS, TodayWidgetType.QUICK_ACTIONS)
+      .mapNotNull { type -> fixed.firstOrNull { it.type == type } }
+    return orderedFixed + overview
+  }
+}
+
+enum class TodayQuickActionGroup(val label: String) {
+  CARD("一卡通"),
+  JWXS("教务"),
+  UJING("U 净"),
+  CHAOXING("学习通"),
+  PARCEL("快递"),
+}
+
+@Serializable
+enum class TodayQuickAction(
+  val label: String,
+  val description: String,
+  val group: TodayQuickActionGroup,
+) {
+  // Campus Card (5)
+  PAY_CODE("校园码", "极速付款码与门禁", TodayQuickActionGroup.CARD),
+  AUTH_CODE("身份码", "官方校园身份核验码", TodayQuickActionGroup.CARD),
+  CARD_ELECTRICITY("宿舍电费", "校园一卡通 · 宿舍电费", TodayQuickActionGroup.CARD),
+  CARD_TURNOVER("消费流水", "校园一卡通 · 消费流水", TodayQuickActionGroup.CARD),
+  CARD_MORE("更多业务", "校园一卡通 · 更多业务", TodayQuickActionGroup.CARD),
+
+  // JWXS & Timetable (5)
+  TIMETABLE("看课表", "切换至本周课程表", TodayQuickActionGroup.JWXS),
+  JWXS_OVERVIEW("教务概览", "教务系统 · 概览与考务", TodayQuickActionGroup.JWXS),
+  JWXS_GRADES("查成绩", "教务系统 · 成绩与绩点", TodayQuickActionGroup.JWXS),
+  JWXS_PLAN("培养方案", "教务系统 · 培养方案", TodayQuickActionGroup.JWXS),
+  JWXS_CLASSROOM("空教室", "教务系统 · 空教室查询", TodayQuickActionGroup.JWXS),
+
+  // Ujing (6)
+  UJING_SCAN("扫 U 净", "直接扫码启动设备", TodayQuickActionGroup.UJING),
+  UJING_WASHER("洗烘", "U 净 · 洗烘机位", TodayQuickActionGroup.UJING),
+  UJING_WATER("饮水", "U 净 · 饮水服务", TodayQuickActionGroup.UJING),
+  UJING_SHOWER("洗浴", "U 净 · 洗浴与预约", TodayQuickActionGroup.UJING),
+  UJING_DRYER("吹风", "U 净 · 吹风服务", TodayQuickActionGroup.UJING),
+  UJING_STATS("U 净统计", "U 净 · 用机与账单统计", TodayQuickActionGroup.UJING),
+
+  // Chaoxing (4)
+  CHAOXING_TODO("看 DDL", "学习通 · 待办与通知", TodayQuickActionGroup.CHAOXING),
+  CHAOXING_LIBRARY("去选座", "学习通 · 图书馆选座", TodayQuickActionGroup.CHAOXING),
+  CHAOXING_COURSE("看课程", "学习通 · 课程与章节", TodayQuickActionGroup.CHAOXING),
+  CHAOXING_SIGNIN("去签到", "学习通 · 课堂签到", TodayQuickActionGroup.CHAOXING),
+
+  // Parcel (3)
+  PARCEL_PICKUP("取快递", "校园快递 · 待取件码", TodayQuickActionGroup.PARCEL),
+  PARCEL_IDENTITY("驿站活码", "校园快递 · 身份活码", TodayQuickActionGroup.PARCEL),
+  PARCEL_WAYBILL("查物流", "校园快递 · 物流追踪", TodayQuickActionGroup.PARCEL),
+}
+
+object TodayQuickActionDefaults {
+  const val MIN_COUNT: Int = 2
+  const val MAX_COUNT: Int = 4
+
+  fun defaultActions(): List<TodayQuickAction> = listOf(
+    TodayQuickAction.UJING_SCAN,
+    TodayQuickAction.PAY_CODE,
+    TodayQuickAction.CHAOXING_TODO,
+  )
+
+  /** 3-button mode highlights the centered slot (index 1); 2/4-button modes highlight the first slot. */
+  fun focalIndexFor(count: Int): Int = if (count == 3) 1 else 0
+
+  fun normalize(saved: List<TodayQuickAction>?): List<TodayQuickAction> {
+    if (saved.isNullOrEmpty()) return defaultActions()
+    val result = LinkedHashSet<TodayQuickAction>()
+    saved.forEach { action ->
+      if (result.size < MAX_COUNT) result += action
+    }
+    if (result.size < MIN_COUNT) {
+      defaultActions().forEach { fallback ->
+        if (result.size < MIN_COUNT) result += fallback
+      }
+    }
+    return result.toList()
+  }
+}
+
+/**
+ * Curated offline-only daily quotes for the Home transition band.
+ * Deterministic per calendar day with zero network calls or PII exposure.
+ */
+object TodayDailyQuoteCatalog {
+  val quotes: List<String> = listOf(
+    "慢慢走，也会到很远的地方",
+    "把今天过好，明天自然会来",
+    "风有约，花不误，岁岁如此",
+    "保持热爱，奔赴下一场山海",
+    "每一次微小的出发，都算数",
+    "在自己的节奏里，从容向前",
+    "日拱一卒，功不唐捐",
+    "追风赶月莫停留，平芜尽处是春山",
+    "心有所期，忙而不茫",
+    "万物皆有裂痕，那是光照进来的地方",
+    "行而不辍，未来可期",
+    "认真生活的人，时光不会亏待",
+    "把温柔留给日常，把专注留给此刻",
+    "山海自有归期，风雨自有相逢",
+    "允许一切发生，然后继续向前",
+    "星光不问赶路人，时光不负有心人",
+    "云程发轫，万里可期",
+    "凡是过往，皆为序章",
+    "静水流深，沧笙踏歌",
+    "微光成炬，照亮前路",
+    "一念既出，万山无阻",
+    "知不足而奋进，望远山而力行",
+    "把每件小事做好，就是不平凡",
+    "与其焦虑远方，不如走好脚下",
+    "清风拂面，万物可爱",
+    "念念不忘，必有回响",
+    "向下扎根，向上生长",
+    "眼里有光，心中有海",
+    "不慌不忙，静待花开",
+    "今日事今日毕，余生尽欢",
+  )
+
+  fun quoteForDay(epochDay: Long, offset: Int = 0): String {
+    val size = quotes.size
+    val idx = Math.floorMod(epochDay + offset.toLong(), size.toLong()).toInt()
+    return quotes[idx]
   }
 }

@@ -9,6 +9,7 @@ import com.togouni.core.data.CampusHubRepository
 import com.togouni.core.designsystem.components.ShieldHealthState
 import com.togouni.core.designsystem.components.TguLayoutMode
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.BellSlot
 import com.togouni.core.model.CampusCodeMode
@@ -38,6 +39,8 @@ import com.togouni.core.model.PayCodeBatch
 import com.togouni.core.model.SavedElectricityState
 import com.togouni.core.model.TianGongDefaultBells
 import com.togouni.core.model.TiangongUrpClassroomCatalog
+import com.togouni.core.model.TodayQuickAction
+import com.togouni.core.model.TodayQuickActionDefaults
 import com.togouni.core.model.TodayWidgetConfig
 import com.togouni.core.model.TodayWidgetDefaults
 import com.togouni.core.model.TrackedUjingMachine
@@ -184,6 +187,7 @@ data class TguHubUiState(
   val effectiveWeekOneMondayIso: String? = null,
   val themeMode: TguThemeMode = TguThemeMode.SYSTEM,
   val pureBlackDark: Boolean = false,
+  val fontFamily: TguFontFamily = TguFontFamily.GOOGLE_SANS,
   val layoutMode: TguLayoutMode = TguLayoutMode.AUTO,
   val visualPerformanceTier: VisualPerformanceTier = VisualPerformanceTier.HIGH,
   val isPersonalizationOpen: Boolean = false,
@@ -194,8 +198,11 @@ data class TguHubUiState(
   val jwxsDefaultFreeZone: String = com.togouni.core.model.TiangongFreeClassroomZone.DEFAULT_KEY,
   val timetableGridView: Boolean = true,
   val todayWidgets: List<TodayWidgetConfig> = TodayWidgetDefaults.defaultWidgets(),
+  val todayQuickActions: List<TodayQuickAction> = TodayQuickActionDefaults.defaultActions(),
   val campusCardWidgetMode: CampusCardWidgetMode = CampusCardWidgetMode.BALANCE,
   val isWidgetCustomizerOpen: Boolean = false,
+  val widgetCustomizerInitialTab: Int = 0,
+  val widgetCustomizerRequestSeq: Int = 0,
   val classReminderEnabled: Boolean = false,
   val classReminderMinutesBefore: Int = 15,
   val examReminderEnabled: Boolean = false,

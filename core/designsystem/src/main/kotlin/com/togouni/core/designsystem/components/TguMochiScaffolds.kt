@@ -1,13 +1,20 @@
 package com.togouni.core.designsystem.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -42,11 +49,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import com.togouni.core.designsystem.motion.TguMochiMotion
 import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
@@ -442,6 +452,7 @@ fun TguMochiSecondaryScaffold(
   val hasSubBar = showSubTabBar && subTabs.isNotEmpty()
   val bottomClearance = if (hasSubBar) navBottom + 96.dp else navBottom + 24.dp
   val groupedBg = MochiDefaults.groupedBackground()
+  val safeSubTabIndex = if (subTabs.isNotEmpty()) selectedSubTabIndex.coerceIn(0, subTabs.lastIndex) else 0
   // Always instantiate barBackdrop when the performance tier enables Liquid Glass so MochiTitleBar
   // and MochiTabBar maintain identical glass chrome across every secondary workbench.
   // Keep a single stable composition tree across enableBackdropSampling toggles (e.g. Parcel
@@ -518,7 +529,6 @@ fun TguMochiSecondaryScaffold(
             }
           }
           if (subTabs.isNotEmpty()) {
-            val safeSubTabIndex = selectedSubTabIndex.coerceIn(0, subTabs.lastIndex)
             if (motionPolicy.enablePageMotion) {
               androidx.compose.animation.AnimatedVisibility(
                 visible = showSubTabBar,
@@ -567,6 +577,114 @@ fun TguMochiSecondaryScaffold(
             }
           }
         }
+      }
+    }
+  }
+}
+
+/**
+ * Unified secondary workbench tab page transition host powered by Mochi's physics springs
+ * ([TguMochiMotion.pageOffset] / [TguMochiMotion.page] / [TguMochiMotion.fadeIn] /
+ * [TguMochiMotion.fadeOut]) and [rememberSaveableStateHolder].
+ *
+ * Replaces raw `HorizontalPager` across all five secondary services so jumping across arbitrary
+ * Tags (`0 -> 2`, `0 -> 3`, `0 -> 4`, rapid taps) always transitions directly from the current
+ * page to the target page with directional depth-slide spring physics—eliminating Compose
+ * `HorizontalPager`'s `MaxPagesForAnimateScroll = 3` snap-jumps, skipped-page cold composition
+ * drops, sub-pixel tails, and competing coroutine cancellations. Supports cooperative horizontal
+ * swipe between adjacent tabs when [swipeEnabled] is true without hijacking child horizontal
+ * scrollers (`LazyRow`, `MochiTabRow`, `Slider`). Under `LITE` or system reduce-motion,
+ * short-circuits cleanly to a zero-overhead state-holder switch.
+ */
+@Composable
+fun TguMochiSecondaryTabHost(
+  selectedIndex: Int,
+  pageCount: Int,
+  onSelectPage: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+  swipeEnabled: Boolean = true,
+  content: @Composable (page: Int) -> Unit,
+) {
+  if (pageCount <= 0) return
+  val safeIndex = selectedIndex.coerceIn(0, pageCount - 1)
+  val motionPolicy = rememberTguMotionPolicy()
+  val stateHolder = rememberSaveableStateHolder()
+  val latestIndex by rememberUpdatedState(safeIndex)
+  val latestOnSelect by rememberUpdatedState(onSelectPage)
+  val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+
+  val swipeModifier = if (swipeEnabled && pageCount > 1) {
+    Modifier.pointerInput(pageCount, swipeThresholdPx) {
+      val slop = viewConfiguration.touchSlop
+      awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var totalDx = 0f
+        var totalDy = 0f
+        var lockedVertical = false
+        var triggered = false
+        while (true) {
+          val event = awaitPointerEvent()
+          val change = event.changes.firstOrNull { it.id == down.id } ?: break
+          if (!change.pressed) break
+          if (change.isConsumed) {
+            lockedVertical = true
+            break
+          }
+          val delta = change.positionChange()
+          totalDx += delta.x
+          totalDy += delta.y
+          if (!lockedVertical && abs(totalDy) > slop && abs(totalDy) > abs(totalDx) * 1.15f) {
+            lockedVertical = true
+          }
+          if (!lockedVertical && !triggered && abs(totalDx) >= swipeThresholdPx && abs(totalDx) > abs(totalDy) * 1.4f) {
+            val current = latestIndex
+            val next = if (totalDx < 0f) current + 1 else current - 1
+            if (next in 0 until pageCount) {
+              triggered = true
+              change.consume()
+              latestOnSelect(next)
+            }
+            break
+          }
+        }
+      }
+    }
+  } else {
+    Modifier
+  }
+
+  if (motionPolicy.enableTabPageTransition) {
+    AnimatedContent(
+      targetState = safeIndex,
+      transitionSpec = {
+        val dir = if (targetState >= initialState) 1 else -1
+        ContentTransform(
+          targetContentEnter = slideInHorizontally(animationSpec = TguMochiMotion.pageOffset) { width ->
+            (width * 0.22f * dir).toInt()
+          } + scaleIn(
+            initialScale = 0.97f,
+            animationSpec = TguMochiMotion.page,
+          ) + fadeIn(animationSpec = TguMochiMotion.fadeIn),
+          initialContentExit = slideOutHorizontally(animationSpec = TguMochiMotion.pageOffset) { width ->
+            (-width * 0.16f * dir).toInt()
+          } + scaleOut(
+            targetScale = 0.97f,
+            animationSpec = TguMochiMotion.settle,
+          ) + fadeOut(animationSpec = TguMochiMotion.fadeOut),
+          sizeTransform = SizeTransform(clip = false),
+        )
+      },
+      label = "tgu_secondary_tab_host",
+      modifier = modifier.then(swipeModifier),
+    ) { page ->
+      stateHolder.SaveableStateProvider(page) {
+        content(page)
+      }
+    }
+  } else {
+    Box(modifier = modifier.then(swipeModifier)) {
+      stateHolder.SaveableStateProvider(safeIndex) {
+        content(safeIndex)
       }
     }
   }

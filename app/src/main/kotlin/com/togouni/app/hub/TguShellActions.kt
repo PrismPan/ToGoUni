@@ -6,6 +6,7 @@ import com.togouni.connector.wxykt.ElectricityLevelDef
 import com.togouni.connector.wxykt.ElectricityOption
 import com.togouni.core.designsystem.components.TguLayoutMode
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.CampusCodeMode
 import com.togouni.core.model.CampusConnectorId
@@ -19,6 +20,7 @@ import com.togouni.core.model.ChaoxingTodoItem
 import com.togouni.core.model.ChaoxingWorkAttachment
 import com.togouni.core.model.ChaoxingWorkDetail
 import com.togouni.core.model.JwxsCourseOverride
+import com.togouni.core.model.TodayQuickAction
 import com.togouni.core.model.TodayWidgetType
 import com.togouni.core.model.UjingActiveSession
 import com.togouni.core.model.UjingDevice
@@ -39,6 +41,7 @@ data class TguNavAndPrefsActions(
   val onSelectTimetableView: (Boolean) -> Unit,
   val onSelectTheme: (TguThemeMode) -> Unit,
   val onTogglePureBlackDark: (Boolean) -> Unit = {},
+  val onSelectFontFamily: (TguFontFamily) -> Unit = {},
   val onSelectLayoutMode: (TguLayoutMode) -> Unit,
   val onSelectPerformanceTier: (VisualPerformanceTier) -> Unit = {},
   val onOpenSecondaryService: (CampusConnectorId) -> Unit = {},
@@ -58,10 +61,15 @@ data class TguNavAndPrefsActions(
   val onToggleDiagnostics: (Boolean) -> Unit,
   val onRunLiveDiagnostics: () -> Unit,
   val onToggleWidgetCustomizer: (Boolean) -> Unit,
+  val onOpenWidgetCustomizerTab: (Int) -> Unit = { onToggleWidgetCustomizer(true) },
   val onToggleWidgetEnabled: (TodayWidgetType, Boolean) -> Unit,
   val onToggleWidgetSize: (TodayWidgetType) -> Unit,
   val onMoveWidget: (TodayWidgetType, Int) -> Unit,
   val onResetWidgets: () -> Unit,
+  val onAddTodayQuickAction: (TodayQuickAction) -> Unit = {},
+  val onRemoveTodayQuickAction: (TodayQuickAction) -> Unit = {},
+  val onMoveTodayQuickAction: (TodayQuickAction, Int) -> Unit = { _, _ -> },
+  val onTriggerTodayQuickAction: (TodayQuickAction) -> Unit = {},
   val onSetWidgetStyle: (TodayWidgetType, String) -> Unit = { _, _ -> },
   val onToggleWidgetPeekSection: (TodayWidgetType, String) -> Unit = { _, _ -> },
   val onApplyWidgetPreset: (String) -> Unit = {},

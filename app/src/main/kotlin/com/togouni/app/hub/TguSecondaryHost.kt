@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,10 +20,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -52,15 +48,10 @@ import com.togouni.core.designsystem.components.TguMochiSecondaryScaffold
 import com.togouni.core.designsystem.components.TguNavIds
 import com.togouni.core.designsystem.icons.TguIcon
 import com.togouni.core.designsystem.icons.TguIconNames
-import com.togouni.core.designsystem.motion.TguMochiMotion
-import com.togouni.core.designsystem.motion.rememberTguMotionPolicy
 import com.togouni.core.designsystem.motion.tguMochiSymbolEffect
 import com.togouni.core.model.CampusConnectorId
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupDropdownItem
 import ui.feice.mochi.basic.MochiBarGroupItem
@@ -151,51 +142,6 @@ internal fun TguSecondaryRouteContent(
   }
 }
 
-/**
- * Single-flight pager tab controller shared by all pager-backed secondary workbenches.
- * Eliminates MochiTabBar indicator bounce on tap jumps while smoothly animating across both
- * adjacent and non-adjacent tabs using [TguMochiMotion.page] (honoring [rememberTguMotionPolicy]).
- */
-@Composable
-private fun rememberSecondaryPagerSelection(
-  pagerState: PagerState,
-  lastIndex: Int,
-): Pair<Int, (Int) -> Unit> {
-  val scope = rememberCoroutineScope()
-  val motionPolicy = rememberTguMotionPolicy()
-  var pendingTapTarget by remember { mutableStateOf<Int?>(null) }
-  var scrollJob by remember { mutableStateOf<Job?>(null) }
-
-  LaunchedEffect(pagerState) {
-    snapshotFlow { pagerState.isScrollInProgress }
-      .distinctUntilChanged()
-      .collect { scrolling ->
-        if (!scrolling && scrollJob?.isActive != true) {
-          pendingTapTarget = null
-        }
-      }
-  }
-
-  val selectedIndex = (pendingTapTarget ?: pagerState.currentPage).coerceIn(0, lastIndex)
-  val selectTab: (Int) -> Unit = { rawIdx ->
-    val idx = rawIdx.coerceIn(0, lastIndex)
-    pendingTapTarget = idx
-    scrollJob?.cancel()
-    scrollJob = scope.launch {
-      try {
-        if (motionPolicy.enablePageMotion) {
-          pagerState.animateScrollToPage(idx, animationSpec = TguMochiMotion.page)
-        } else {
-          pagerState.scrollToPage(idx)
-        }
-      } finally {
-        if (pendingTapTarget == idx) pendingTapTarget = null
-      }
-    }
-  }
-  return selectedIndex to selectTab
-}
-
 @Composable
 private fun WxyktSecondaryScreen(
   state: TguHubUiState,
@@ -206,11 +152,7 @@ private fun WxyktSecondaryScreen(
   onNavigateBack: () -> Unit,
   cardActions: TguCardAndPayActions,
 ) {
-  val pagerState = rememberPagerState(
-    initialPage = state.campusCardLastSection.coerceIn(0, 2),
-    pageCount = { 3 },
-  )
-  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(pagerState, lastIndex = 2)
+  val selectedSubTab = state.campusCardLastSection.coerceIn(0, 2)
   var forceShowLogin by remember { mutableStateOf(false) }
   var showOverflowMenu by remember { mutableStateOf(false) }
 
@@ -280,10 +222,7 @@ private fun WxyktSecondaryScreen(
     onNavigateBack = onNavigateBack,
     subTabs = subTabs,
     selectedSubTabIndex = selectedSubTab,
-    onSelectSubTab = { idx ->
-      cardActions.onSelectCampusCardSection(idx)
-      selectPagerTab(idx)
-    },
+    onSelectSubTab = cardActions.onSelectCampusCardSection,
     showSubTabBar = state.isWxyktAuthenticated && !forceShowLogin,
     trailingActions = {
       if (state.isWxyktAuthenticated) {
@@ -319,10 +258,10 @@ private fun WxyktSecondaryScreen(
   ) { bottomClearance ->
     CampusCardSheetContent(
       initialAccount = state.savedWxyktAccountId.ifBlank { state.savedJwxsStudentId },
-      initialSection = state.campusCardLastSection,
+      initialSection = selectedSubTab,
+      selectedSection = selectedSubTab,
       onSectionChanged = cardActions.onSelectCampusCardSection,
       isSecondaryHost = true,
-      externalPagerState = pagerState,
       forceShowLoginOverride = forceShowLogin,
       onForceShowLoginChange = { forceShowLogin = it },
       bottomContentPadding = bottomClearance,
@@ -386,11 +325,7 @@ private fun JwxsSecondaryScreen(
   onJumpToTimetable: () -> Unit,
   onOpenChaoxingUrl: (String?) -> Unit,
 ) {
-  val pagerState = rememberPagerState(
-    initialPage = state.jwxsLastSection.coerceIn(0, 3),
-    pageCount = { 4 },
-  )
-  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(pagerState, lastIndex = 3)
+  val selectedSubTab = state.jwxsLastSection.coerceIn(0, 3)
   var showOverflowMenu by remember { mutableStateOf(false) }
 
   val hasJwxsData = state.courses.isNotEmpty() ||
@@ -470,10 +405,7 @@ private fun JwxsSecondaryScreen(
     onNavigateBack = onNavigateBack,
     subTabs = subTabs,
     selectedSubTabIndex = selectedSubTab,
-    onSelectSubTab = { idx ->
-      jwxsActions.onSelectJwxsSection(idx)
-      selectPagerTab(idx)
-    },
+    onSelectSubTab = jwxsActions.onSelectJwxsSection,
     showSubTabBar = hasJwxsData,
     trailingActions = {
       MochiBarGroup(navId = TguNavIds.TRAILING_GROUP) {
@@ -507,7 +439,7 @@ private fun JwxsSecondaryScreen(
   ) { bottomClearance ->
     JwxsSecondaryContent(
       state = state,
-      pagerState = pagerState,
+      selectedSection = selectedSubTab,
       bottomContentPadding = bottomClearance,
       jwxsActions = jwxsActions,
       onJumpToTimetable = onJumpToTimetable,
@@ -526,15 +458,7 @@ private fun UjingSecondaryScreen(
   onNavigateBack: () -> Unit,
   ujingActions: TguUjingActions,
 ) {
-  val initialIdx = UJING_HUB_TAB_ORDER.indexOf(state.ujingHub.activeTab).coerceAtLeast(0)
-  val pagerState = rememberPagerState(
-    initialPage = initialIdx,
-    pageCount = { UJING_HUB_TAB_ORDER.size },
-  )
-  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(
-    pagerState,
-    lastIndex = UJING_HUB_TAB_ORDER.lastIndex,
-  )
+  val selectedSubTab = UJING_HUB_TAB_ORDER.indexOf(state.ujingHub.activeTab).coerceAtLeast(0)
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
 
@@ -603,7 +527,6 @@ private fun UjingSecondaryScreen(
     onSelectSubTab = { idx ->
       val targetTab = UJING_HUB_TAB_ORDER.getOrNull(idx) ?: return@TguMochiSecondaryScaffold
       ujingActions.onSelectUjingTab(targetTab)
-      selectPagerTab(idx)
     },
     showSubTabBar = state.ujingHub.isAuthenticated,
     trailingActions = {
@@ -659,7 +582,6 @@ private fun UjingSecondaryScreen(
       savedDevices = state.ujingDevices,
       trackedMachines = state.ujingTrackedMachines,
       billHistory = state.ujingBillHistory,
-      externalPagerState = pagerState,
       bottomContentPadding = bottomClearance,
       onSelectCategory = ujingActions.onSelectUjingCategory,
       onSelectTab = ujingActions.onSelectUjingTab,
@@ -729,11 +651,7 @@ private fun ChaoxingSecondaryScreen(
   onNavigateBack: () -> Unit,
   chaoxingActions: TguChaoxingActions,
 ) {
-  val pagerState = rememberPagerState(
-    initialPage = state.chaoxingLastSection.coerceIn(0, 3),
-    pageCount = { 4 },
-  )
-  val (selectedSubTab, selectPagerTab) = rememberSecondaryPagerSelection(pagerState, lastIndex = 3)
+  val selectedSubTab = state.chaoxingLastSection.coerceIn(0, 3)
   var showOverflowMenu by remember { mutableStateOf(false) }
   var showLogoutConfirm by remember { mutableStateOf(false) }
   var activeSubPage by remember { mutableStateOf<ChaoxingSubPageHeader?>(null) }
@@ -833,7 +751,6 @@ private fun ChaoxingSecondaryScreen(
     onSelectSubTab = { idx ->
       activeSubPage = null
       chaoxingActions.onSelectChaoxingSection(idx)
-      selectPagerTab(idx)
     },
     showSubTabBar = state.isChaoxingAuthenticated && activeSubPage == null,
     trailingActions = {
@@ -951,10 +868,10 @@ private fun ChaoxingSecondaryScreen(
       if (sub != null) sub.onBack() else todoSubTab = 0
     }
     ChaoxingHubSheetContent(
-      initialSection = state.chaoxingLastSection,
+      initialSection = selectedSubTab,
+      selectedSection = selectedSubTab,
       onSectionChanged = chaoxingActions.onSelectChaoxingSection,
       isSecondaryHost = true,
-      externalPagerState = pagerState,
       externalTodoSubTab = todoSubTab,
       onExternalTodoSubTabChange = { todoSubTab = it },
       bottomContentPadding = bottomClearance,

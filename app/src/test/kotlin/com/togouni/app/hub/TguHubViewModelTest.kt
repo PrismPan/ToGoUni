@@ -5,12 +5,15 @@ import com.togouni.core.data.TguAppPreferences
 import com.togouni.core.designsystem.components.ShieldHealthState
 import com.togouni.core.designsystem.components.TguLayoutMode
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.CampusCardWidgetMode
 import com.togouni.core.model.CampusConnectorId
 import com.togouni.core.model.ConnectorHealth
 import com.togouni.core.model.ConnectorStatus
 import com.togouni.core.model.TianGongDefaultBells
+import com.togouni.core.model.TodayQuickAction
+import com.togouni.core.model.TodayQuickActionDefaults
 import com.togouni.core.model.TodayWidgetConfig
 import com.togouni.core.model.TodayWidgetSize
 import com.togouni.core.model.TodayWidgetType
@@ -203,7 +206,10 @@ class TguHubViewModelTest {
     vm.cycleCampusCardWidgetMode()
     vm.toggleWidgetSize(TodayWidgetType.CAMPUS_CARD)
     vm.toggleWidgetEnabled(TodayWidgetType.LAUNDRY, false)
+    vm.toggleWidgetEnabled(TodayWidgetType.NEXT_CLASS, false)
+    vm.toggleWidgetEnabled(TodayWidgetType.QUICK_ACTIONS, false)
     vm.moveWidget(TodayWidgetType.CAMPUS_CARD, -1)
+    vm.moveWidget(TodayWidgetType.GPA, -1)
     vm.calibrateCurrentWeek(15)
     advanceUntilIdle()
 
@@ -212,7 +218,13 @@ class TguHubViewModelTest {
     val savedWidgets = requireNotNull(persistedWidgets)
     assertEquals(TodayWidgetSize.WIDE, savedWidgets.first { it.type == TodayWidgetType.CAMPUS_CARD }.size)
     assertFalse(savedWidgets.first { it.type == TodayWidgetType.LAUNDRY }.enabled)
-    assertEquals(1, savedWidgets.indexOfFirst { it.type == TodayWidgetType.CAMPUS_CARD })
+    assertTrue(savedWidgets.first { it.type == TodayWidgetType.NEXT_CLASS }.enabled)
+    assertTrue(savedWidgets.first { it.type == TodayWidgetType.QUICK_ACTIONS }.enabled)
+    // Fixed top items stay pinned at 0..1; GPA moved ahead of CAMPUS_CARD into slot 2.
+    assertEquals(0, savedWidgets.indexOfFirst { it.type == TodayWidgetType.NEXT_CLASS })
+    assertEquals(1, savedWidgets.indexOfFirst { it.type == TodayWidgetType.QUICK_ACTIONS })
+    assertEquals(2, savedWidgets.indexOfFirst { it.type == TodayWidgetType.GPA })
+    assertEquals(3, savedWidgets.indexOfFirst { it.type == TodayWidgetType.CAMPUS_CARD })
     assertEquals(15, vm.uiState.value.currentWeek)
     assertTrue(!persistedWeekOneIso.isNullOrBlank())
 
@@ -593,6 +605,8 @@ class TguHubViewModelTest {
       isPersonalizationOpen = true,
       isNotificationSettingsOpen = true,
       isWidgetCustomizerOpen = true,
+      widgetCustomizerInitialTab = 1,
+      widgetCustomizerRequestSeq = 3,
       activeHelpTab = TguTab.TODAY,
       isJwxsLoginOpen = true,
       isCampusCardOpen = true,
@@ -605,9 +619,111 @@ class TguHubViewModelTest {
     assertFalse(stripped.isPersonalizationOpen)
     assertFalse(stripped.isNotificationSettingsOpen)
     assertFalse(stripped.isWidgetCustomizerOpen)
+    assertEquals(0, stripped.widgetCustomizerInitialTab)
+    assertEquals(0, stripped.widgetCustomizerRequestSeq)
     assertNull(stripped.activeHelpTab)
     assertFalse(stripped.isJwxsLoginOpen)
     assertFalse(stripped.isCampusCardOpen)
     assertFalse(stripped.isChaoxingOpen)
+  }
+
+  @Test
+  fun quickActions_crudRespectsBoundsPersistsAndDeepLinksEveryServiceTag() = runTest {
+    val prefsFlow = MutableStateFlow(TguAppPreferences())
+    var persistedActions: List<TodayQuickAction>? = null
+    val vm = TguHubViewModel(
+      coursesFlow = MutableStateFlow(emptyList()),
+      bellSlotsFlow = MutableStateFlow(emptyList()),
+      walletFlow = MutableStateFlow(null),
+      healthFlow = MutableStateFlow(emptyList()),
+      preferencesFlow = prefsFlow,
+      persistTodayQuickActions = { actions ->
+        persistedActions = actions
+        prefsFlow.value = prefsFlow.value.copy(todayQuickActions = actions)
+      },
+      computeDispatcher = StandardTestDispatcher(testScheduler),
+      ioDispatcher = StandardTestDispatcher(testScheduler),
+    )
+    val job = backgroundScope.launch { vm.uiState.collect {} }
+    advanceUntilIdle()
+
+    assertEquals(TodayQuickActionDefaults.defaultActions(), vm.uiState.value.todayQuickActions)
+
+    // Add 4th action, then verify 5th is rejected by MAX_COUNT guard.
+    vm.addTodayQuickAction(TodayQuickAction.JWXS_CLASSROOM)
+    vm.addTodayQuickAction(TodayQuickAction.CHAOXING_LIBRARY)
+    advanceUntilIdle()
+    assertEquals(4, vm.uiState.value.todayQuickActions.size)
+    assertEquals(TodayQuickAction.JWXS_CLASSROOM, vm.uiState.value.todayQuickActions.last())
+    assertTrue(vm.uiState.value.statusBanner.orEmpty().contains("最多保留"))
+
+    // Reorder action upward and verify persistence.
+    vm.moveTodayQuickAction(TodayQuickAction.JWXS_CLASSROOM, -1)
+    advanceUntilIdle()
+    assertEquals(2, vm.uiState.value.todayQuickActions.indexOf(TodayQuickAction.JWXS_CLASSROOM))
+    assertEquals(vm.uiState.value.todayQuickActions, persistedActions)
+
+    // Remove down to MIN_COUNT (2), then verify further removal is blocked.
+    vm.removeTodayQuickAction(TodayQuickAction.CHAOXING_TODO)
+    vm.removeTodayQuickAction(TodayQuickAction.UJING_SCAN)
+    vm.removeTodayQuickAction(TodayQuickAction.PAY_CODE)
+    advanceUntilIdle()
+    assertEquals(2, vm.uiState.value.todayQuickActions.size)
+    assertTrue(vm.uiState.value.statusBanner.orEmpty().contains("至少保留"))
+
+    // Reset restores both widgets and quick actions.
+    vm.resetWidgetsToDefault()
+    advanceUntilIdle()
+    assertEquals(TodayQuickActionDefaults.defaultActions(), vm.uiState.value.todayQuickActions)
+
+    // Deep-link verification across every service component.
+    var scanned = false
+    vm.triggerTodayQuickAction(TodayQuickAction.UJING_SCAN) { scanned = true }
+    assertTrue(scanned)
+
+    vm.triggerTodayQuickAction(TodayQuickAction.CHAOXING_LIBRARY)
+    advanceUntilIdle()
+    assertEquals(CampusConnectorId.CHAOXING, vm.uiState.value.activeSecondaryService)
+    assertEquals(1, vm.uiState.value.chaoxingLastSection)
+
+    vm.triggerTodayQuickAction(TodayQuickAction.JWXS_CLASSROOM)
+    advanceUntilIdle()
+    assertEquals(CampusConnectorId.JWXS, vm.uiState.value.activeSecondaryService)
+    assertEquals(3, vm.uiState.value.jwxsLastSection)
+
+    vm.triggerTodayQuickAction(TodayQuickAction.CARD_TURNOVER)
+    advanceUntilIdle()
+    assertEquals(CampusConnectorId.WXYKT, vm.uiState.value.activeSecondaryService)
+    assertEquals(1, vm.uiState.value.campusCardLastSection)
+
+    vm.triggerTodayQuickAction(TodayQuickAction.PARCEL_WAYBILL)
+    advanceUntilIdle()
+    assertEquals(CampusConnectorId.PARCEL, vm.uiState.value.activeSecondaryService)
+    assertEquals(2, vm.uiState.value.parcelHub.selectedSection)
+
+    vm.triggerTodayQuickAction(TodayQuickAction.UJING_SHOWER)
+    advanceUntilIdle()
+    assertEquals(CampusConnectorId.UJING, vm.uiState.value.activeSecondaryService)
+    assertEquals(UjingHubTab.SHOWER, vm.uiState.value.ujingLastTab)
+
+    vm.triggerTodayQuickAction(TodayQuickAction.TIMETABLE)
+    advanceUntilIdle()
+    assertEquals(TguTab.TIMETABLE, vm.uiState.value.selectedTab)
+
+    // Opening customizer with explicit initialTab = 1 updates state & increments requestSeq.
+    vm.setWidgetCustomizerOpen(open = true, initialTab = 1)
+    advanceUntilIdle()
+    assertTrue(vm.uiState.value.isWidgetCustomizerOpen)
+    assertEquals(1, vm.uiState.value.widgetCustomizerInitialTab)
+    assertEquals(1, vm.uiState.value.widgetCustomizerRequestSeq)
+
+    // Font family defaults to GOOGLE_SANS and switches cleanly to SYSTEM.
+    assertEquals(TguFontFamily.GOOGLE_SANS, vm.uiState.value.fontFamily)
+    vm.selectFontFamily(TguFontFamily.SYSTEM)
+    advanceUntilIdle()
+    assertEquals(TguFontFamily.SYSTEM, vm.uiState.value.fontFamily)
+    assertTrue(vm.uiState.value.statusBanner.orEmpty().contains("跟随系统"))
+
+    job.cancel()
   }
 }

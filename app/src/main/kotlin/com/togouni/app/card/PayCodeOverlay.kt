@@ -182,7 +182,7 @@ private fun PayCodeOverlayContent(
     if (mode != targetMode) onSelectMode(targetMode)
     modeScrollJob?.cancel()
     modeScrollJob = scope.launch {
-      modePagerState.animateScrollToPage(targetPage, animationSpec = TguMochiMotion.page)
+      modePagerState.animateScrollToPage(targetPage, animationSpec = TguMochiMotion.pagerScroll)
     }
   }
 
@@ -467,7 +467,7 @@ private fun PayCodeOverlayContent(
 
         HorizontalPager(
           state = modePagerState,
-          beyondViewportPageCount = 0,
+          beyondViewportPageCount = 1,
           verticalAlignment = Alignment.Top,
           modifier = Modifier.fillMaxWidth(),
         ) { page ->

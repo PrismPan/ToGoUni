@@ -53,6 +53,7 @@ import com.togouni.core.designsystem.components.TguMochiHeroStage
 import com.togouni.core.designsystem.components.TguMochiListCard
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiListSection
+import com.togouni.core.designsystem.components.TguMochiSecondaryTabHost
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiTone
 import com.togouni.core.designsystem.icons.TguIcon
@@ -141,11 +142,11 @@ internal fun ParcelHubContent(
 
   val safeParcelSection = selectedSection.coerceIn(0, 2)
 
-  TguMochiSegmentContent(
-    targetState = safeParcelSection,
-    directionProvider = { from, to -> to.compareTo(from) },
-    allowScale = false,
-    label = "parcel_section_transition",
+  TguMochiSecondaryTabHost(
+    selectedIndex = safeParcelSection,
+    pageCount = 3,
+    onSelectPage = actions.onSelectSection,
+    swipeEnabled = safeParcelSection != 1,
     modifier = Modifier.fillMaxSize(),
   ) { page ->
     when (page) {

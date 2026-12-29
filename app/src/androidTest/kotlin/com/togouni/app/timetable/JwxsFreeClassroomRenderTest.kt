@@ -52,6 +52,7 @@ import com.togouni.core.designsystem.components.TguMochiListPickerRow
 import com.togouni.core.designsystem.components.TguMochiListRow
 import com.togouni.core.designsystem.components.TguMochiPayloadSheet
 import com.togouni.core.designsystem.components.TguMochiSecondaryScaffold
+import com.togouni.core.designsystem.components.TguMochiSecondaryTabHost
 import com.togouni.core.designsystem.components.TguMochiSheet
 import com.togouni.core.designsystem.components.TguMochiSheetHeroStage
 import com.togouni.core.designsystem.components.TguMochiTabScaffold
@@ -1012,7 +1013,7 @@ class JwxsFreeClassroomRenderTest {
                 modifier = Modifier.fillMaxSize(),
               ) { route ->
                 if (route == "service/jwxs") {
-                  val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+                  var selectedSection by remember { mutableIntStateOf(0) }
                   val subTabs = remember {
                     persistentListOf(
                       MochiTabItem(label = "概览") { tint -> TguIcon(TguIconNames.CAMPUS, null, tint = tint) },
@@ -1026,15 +1027,16 @@ class JwxsFreeClassroomRenderTest {
                     subtitle = state.termCode,
                     onNavigateBack = { nav.pop() },
                     subTabs = subTabs,
-                    selectedSubTabIndex = pagerState.currentPage,
-                    onSelectSubTab = {},
+                    selectedSubTabIndex = selectedSection,
+                    onSelectSubTab = { selectedSection = it },
                   ) { bottomClearance ->
                     JwxsSecondaryContent(
                       state = state,
-                      pagerState = pagerState,
+                      selectedSection = selectedSection,
                       bottomContentPadding = bottomClearance,
                       jwxsActions = TguJwxsActions(
                         onToggleJwxsKeepAlive = {},
+                        onSelectJwxsSection = { selectedSection = it },
                         onSubmitJwxsCookieLogin = {},
                         onTriggerJwxsSync = {},
                         onRefreshJwxsCaptcha = {},
@@ -1332,6 +1334,68 @@ class JwxsFreeClassroomRenderTest {
     }
     val reopenedClose = composeRule.onNodeWithContentDescription("关闭").fetchSemanticsNode().boundsInRoot
     assertTrue("Reopened LazySheet close button must remain visible: $reopenedClose", reopenedClose.height > 40f)
+  }
+
+  /**
+   * Regression guard for cross-Tag switching (`0 -> 3 -> 1 -> 4 -> 0`) inside
+   * [TguMochiSecondaryScaffold] + [TguMochiSecondaryTabHost] powered by Mochi 0.8.5 native
+   * `MochiTabPageTransition` + `LocalTabBarLink` under HIGH Liquid Glass.
+   */
+  @Test
+  fun tguMochiSecondaryTabHost_crossTagJumps_transitionCleanlyUnderHighGlass() {
+    var selectTabFn: ((Int) -> Unit)? = null
+    composeRule.setContent {
+      TguMochiRoot(
+        performanceTier = VisualPerformanceTier.HIGH,
+        systemBarAppearance = false,
+      ) {
+        var selectedIdx by remember { mutableIntStateOf(0) }
+        selectTabFn = { selectedIdx = it }
+        val subTabs = remember {
+          persistentListOf(
+            MochiTabItem(label = "洗烘") { tint -> TguIcon(TguIconNames.UJING_WASHER, null, tint = tint) },
+            MochiTabItem(label = "饮水") { tint -> TguIcon(TguIconNames.UJING_WATER, null, tint = tint) },
+            MochiTabItem(label = "洗浴") { tint -> TguIcon(TguIconNames.UJING_SHOWER, null, tint = tint) },
+            MochiTabItem(label = "吹风") { tint -> TguIcon(TguIconNames.UJING_DRYER, null, tint = tint) },
+            MochiTabItem(label = "统计") { tint -> TguIcon(TguIconNames.STATS, null, tint = tint) },
+          )
+        }
+        TguMochiSecondaryScaffold(
+          title = "U 净校园生活",
+          subtitle = "跨 Tag 回归",
+          onNavigateBack = {},
+          subTabs = subTabs,
+          selectedSubTabIndex = selectedIdx,
+          onSelectSubTab = { selectedIdx = it },
+        ) {
+          TguMochiSecondaryTabHost(
+            selectedIndex = selectedIdx,
+            pageCount = subTabs.size,
+            onSelectPage = { selectedIdx = it },
+            modifier = Modifier.fillMaxSize(),
+          ) { page ->
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+              Text("二级页内容 #$page")
+            }
+          }
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText("二级页内容 #0").fetchSemanticsNode()
+
+    // Non-adjacent cross-Tag jumps: 0 -> 3 -> 1 -> 4 -> 0
+    listOf(3, 1, 4, 0).forEach { target ->
+      composeRule.runOnIdle { selectTabFn?.invoke(target) }
+      composeRule.waitUntil(timeoutMillis = 5_000L) {
+        runCatching {
+          composeRule.onNodeWithText("二级页内容 #$target").fetchSemanticsNode().boundsInRoot.height > 10f
+        }.getOrDefault(false)
+      }
+      Thread.sleep(160L)
+      composeRule.waitForIdle()
+    }
   }
 }
 

@@ -45,7 +45,10 @@ import com.togouni.app.system.TguPermissionRequest
 import com.togouni.app.system.TodayScheduleWidget
 import com.togouni.connector.chaoxing.ChaoxingAppLauncher
 import com.togouni.connector.ujing.UjingOfficialLauncher
+import com.togouni.core.designsystem.performance.VisualPerformanceTier
+import com.togouni.core.designsystem.theme.TguFontFamily
 import com.togouni.core.designsystem.theme.TguMochiRoot
+import com.togouni.core.designsystem.theme.TguThemeMode
 import com.togouni.core.model.CampusConnectorId
 import ui.feice.mochi.utils.mochiEnableEdgeToEdge
 import kotlinx.coroutines.CancellationException
@@ -70,6 +73,13 @@ class MainActivity : ComponentActivity() {
     val request: TguPermissionRequest,
     val onGranted: () -> Unit,
     val onDenied: () -> Unit = {},
+  )
+
+  private data class MainThemeSlice(
+    val themeMode: TguThemeMode,
+    val pureBlackDark: Boolean,
+    val performanceTier: VisualPerformanceTier,
+    val fontFamily: TguFontFamily,
   )
 
   private var pendingRationale by mutableStateOf<PendingPermissionFlow?>(null)
@@ -263,13 +273,30 @@ class MainActivity : ComponentActivity() {
     setContent {
       val themeSliceFlow = remember(viewModel) {
         viewModel.uiState
-          .map { Triple(it.themeMode, it.pureBlackDark, it.visualPerformanceTier) }
+          .map { MainThemeSlice(it.themeMode, it.pureBlackDark, it.visualPerformanceTier, it.fontFamily) }
           .distinctUntilChanged()
       }
       val initialThemeSlice = remember(viewModel) {
-        viewModel.uiState.value.let { Triple(it.themeMode, it.pureBlackDark, it.visualPerformanceTier) }
+        viewModel.uiState.value.let {
+          MainThemeSlice(it.themeMode, it.pureBlackDark, it.visualPerformanceTier, it.fontFamily)
+        }
       }
       val themeSlice by themeSliceFlow.collectAsStateWithLifecycle(initialValue = initialThemeSlice)
+
+      val triggerQuickScanUjing = remember(viewModel) {
+        {
+          if (viewModel.uiState.value.ujingHub.isAuthenticated) {
+            runWithPermissionRationale(
+              request = TguPermissionRequest.CAMERA_SCAN,
+              onGranted = { launchQrScanner() },
+              onDenied = { viewModel.showBanner("未授予相机权限，您可在 U 净页面手动输入设备码") },
+            )
+          } else {
+            viewModel.showBanner("请先登录 U 净账号后再扫码")
+            viewModel.openSecondaryService(CampusConnectorId.UJING)
+          }
+        }
+      }
 
       val navActions = remember(viewModel) {
         TguNavAndPrefsActions(
@@ -279,6 +306,7 @@ class MainActivity : ComponentActivity() {
           onSelectTimetableView = viewModel::setTimetableGridView,
           onSelectTheme = viewModel::selectThemeMode,
           onTogglePureBlackDark = viewModel::setPureBlackDark,
+          onSelectFontFamily = viewModel::selectFontFamily,
           onSelectLayoutMode = viewModel::selectLayoutMode,
           onSelectPerformanceTier = viewModel::selectVisualPerformanceTier,
           onOpenSecondaryService = viewModel::openSecondaryService,
@@ -373,11 +401,18 @@ class MainActivity : ComponentActivity() {
           onShowBanner = viewModel::showBanner,
           onToggleDiagnostics = viewModel::setDiagnosticsOpen,
           onRunLiveDiagnostics = viewModel::runLiveDiagnostics,
-          onToggleWidgetCustomizer = viewModel::setWidgetCustomizerOpen,
+          onToggleWidgetCustomizer = { open -> viewModel.setWidgetCustomizerOpen(open, initialTab = 0) },
+          onOpenWidgetCustomizerTab = { tab -> viewModel.setWidgetCustomizerOpen(open = true, initialTab = tab) },
           onToggleWidgetEnabled = viewModel::toggleWidgetEnabled,
           onToggleWidgetSize = viewModel::toggleWidgetSize,
           onMoveWidget = viewModel::moveWidget,
           onResetWidgets = viewModel::resetWidgetsToDefault,
+          onAddTodayQuickAction = viewModel::addTodayQuickAction,
+          onRemoveTodayQuickAction = viewModel::removeTodayQuickAction,
+          onMoveTodayQuickAction = viewModel::moveTodayQuickAction,
+          onTriggerTodayQuickAction = { action ->
+            viewModel.triggerTodayQuickAction(action = action, onQuickScanUjing = triggerQuickScanUjing)
+          },
           onSetWidgetStyle = viewModel::setWidgetStyle,
           onToggleWidgetPeekSection = viewModel::toggleWidgetPeekSection,
           onApplyWidgetPreset = viewModel::applyWidgetPreset,
@@ -488,18 +523,7 @@ class MainActivity : ComponentActivity() {
       val ujingActions = remember(viewModel) {
         TguUjingActions(
           onOpenUjing = { viewModel.openSecondaryService(CampusConnectorId.UJING) },
-          onQuickScanUjing = {
-            if (viewModel.uiState.value.ujingHub.isAuthenticated) {
-              runWithPermissionRationale(
-                request = TguPermissionRequest.CAMERA_SCAN,
-                onGranted = { launchQrScanner() },
-                onDenied = { viewModel.showBanner("未授予相机权限，您可在 U 净页面手动输入设备码") },
-              )
-            } else {
-              viewModel.showBanner("请先登录 U 净账号后再扫码")
-              viewModel.openSecondaryService(CampusConnectorId.UJING)
-            }
-          },
+          onQuickScanUjing = triggerQuickScanUjing,
           onSelectUjingCategory = viewModel::selectUjingCategory,
           onSelectUjingTab = viewModel::selectUjingTab,
           onToggleUjingIdleWatch = { dev ->
@@ -883,9 +907,10 @@ class MainActivity : ComponentActivity() {
 
       val payCodeSocketClientProvider = remember(container) { { container.payCodeSocketClient } }
       TguMochiRoot(
-        themeMode = themeSlice.first,
-        pureBlackDark = themeSlice.second,
-        performanceTier = themeSlice.third,
+        themeMode = themeSlice.themeMode,
+        pureBlackDark = themeSlice.pureBlackDark,
+        performanceTier = themeSlice.performanceTier,
+        fontFamily = themeSlice.fontFamily,
       ) {
         val contentStateFlow = remember(viewModel) {
           viewModel.uiState
