@@ -268,6 +268,7 @@ class ChaoxingV16ExpansionTest {
   fun signInEngine_parsesRealActiveListSchemaAndSubmitsManualSignIn() = runBlocking {
     val engine = ChaoxingSignInEngine(httpClient, cookieStore, vault, mobileLearnBase = baseUrl)
     val requestedPaths = mutableListOf<String>()
+    val signPostBodies = mutableListOf<String>()
     var preSignStatus = 200
 
     server.dispatcher = object : Dispatcher() {
@@ -299,7 +300,11 @@ class ChaoxingV16ExpansionTest {
               """.trimIndent(),
             )
           path.startsWith("/newsign/preSign") -> MockResponse().setResponseCode(preSignStatus).setBody("ok")
-          path.startsWith("/pptSign/stuSignajax") -> MockResponse().setResponseCode(200).setBody("success")
+          path.startsWith("/pptSign/stuSignajax") -> {
+            assertEquals("POST", request.method)
+            signPostBodies += request.body.readUtf8()
+            MockResponse().setResponseCode(200).setBody("success")
+          }
           else -> MockResponse().setResponseCode(404)
         }
       }
@@ -374,10 +379,11 @@ class ChaoxingV16ExpansionTest {
     val expectedBdLat = String.format(java.util.Locale.US, "%.6f", bdLat)
     val expectedBdLng = String.format(java.util.Locale.US, "%.6f", bdLng)
     assertTrue(
-      requestedPaths.any {
-        it.contains("/pptSign/stuSignajax") && it.contains("activeId=5001") &&
+      signPostBodies.any {
+        it.contains("activeId=5001") && it.contains("courseId=666") &&
           it.contains("ifTiJiao=1") && it.contains("uid=2276001") &&
-          it.contains("latitude=$expectedBdLat") && it.contains("longitude=$expectedBdLng")
+          it.contains("latitude=$expectedBdLat") && it.contains("longitude=$expectedBdLng") &&
+          it.contains("vpProbability=-1") && it.contains("locationResult=")
       },
     )
 
@@ -395,7 +401,7 @@ class ChaoxingV16ExpansionTest {
     assertEquals("5010" to "ZYXWVU9876543210", parsedUrl)
     val qrRes = engine.submitScannedQrSignIn("SIGNIN:aid=5009&source=15&Code=5009&enc=ABCDEF1234567890", courseId = "666", clazzId = "777")
     assertTrue(qrRes.isSuccess)
-    assertTrue(requestedPaths.any { it.contains("/pptSign/stuSignajax") && it.contains("activeId=5009") && it.contains("enc=ABCDEF1234567890") })
+    assertTrue(signPostBodies.any { it.contains("activeId=5009") && it.contains("enc=ABCDEF1234567890") })
 
     // Pre-sign 401 must propagate ChaoxingSessionExpiredException instead of being swallowed
     preSignStatus = 401
@@ -453,9 +459,13 @@ class ChaoxingV16ExpansionTest {
   @Test
   fun signInEngine_locationPayloadHeadersPreSignShortCircuitAndAuthErrorFallback() = runBlocking {
     val engine = ChaoxingSignInEngine(httpClient, cookieStore, vault, mobileLearnBase = baseUrl)
+    var lastSignMethod = ""
     var lastSignRequestUrl = ""
+    var lastSignFormBody = ""
     var lastSignUa = ""
+    var lastSignOrigin = ""
     var lastSignReferer = ""
+    val capturedDeviceCodes = mutableListOf<String>()
     var stuSignCallCount = 0
     var activeInfoBody =
       """
@@ -498,9 +508,14 @@ class ChaoxingV16ExpansionTest {
           path.startsWith("/pptSign/stuSignajax") -> {
             analysisOrder += "stuSignajax"
             stuSignCallCount += 1
+            lastSignMethod = request.method.orEmpty()
             lastSignRequestUrl = request.requestUrl?.toString().orEmpty()
+            lastSignFormBody = request.body.readUtf8()
             lastSignUa = request.getHeader("User-Agent").orEmpty()
+            lastSignOrigin = request.getHeader("Origin").orEmpty()
             lastSignReferer = request.getHeader("Referer").orEmpty()
+            val formUrl = okhttp3.HttpUrl.Companion.run { "https://example.test/?$lastSignFormBody".toHttpUrl() }
+            capturedDeviceCodes += formUrl.queryParameter("deviceCode").orEmpty()
             MockResponse().setResponseCode(200).setBody(stuSignBody)
           }
           else -> MockResponse().setResponseCode(404)
@@ -508,7 +523,7 @@ class ChaoxingV16ExpansionTest {
       }
     }
 
-    // 1. Verify full location JSON payload, App UA, preSign -> analysis (repaired aid) -> analysis2 (live JS concat code) -> stuSignajax handshake
+    // 1. Verify POST form locationResult + mockData, App UA with schild, Origin/Referer, and preSign -> analysis -> analysis2 -> stuSignajax handshake
     val okRes = engine.submitLocationSignIn(
       activeId = "7001",
       latitude = 39.064,
@@ -519,26 +534,39 @@ class ChaoxingV16ExpansionTest {
     )
     assertTrue(okRes.isSuccess)
     assertEquals(1, stuSignCallCount)
+    assertEquals("POST", lastSignMethod)
+    assertFalse(lastSignRequestUrl.contains("activeId="))
     assertEquals(listOf("preSign", "analysis", "analysis2", "stuSignajax"), analysisOrder)
     assertEquals("7001", capturedAnalysisAid)
     assertEquals("935970b4086e7f43f0d1885795633b54", capturedAnalysis2Code)
     assertEquals("chk_env_9981", engine.extractAnalysisCode("var code = 'chk_env_9981';"))
     assertEquals("inline_abc123", engine.extractAnalysisCode("url:'/pptSign/analysis2?DB_STRATEGY=RANDOM&code=inline_abc123'"))
     assertTrue(lastSignUa.contains("ChaoXingStudy"))
+    assertTrue(lastSignUa.contains("(schild:"))
+    assertTrue(lastSignUa.contains("Language/zh_CN"))
+    assertTrue(lastSignOrigin.startsWith("http://"))
     assertTrue(lastSignReferer.contains("/newsign/preSign"))
     assertTrue(lastSignReferer.contains("activePrimaryId=7001"))
-    val parsedUrl = okhttp3.HttpUrl.Companion.run { lastSignRequestUrl.toHttpUrl() }
-    assertEquals("1", parsedUrl.queryParameter("ifTiJiao"))
-    assertEquals("0", parsedUrl.queryParameter("isTeacherViewOpen"))
-    assertEquals("天津工业大学第一公教", parsedUrl.queryParameter("address"))
-    assertEquals("测试同学", parsedUrl.queryParameter("name"))
-    val locJson = parsedUrl.queryParameter("location").orEmpty()
+    val parsedForm = okhttp3.HttpUrl.Companion.run { "https://example.test/?$lastSignFormBody".toHttpUrl() }
+    assertEquals("7001", parsedForm.queryParameter("activeId"))
+    assertEquals("666", parsedForm.queryParameter("courseId"))
+    assertEquals("1", parsedForm.queryParameter("ifTiJiao"))
+    assertEquals("0", parsedForm.queryParameter("isTeacherViewOpen"))
+    assertEquals("-1", parsedForm.queryParameter("vpProbability"))
+    assertEquals("", parsedForm.queryParameter("vpStrategy"))
+    assertEquals("", parsedForm.queryParameter("validate"))
+    assertEquals("天津工业大学第一公教", parsedForm.queryParameter("address"))
+    assertEquals("测试同学", parsedForm.queryParameter("name"))
+    val firstDeviceCode = parsedForm.queryParameter("deviceCode").orEmpty()
+    assertTrue(firstDeviceCode.length >= 24)
+    val locJson = parsedForm.queryParameter("locationResult").orEmpty()
     assertTrue(locJson.contains("\"result\":1"))
     assertTrue(locJson.contains("\"address\":\"天津工业大学第一公教\""))
     assertTrue(locJson.contains("\"latitude\":"))
     assertTrue(locJson.contains("\"longitude\":"))
+    assertTrue(locJson.contains("\"mockData\":{\"strategy\":0,\"probability\":-1}"))
 
-    // 2. Verify locationAuthError_LCR007 maps to ChaoxingSignInWebFallbackException with distance hint
+    // 2. Verify locationAuthError_LCR007 maps to ChaoxingSignInWebFallbackException with distance hint & stable deviceCode
     stuSignBody = "locationAuthError_LCR007"
     val lcrRes = engine.submitLocationSignIn(
       activeId = "7002",
@@ -549,6 +577,8 @@ class ChaoxingV16ExpansionTest {
       clazzId = "777",
     )
     assertTrue(lcrRes.isFailure)
+    assertEquals(2, capturedDeviceCodes.size)
+    assertEquals(capturedDeviceCodes[0], capturedDeviceCodes[1])
     val lcrErr = lcrRes.exceptionOrNull()
     assertTrue(lcrErr is ChaoxingSignInWebFallbackException)
     assertEquals("LCR007", (lcrErr as ChaoxingSignInWebFallbackException).errorCode)
@@ -572,7 +602,7 @@ class ChaoxingV16ExpansionTest {
     assertTrue(photoRes.exceptionOrNull() is ChaoxingSignInWebFallbackException)
     assertEquals(callsBeforeShortCircuit, stuSignCallCount)
 
-    // 5. Verify reply classifier covers PCR007, errorLocation, ENV_ABNORMAL, and bare fail
+    // 5. Verify reply classifier covers PCR007, errorLocation, ENV_ABNORMAL, fail-need-qrcode, checkFace_, and bare fail
     val pcrErr = runCatching { engine.interpretSignInReply("photoAuthError_PCR007") }.exceptionOrNull()
     assertTrue(pcrErr is ChaoxingSignInWebFallbackException)
     assertEquals("PCR007", (pcrErr as ChaoxingSignInWebFallbackException).errorCode)
@@ -583,6 +613,12 @@ class ChaoxingV16ExpansionTest {
     assertTrue(rangeErr is ChaoxingSignInWebFallbackException)
     val failErr = runCatching { engine.interpretSignInReply("fail") }.exceptionOrNull()
     assertTrue(failErr is ChaoxingSignInWebFallbackException)
+    val faceErr = runCatching { engine.interpretSignInReply("checkFace_abc123") }.exceptionOrNull()
+    assertTrue(faceErr is ChaoxingSignInWebFallbackException)
+    assertEquals("SECURITY_VERIFY", (faceErr as ChaoxingSignInWebFallbackException).errorCode)
+    val qrRequiredErr = runCatching { engine.interpretSignInReply("fail-need-qrcode") }.exceptionOrNull()
+    assertTrue(qrRequiredErr is IllegalStateException)
+    assertTrue(qrRequiredErr?.message.orEmpty().contains("二维码"))
   }
 
   @Test

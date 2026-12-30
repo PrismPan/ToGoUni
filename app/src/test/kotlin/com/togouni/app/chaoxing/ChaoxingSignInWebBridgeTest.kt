@@ -44,12 +44,50 @@ class ChaoxingSignInWebBridgeTest {
   }
 
   @Test
-  fun bridgeShimJs_containsAndroidDeviceActivationAndTriggerDispatch() {
+  fun bridgeShimJs_containsAndroidDeviceActivationTriggerDispatchAndBaiduGeocoderEnrichment() {
     val js = ChaoxingLibraryWebActivity.SIGN_IN_LOCATION_BRIDGE_SHIM_JS
     assertTrue(js.contains("setDevice('android')"))
     assertTrue(js.contains("__tguEnsureJsBridgeReady"))
     assertTrue(js.contains("window.jsBridge.trigger"))
     assertTrue(js.contains("requestRealLocation"))
     assertTrue(js.contains("requestCloseView"))
+    assertTrue(js.contains("enrichWithBaiduGeocoder"))
+    assertTrue(js.contains("window.BMap.Geocoder"))
+    assertTrue(js.contains("window.BMapGL.Geocoder"))
+    assertTrue(js.contains("formatBaiduGeocoderAddress"))
+  }
+
+  @Test
+  fun bridgeLocationPayloadAndUaSuffix_matchOfficialChaoxingContract() {
+    val payload = ChaoxingLibraryWebActivity.buildBridgeLocationPayload(
+      wgsLatitude = 39.064,
+      wgsLongitude = 117.110,
+      accuracyMeters = 12.5,
+      geocoded = ChaoxingLibraryWebActivity.GeocodedAddress(
+        fullAddress = "天津市西青区精武镇东苑四纬路天津工业大学",
+        province = "天津市",
+        city = "天津市",
+        district = "西青区",
+        street = "东苑四纬路",
+      ),
+    )
+    assertTrue(payload.contains("\"success\":true"))
+    assertTrue(payload.contains("\"coordType\":\"bd09ll\""))
+    assertTrue(payload.contains("\"vpProbability\":-1"))
+    assertTrue(payload.contains("\"vpStrategy\":\"\""))
+    assertTrue(payload.contains("\"mockData\":{\"strategy\":0,\"probability\":-1}"))
+    assertTrue(payload.contains("\"country\":\"中国\""))
+
+    val overseasPayload = ChaoxingLibraryWebActivity.buildBridgeLocationPayload(
+      wgsLatitude = 37.7749,
+      wgsLongitude = -122.4194,
+      accuracyMeters = 10.0,
+    )
+    assertFalse(overseasPayload.contains("\"country\":\"中国\""))
+
+    val uaSuffix = ChaoxingLibraryWebActivity.CHAOXING_UA_SUFFIX
+    assertTrue(uaSuffix.contains("(schild:"))
+    assertTrue(uaSuffix.contains("ChaoXingStudy_3_6.5.2"))
+    assertTrue(uaSuffix.contains("Language/zh_CN"))
   }
 }

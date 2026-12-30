@@ -88,7 +88,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
     val eventName: String = DEFAULT_LOCATION_BRIDGE_EVENT,
   )
 
-  private data class GeocodedAddress(
+  internal data class GeocodedAddress(
     val fullAddress: String = "",
     val province: String = "",
     val city: String = "",
@@ -101,6 +101,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
   private var pendingGeoCallback: GeolocationPermissions.Callback? = null
   private val pendingBridgeRequests = mutableListOf<PendingLocationRequest>()
   private val nativeBridgeSeq = AtomicInteger(0)
+  private val locationRequestSeq = AtomicInteger(0)
   private val httpsUpgradeClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
       .connectTimeout(10, TimeUnit.SECONDS)
@@ -270,53 +271,29 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
 
   @SuppressLint("MissingPermission")
   private fun resolveRealLocationForBridge(callbackId: String, eventName: String) {
+    val forceFresh = locationRequestSeq.getAndIncrement() > 0
     lifecycleScope.launch {
-      val loc = fetchBestRealLocation()
+      val loc = fetchBestRealLocation(forceFresh = forceFresh)
       if (loc == null) {
         deliverBridgeLocationError(callbackId, eventName, "暂未获取到系统定位，请打开位置服务后重试")
         return@launch
       }
-      val (bdLat, bdLng) = ChaoxingSignInEngine.wgs84ToBd09(loc.latitude, loc.longitude)
-      val (gcjLat, gcjLng) = ChaoxingSignInEngine.wgs84ToGcj02(loc.latitude, loc.longitude)
       val geocoded = reverseGeocodeAddress(loc.latitude, loc.longitude)
-      val address = geocoded.fullAddress.ifBlank { "天津工业大学" }
-      val formattedBdLat = String.format(Locale.US, "%.6f", bdLat).toDouble()
-      val formattedBdLng = String.format(Locale.US, "%.6f", bdLng).toDouble()
-      val formattedGcjLat = String.format(Locale.US, "%.6f", gcjLat).toDouble()
-      val formattedGcjLng = String.format(Locale.US, "%.6f", gcjLng).toDouble()
-      val safeAccuracy = loc.accuracy.toDouble().takeIf { it.isFinite() && it > 0.0 } ?: 15.0
-      val payload = JSONObject().apply {
-        put("success", true)
-        put("result", 1)
-        put("status", 1)
-        put("code", 0)
-        put("latitude", formattedBdLat)
-        put("longitude", formattedBdLng)
-        put("lat", formattedBdLat)
-        put("lng", formattedBdLng)
-        put("latitude_gd", formattedGcjLat)
-        put("longitude_gd", formattedGcjLng)
-        put("address", address)
-        put("addr", address)
-        put("locationText", address)
-        put("name", address)
-        put("describe", address)
-        put("accuracy", safeAccuracy)
-        put("coordType", "bd09ll")
-        put("country", "中国")
-        if (geocoded.province.isNotBlank()) put("province", geocoded.province)
-        if (geocoded.city.isNotBlank()) put("city", geocoded.city)
-        if (geocoded.district.isNotBlank()) put("district", geocoded.district)
-        if (geocoded.street.isNotBlank()) put("street", geocoded.street)
-      }.toString()
+      val payload = buildBridgeLocationPayload(
+        wgsLatitude = loc.latitude,
+        wgsLongitude = loc.longitude,
+        accuracyMeters = loc.accuracy.toDouble(),
+        geocoded = geocoded,
+      )
       deliverBridgeLocationPayload(callbackId, eventName, payload)
     }
   }
 
   @SuppressLint("MissingPermission")
   private fun resolveRealGeoPositionForBridge(callbackId: String) {
+    val forceFresh = locationRequestSeq.getAndIncrement() > 0
     lifecycleScope.launch {
-      val loc = fetchBestRealLocation()
+      val loc = fetchBestRealLocation(forceFresh = forceFresh)
       if (loc == null) {
         deliverBridgeGeoError(callbackId, 2, "暂未获取到系统定位，请打开位置服务后重试")
         return@launch
@@ -424,7 +401,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
   }
 
   @SuppressLint("MissingPermission")
-  private suspend fun fetchBestRealLocation(): Location? {
+  private suspend fun fetchBestRealLocation(forceFresh: Boolean = false): Location? {
     val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
     val providers = listOf(
       LocationManager.FUSED_PROVIDER,
@@ -435,7 +412,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
       runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
     }.maxByOrNull { it.time }
     val now = System.currentTimeMillis()
-    if (cached != null && now - cached.time in 0L..120_000L && cached.accuracy in 0.1f..100f) {
+    if (!forceFresh && cached != null && now - cached.time in 0L..120_000L && cached.accuracy in 0.1f..100f) {
       return cached
     }
     val enabled = providers.filter { p ->
@@ -732,8 +709,7 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
     private const val DEFAULT_LOCATION_BRIDGE_EVENT = "CLIENT_USER_LOCATION"
     private const val BRIDGE_CMD_DEVICE_ID = "CLIENT_DEVICE_ID"
     private const val MAX_UPGRADED_SUBRESOURCE_BYTES = 8 * 1024 * 1024
-    private const val CHAOXING_UA_SUFFIX =
-      "com.chaoxing.mobile/ChaoXingStudy_3_6.1.4_android_phone_10817_249"
+    internal val CHAOXING_UA_SUFFIX: String = ChaoxingSignInEngine.buildWebViewUserAgentSuffix()
     private val SAFE_CALLBACK_ID_REGEX = Regex("""^[A-Za-z0-9_-]{1,64}$""")
     private val EXIT_BRIDGE_COMMANDS = setOf(
       "CLIENT_EXIT_LEVEL",
@@ -749,6 +725,74 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
       "map.qq.com",
       "gtimg.cn",
     )
+
+    internal fun buildBridgeLocationPayload(
+      wgsLatitude: Double,
+      wgsLongitude: Double,
+      accuracyMeters: Double,
+      geocoded: GeocodedAddress = GeocodedAddress(),
+    ): String {
+      val (bdLat, bdLng) = ChaoxingSignInEngine.wgs84ToBd09(wgsLatitude, wgsLongitude)
+      val (gcjLat, gcjLng) = ChaoxingSignInEngine.wgs84ToGcj02(wgsLatitude, wgsLongitude)
+      val inMainlandChina = wgsLongitude in 72.004..137.8347 && wgsLatitude in 0.8293..55.8271
+      val address = geocoded.fullAddress.ifBlank { "天津工业大学" }
+      val formattedBdLat = String.format(Locale.US, "%.6f", bdLat).toDouble()
+      val formattedBdLng = String.format(Locale.US, "%.6f", bdLng).toDouble()
+      val formattedGcjLat = String.format(Locale.US, "%.6f", gcjLat).toDouble()
+      val formattedGcjLng = String.format(Locale.US, "%.6f", gcjLng).toDouble()
+      val safeAccuracy = accuracyMeters.takeIf { it.isFinite() && it > 0.0 } ?: 15.0
+      return buildString {
+        append('{')
+        append("\"success\":true,")
+        append("\"result\":1,")
+        append("\"status\":1,")
+        append("\"code\":0,")
+        append("\"latitude\":$formattedBdLat,")
+        append("\"longitude\":$formattedBdLng,")
+        append("\"lat\":$formattedBdLat,")
+        append("\"lng\":$formattedBdLng,")
+        append("\"latitude_gd\":$formattedGcjLat,")
+        append("\"longitude_gd\":$formattedGcjLng,")
+        val quotedAddress = quoteJsonString(address)
+        append("\"address\":$quotedAddress,")
+        append("\"addr\":$quotedAddress,")
+        append("\"locationText\":$quotedAddress,")
+        append("\"name\":$quotedAddress,")
+        append("\"describe\":$quotedAddress,")
+        append("\"accuracy\":$safeAccuracy,")
+        append("\"coordType\":\"bd09ll\",")
+        append("\"vpProbability\":-1,")
+        append("\"vpStrategy\":\"\",")
+        append("\"mockData\":{\"strategy\":0,\"probability\":-1}")
+        if (inMainlandChina) append(",\"country\":\"中国\"")
+        if (geocoded.province.isNotBlank()) append(",\"province\":${quoteJsonString(geocoded.province)}")
+        if (geocoded.city.isNotBlank()) append(",\"city\":${quoteJsonString(geocoded.city)}")
+        if (geocoded.district.isNotBlank()) append(",\"district\":${quoteJsonString(geocoded.district)}")
+        if (geocoded.street.isNotBlank()) append(",\"street\":${quoteJsonString(geocoded.street)}")
+        append('}')
+      }
+    }
+
+    private fun quoteJsonString(raw: String): String = buildString(raw.length + 2) {
+      append('"')
+      for (ch in raw) {
+        when (ch) {
+          '\\' -> append("\\\\")
+          '"' -> append("\\\"")
+          '\n' -> append("\\n")
+          '\r' -> append("\\r")
+          '\t' -> append("\\t")
+          '\b' -> append("\\b")
+          '\u000C' -> append("\\f")
+          else -> if (ch.code < 0x20) {
+            append(String.format(Locale.US, "\\u%04x", ch.code))
+          } else {
+            append(ch)
+          }
+        }
+      }
+      append('"')
+    }
 
     internal fun isLocationBridgeCommand(name: String): Boolean {
       val upper = name.trim().uppercase(Locale.ROOT)
@@ -813,9 +857,133 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
           return upper === 'CLIENT_EXIT_LEVEL' || upper === 'CLIENT_EXIT_WEBAPP' || upper === 'CLIENT_BACK_HOME';
         }
 
-        window.__tguDeliverSignInLocation = function(id, eventName, resp) {
-          var cb = id ? state.callbacks[id] : null;
-          if (id) delete state.callbacks[id];
+        function formatBaiduGeocoderAddress(rs, defaultCountry) {
+          if (!rs || typeof rs !== 'object') return '';
+          var ac = (rs.addressComponents && typeof rs.addressComponents === 'object') ? rs.addressComponents : {};
+          var raw = (typeof rs.address === 'string') ? rs.address.trim() : '';
+          if (!raw) {
+            var parts = [];
+            var candidates = [ac.province, ac.city, ac.district, ac.town, ac.street, ac.streetNumber];
+            for (var i = 0; i < candidates.length; i++) {
+              var part = (typeof candidates[i] === 'string') ? candidates[i].trim() : '';
+              if (part && parts.indexOf(part) === -1) {
+                parts.push(part);
+              }
+            }
+            raw = parts.join('');
+          } else {
+            var town = (typeof ac.town === 'string') ? ac.town.trim() : '';
+            var district = (typeof ac.district === 'string') ? ac.district.trim() : '';
+            if (town && district && raw.indexOf(town) === -1 && raw.indexOf(district) !== -1) {
+              raw = raw.replace(district, district + town);
+            }
+          }
+          if (!raw) return '';
+          var country = (typeof ac.country === 'string' && ac.country.trim())
+            ? ac.country.trim()
+            : (defaultCountry || '');
+          if (country && raw.indexOf(country) !== 0) {
+            raw = country + raw;
+          }
+          return raw;
+        }
+
+        function resolveBaiduMapNamespace() {
+          if (window.BMap && typeof window.BMap.Geocoder === 'function' && typeof window.BMap.Point === 'function') {
+            return window.BMap;
+          }
+          if (window.BMapGL && typeof window.BMapGL.Geocoder === 'function' && typeof window.BMapGL.Point === 'function') {
+            return window.BMapGL;
+          }
+          return null;
+        }
+
+        function hasBaiduMapScript() {
+          if (window.BMap || window.BMapGL) return true;
+          try {
+            var scripts = document.getElementsByTagName('script');
+            for (var i = 0; i < scripts.length; i++) {
+              var src = (scripts[i] && scripts[i].src) ? scripts[i].src : '';
+              if (src.indexOf('map.baidu.com') !== -1) return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+
+        function enrichWithBaiduGeocoder(resp, onDone) {
+          if (!resp || !resp.success || typeof resp.latitude !== 'number' || typeof resp.longitude !== 'number') {
+            onDone(resp);
+            return;
+          }
+          var settled = false;
+          var fallbackTimer = null;
+          function finish(finalResp) {
+            if (settled) return;
+            settled = true;
+            if (fallbackTimer) {
+              clearTimeout(fallbackTimer);
+              fallbackTimer = null;
+            }
+            onDone(finalResp);
+          }
+
+          function runGeocoder(ns) {
+            try {
+              var geoc = new ns.Geocoder();
+              var pt = new ns.Point(resp.longitude, resp.latitude);
+              geoc.getLocation(pt, function(rs) {
+                try {
+                  var formatted = formatBaiduGeocoderAddress(rs, resp.country || '');
+                  if (formatted) {
+                    resp.address = formatted;
+                    resp.addr = formatted;
+                    resp.locationText = formatted;
+                    resp.name = formatted;
+                    resp.describe = formatted;
+                  }
+                  var ac = (rs && rs.addressComponents) ? rs.addressComponents : null;
+                  if (ac) {
+                    if (ac.province) resp.province = ac.province;
+                    if (ac.city) resp.city = ac.city;
+                    if (ac.district) resp.district = ac.district;
+                    if (ac.street) resp.street = ac.street;
+                  }
+                } catch (e) {}
+                finish(resp);
+              });
+            } catch (e) {
+              finish(resp);
+            }
+          }
+
+          var directNs = resolveBaiduMapNamespace();
+          if (directNs) {
+            fallbackTimer = setTimeout(function() { finish(resp); }, 1500);
+            runGeocoder(directNs);
+            return;
+          }
+          if (!hasBaiduMapScript()) {
+            finish(resp);
+            return;
+          }
+          fallbackTimer = setTimeout(function() { finish(resp); }, 1800);
+          var waitStart = Date.now();
+          (function waitForBMap() {
+            if (settled) return;
+            var ns = resolveBaiduMapNamespace();
+            if (ns) {
+              runGeocoder(ns);
+              return;
+            }
+            if (Date.now() - waitStart >= 450) {
+              finish(resp);
+              return;
+            }
+            setTimeout(waitForBMap, 75);
+          })();
+        }
+
+        function dispatchDeliveredLocation(cb, eventName, resp) {
           try {
             if (typeof cb === 'function') {
               cb(resp);
@@ -832,6 +1000,14 @@ class ChaoxingLibraryWebActivity : ComponentActivity() {
               try { listeners[i](resp); } catch (e) {}
             }
           }
+        }
+
+        window.__tguDeliverSignInLocation = function(id, eventName, resp) {
+          var cb = id ? state.callbacks[id] : null;
+          if (id) delete state.callbacks[id];
+          enrichWithBaiduGeocoder(resp, function(enrichedResp) {
+            dispatchDeliveredLocation(cb, eventName, enrichedResp);
+          });
         };
 
         window.__tguDeliverGeoPosition = function(id, resp) {

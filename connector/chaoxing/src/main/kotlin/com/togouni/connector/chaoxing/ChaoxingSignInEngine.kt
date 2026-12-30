@@ -25,13 +25,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Cipher
+import javax.crypto.spec.SecretKeySpec
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -64,6 +71,7 @@ class ChaoxingSignInEngine(
   private val mobileLearnRoot = mobileLearnBase.trimEnd('/')
   private val confirmedSignedActiveIds = ConcurrentHashMap.newKeySet<String>()
   private val resolvedEndedSignStates = ConcurrentHashMap<String, ChaoxingSignInUserState>()
+  @Volatile private var cachedInstallId: String? = null
   private val json = Json {
     ignoreUnknownKeys = true
     isLenient = true
@@ -359,9 +367,9 @@ class ChaoxingSignInEngine(
         "longitude" to bdLngStr,
         "address" to effectiveAddress,
         "ifTiJiao" to "1",
-        "location" to locationJson,
-        "vpProbability" to "",
+        "vpProbability" to "-1",
         "vpStrategy" to "",
+        "locationResult" to locationJson,
       ),
     )
     if (submitResult.isFailure && measuredDistanceMeters != null && rangeMeters != null && measuredDistanceMeters > rangeMeters) {
@@ -470,6 +478,9 @@ class ChaoxingSignInEngine(
       val cleanId = activeId.trim()
       require(cleanId.isNotBlank()) { "签到活动 ID 为空" }
       val uid = currentUid()
+      val installId = getOrCreateInstallId()
+      val appUa = buildMobileAppUserAgent(installId)
+      val deviceCode = encryptDeviceCode(installId)
 
       // Step 1: Pre-sign handshake required by Chaoxing mobilelearn
       val preUrlBuilder = "$mobileLearnRoot/newsign/preSign".toHttpUrl().newBuilder()
@@ -487,7 +498,7 @@ class ChaoxingSignInEngine(
 
       val preReq = Request.Builder()
         .url(preUrl)
-        .header("User-Agent", MOBILE_APP_USER_AGENT)
+        .header("User-Agent", appUa)
         .header("Referer", "$mobileLearnRoot/")
         .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         .get()
@@ -512,30 +523,43 @@ class ChaoxingSignInEngine(
         activeId = cleanId,
         preSignUrl = preUrl.toString(),
         explicitAnalysisUrl = preSignInspection.analysisUrl,
+        userAgent = appUa,
       )
 
-      // Step 2: Manual stuSignajax submission aligned with mobile client headers & Referer
-      val urlBuilder = "$mobileLearnRoot/pptSign/stuSignajax".toHttpUrl().newBuilder()
-        .addQueryParameter("activeId", cleanId)
-        .addQueryParameter("fid", schoolFid)
-        .addQueryParameter("clientip", "")
-        .addQueryParameter("appType", "15")
-        .addQueryParameter("isTeacherViewOpen", "0")
-      if (uid.isNotBlank()) urlBuilder.addQueryParameter("uid", uid)
+      // Step 2: Manual POST form stuSignajax submission aligned with live Chaoxing mobile client
+      val formParams = LinkedHashMap<String, String>()
+      formParams["activeId"] = cleanId
+      if (courseId.isNotBlank()) formParams["courseId"] = courseId.trim()
+      if (uid.isNotBlank()) formParams["uid"] = uid
+      formParams["fid"] = schoolFid
+      formParams["clientip"] = ""
+      formParams["appType"] = "15"
+      formParams["isTeacherViewOpen"] = "0"
+      formParams["validate"] = ""
+      if (deviceCode.isNotBlank()) formParams["deviceCode"] = deviceCode
+      formParams["vpProbability"] = "-1"
+      formParams["vpStrategy"] = ""
       preSignInspection.hiddenParams.forEach { (k, v) ->
         if (k !in extraParams && v.isNotBlank()) {
-          urlBuilder.addQueryParameter(k, v)
+          formParams[k] = v
         }
       }
-      extraParams.forEach { (k, v) -> urlBuilder.addQueryParameter(k, v) }
+      extraParams.forEach { (k, v) -> formParams[k] = v }
+
+      val formBuilder = FormBody.Builder()
+      formParams.forEach { (k, v) -> formBuilder.add(k, v) }
+      val signUrl = "$mobileLearnRoot/pptSign/stuSignajax".toHttpUrl()
+      val signOrigin = buildOriginHeader(signUrl)
 
       val signReq = Request.Builder()
-        .url(urlBuilder.build())
-        .header("User-Agent", MOBILE_APP_USER_AGENT)
+        .url(signUrl)
+        .header("User-Agent", appUa)
+        .header("Origin", signOrigin)
         .header("Referer", preUrl.toString())
+        .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
         .header("X-Requested-With", "XMLHttpRequest")
         .header("Accept", "text/plain, application/json, */*")
-        .get()
+        .post(formBuilder.build())
         .build()
       httpClient.newCall(signReq).awaitResponse().use { resp ->
         val raw = resp.body?.string().orEmpty().trim()
@@ -553,13 +577,14 @@ class ChaoxingSignInEngine(
     activeId: String,
     preSignUrl: String,
     explicitAnalysisUrl: String,
+    userAgent: String,
   ) {
     val analysisUrl = resolveAnalysisUrl(explicitAnalysisUrl, activeId)
 
     val analysisBody = runSuspendCatching {
       val req = Request.Builder()
         .url(analysisUrl)
-        .header("User-Agent", MOBILE_APP_USER_AGENT)
+        .header("User-Agent", userAgent)
         .header("Referer", preSignUrl)
         .header("X-Requested-With", "XMLHttpRequest")
         .header("Accept", "*/*")
@@ -588,7 +613,7 @@ class ChaoxingSignInEngine(
     runSuspendCatching {
       val req2 = Request.Builder()
         .url(analysis2Url)
-        .header("User-Agent", MOBILE_APP_USER_AGENT)
+        .header("User-Agent", userAgent)
         .header("Referer", preSignUrl)
         .header("X-Requested-With", "XMLHttpRequest")
         .header("Accept", "*/*")
@@ -689,7 +714,32 @@ class ChaoxingSignInEngine(
     put("latitude", JsonPrimitive(latitude))
     put("longitude", JsonPrimitive(longitude))
     put("address", JsonPrimitive(address))
+    put(
+      "mockData",
+      buildJsonObject {
+        put("strategy", JsonPrimitive(0))
+        put("probability", JsonPrimitive(-1))
+      },
+    )
   }.toString()
+
+  private suspend fun getOrCreateInstallId(): String {
+    cachedInstallId?.let { return it }
+    val stored = runCatching { vault.getString(VAULT_KEY_INSTALL_ID) }.getOrNull()?.trim().orEmpty()
+    if (INSTALL_ID_REGEX.matches(stored)) {
+      cachedInstallId = stored
+      return stored
+    }
+    val generated = UUID.randomUUID().toString().replace("-", "").lowercase(Locale.ROOT)
+    cachedInstallId = generated
+    runCatching { vault.putString(VAULT_KEY_INSTALL_ID, generated) }
+    return generated
+  }
+
+  private fun buildOriginHeader(url: okhttp3.HttpUrl): String {
+    val defaultPort = (url.scheme == "https" && url.port == 443) || (url.scheme == "http" && url.port == 80)
+    return if (defaultPort) "${url.scheme}://${url.host}" else "${url.scheme}://${url.host}:${url.port}"
+  }
 
   private fun computeTargetDistanceMeters(
     detail: ChaoxingSignInDetail?,
@@ -887,8 +937,10 @@ class ChaoxingSignInEngine(
         )
       clean.contains("已结束") || clean.contains("过期") || clean.contains("失效") ->
         throw IllegalStateException("本次签到已结束或二维码已失效，请刷新列表确认")
-      clean.contains("二维码") ->
+      clean.equals("fail-need-qrcode", ignoreCase = true) || clean.contains("二维码") ->
         throw IllegalStateException("该签到需要扫描现场二维码，请点击「扫一扫签到」完成")
+      clean.contains("同一设备不允许重复签到") ->
+        throw IllegalStateException("学习通提示同一设备不允许重复签到")
       clean.contains("手势") || clean.contains("签到码") || clean.contains("不正确") ->
         throw IllegalStateException("签到码或手势不正确，请核对后重试")
       clean.contains("环境异常") || clean.contains("重新进入签到页") ->
@@ -984,6 +1036,10 @@ class ChaoxingSignInEngine(
     const val TIANGONG_FID = "2276"
     const val MOBILE_APP_USER_AGENT =
       "Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A.231005.007) com.chaoxing.mobile/ChaoXingStudy_3_6.1.4_android_phone_10817_249"
+    private const val VAULT_KEY_INSTALL_ID = "chaoxing_signin_install_id"
+    private const val DEVICE_CODE_AES_KEY = "QrCbNY@MuK1X8HGw"
+    private const val UA_SCHILD_SALT = "ipL\$TkeiEmfy1gTXb2XHrdLN0a@7c^vu"
+    private const val DEFAULT_INSTALL_ID_FALLBACK = "9f1c2e4a7b8d4c3e8a1b2c3d4e5f6a7b"
     private const val ACTIVE_TYPE_SIGN_IN = 2
     private const val MAX_COURSES_TO_SCAN = 30
     private const val MAX_CONCURRENT_REQUESTS = 3
@@ -991,6 +1047,7 @@ class ChaoxingSignInEngine(
     private const val EARTH_MEAN_RADIUS_M = 6_371_000.0
     private const val EE = 0.006693421622965943
     private const val X_PI = PI * 3000.0 / 180.0
+    private val INSTALL_ID_REGEX = Regex("""^[a-f0-9]{16,64}$""")
     private val SAFE_PRESIGN_HIDDEN_KEYS = setOf("name", "validate", "enc", "role")
     private val ANALYSIS_URL_IN_HTML_REGEX = Regex("""(?i)["']((?:https?://[^"'\s]+)?/pptSign/analysis\?[^"'\s]+)["']""")
     private val ANALYSIS2_CONCAT_CODE_REGEX = Regex("""analysis2\?[^'"\s]*\bcode=['"]\s*\+\s*['"]([A-Za-z0-9_%=+-]{4,256})['"]""")
@@ -1016,6 +1073,41 @@ class ChaoxingSignInEngine(
     private val UNSIGNED_SHORT_REGEX = Regex("""(?<!已)未签""")
     private const val DEFAULT_USER_AGENT =
       "Mozilla/5.0 (Linux; Android 14; Pixel) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+
+    fun buildWebViewUserAgentSuffix(installId: String = DEFAULT_INSTALL_ID_FALLBACK): String {
+      val cleanId = installId.trim().lowercase(Locale.ROOT)
+        .takeIf { INSTALL_ID_REGEX.matches(it) }
+        ?: DEFAULT_INSTALL_ID_FALLBACK
+      val core =
+        "(device:Pixel) Language/zh_CN com.chaoxing.mobile/ChaoXingStudy_3_6.5.2_android_phone_10851_255 (@Kalimdor)_$cleanId"
+      val schild = md5Hex("(schild:$UA_SCHILD_SALT) $core")
+      return "(schild:$schild) $core"
+    }
+
+    fun buildMobileAppUserAgent(installId: String = DEFAULT_INSTALL_ID_FALLBACK): String =
+      "Dalvik/2.1.0 (Linux; U; Android 14; Pixel Build/UP1A.231005.007) ${buildWebViewUserAgentSuffix(installId)}"
+
+    internal fun encryptDeviceCode(installId: String): String {
+      val cleanId = installId.trim()
+      if (cleanId.isBlank()) return ""
+      return runCatching {
+        val cipher = Cipher.getInstance("AES/ECB/PKCS5Padding")
+        cipher.init(
+          Cipher.ENCRYPT_MODE,
+          SecretKeySpec(DEVICE_CODE_AES_KEY.toByteArray(StandardCharsets.UTF_8), "AES"),
+        )
+        Base64.getEncoder().encodeToString(cipher.doFinal(cleanId.toByteArray(StandardCharsets.UTF_8)))
+      }.getOrDefault("")
+    }
+
+    private fun md5Hex(input: String): String {
+      val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(StandardCharsets.UTF_8))
+      val sb = StringBuilder(digest.size * 2)
+      for (b in digest) {
+        sb.append(String.format(Locale.ROOT, "%02x", b.toInt() and 0xFF))
+      }
+      return sb.toString()
+    }
 
     fun wgs84ToBd09(wgsLat: Double, wgsLng: Double): Pair<Double, Double> {
       if (wgsLng !in 72.004..137.8347 || wgsLat !in 0.8293..55.8271) {
