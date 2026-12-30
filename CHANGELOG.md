@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Aries 2.02] - 2026-12-30
+
+超星学习通原生位置签到协议对齐与内置官方签到页百度同源反地理编码修复更新（`versionName = "Aries 2.02"`, `versionCode = 6`）。
+
+### Fixed
+- **超星学习通原生位置签到「环境异常」修复**：将 `/pptSign/stuSignajax` 切换为 `POST` `application/x-www-form-urlencoded` 表单提交并补齐 `Origin`/`Referer` 请求头；位置签到改传含 `mockData` 的 `locationResult` 字段，同步补齐 `courseId`、`validate`、`vpProbability=-1` 及 `SecureVault` 持久化的零隐私匿名安装设备上下文与规范移动端 UA，修复原生定位签到频繁触发「签到环境异常」的问题；补充 `fail-need-qrcode` 与同设备重复签到的明确提示。
+- **超星内置官方签到页定位地址与官方 App 对齐**：在 `SIGN_IN_LOCATION_BRIDGE_SHIM_JS` 桥接回调中直接复用官方页面已加载的百度地图 `BMap`/`BMapGL` `Geocoder` 对真实 BD-09 坐标执行同源反地理编码并补齐 `"中国"` 前缀（超时自动回退 Android 系统 `Geocoder`），消除与官方学习通客户端底部地址文案不一致的问题；同步补全 `CLIENT_USER_LOCATION` 载荷 `mockData`、WebView 规范 UA 后缀，并在点击页内刷新定位按钮时跳过旧缓存拉取最新系统定位。
+
 ## [Aries 2.01] - 2026-12-29
 
 超星学习通位置签到协议与内置官方签到页修复、文档视觉预览扩充更新（`versionName = "Aries 2.01"`, `versionCode = 5`）。
@@ -82,6 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **快递聚合（`:connector:parcel`）**：淘宝校园 / 拼多多 / 京东校园三平台内嵌活码舞台与纯原生待取看板、可选端侧通知取件码识别、多承运商运单原生时间轴追踪。
 - **隐私、换机与开源工程基础设施**：本机加密换机备份（`.tgu.enc`）、国产 ROM 权限与后台自检引导、按平台解耦的通知渠道、全量零 Mock 单元测试套件、Apache-2.0 许可与 GitHub Actions CI/Release 流水线。
 
+[Aries 2.02]: https://github.com/PrismPan/ToGoUni/compare/aries-2.01...aries-2.02
 [Aries 2.01]: https://github.com/PrismPan/ToGoUni/compare/aries-2...aries-2.01
 [Aries 2]: https://github.com/PrismPan/ToGoUni/compare/aries-1.02...aries-2
 [Aries 1.02]: https://github.com/PrismPan/ToGoUni/compare/aries-1.01...aries-1.02
