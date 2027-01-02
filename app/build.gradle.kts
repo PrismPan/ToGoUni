@@ -37,8 +37,8 @@ android {
     applicationId = "com.togouni.app"
     minSdk = 31
     targetSdk = 36
-    versionCode = 6
-    versionName = "Aries 2.02"
+    versionCode = 7
+    versionName = "Aries 2.03"
   }
 
   signingConfigs {

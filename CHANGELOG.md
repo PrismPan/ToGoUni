@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [Aries 2.03] - 2027-01-02
+
+🎆 **2027 新年特别版**：底层 UI 引擎同步升级至 Mochi Compose `0.8.8`、列表滚动与数字滚轮溢宽根因修复、课表视觉细节打磨及全核心页面渲染冒烟测试加固（`versionName = "Aries 2.03"`, `versionCode = 7`）。新岁启封，愿 ToGoUni 在 2027 年继续陪你轻盈走过天工大的每一天。
+
+### Changed
+- **底层 UI 引擎升级至 Mochi Compose `0.8.8` 与列表零裁切滚动快路径**：同步升级 `mochi-compose`、`mochi-icons` 与 `mochi-m3` 至 `0.8.8`；新增容器级单次测宽宿主 `TguListContainerWidthHost`，确保 `MochiListRow` 保持无外挂修改器直通 `0.8.8` 的 `rowPlain` 零 `clipPath` 滚动快路径，并同步更新架构与贡献文档。
+
+### Fixed
+- **全局数字滚轮窄宽字符堆叠与 Intrinsic 测量崩溃根治**：在 `TguMochiAnimatedText` 中引入经 `shouldUseTguNumericWheel` 守卫的宽度预算判定、排除 `HH:mm-HH:mm` 课节时间段误走滚轮，并以实现全部 4 项 Intrinsic 协议的单遍 `Layout`（`TguBoundedWidthObserverBox`）替代 `SubcomposeLayout` 测宽，根治窄列数字末尾字符堆叠以及设置页「外观与性能」下拉选择行与教务空教室筛选标签的 Intrinsic 测量闪退。
+- **课表周网格时间线、日时间轴徽章与窄屏大字号适配**：周网格当前时刻指示线迁至前景层 `drawWithContent` 并钳位圆点光晕边界，彻底消除被课程块遮挡或上下沿裁切；日时间轴节次徽标在分块列表模式下直出原生圆底文字，消除方套圆双层容器残影；加固周网格 `34dp` 左侧节次轴与顶部日期列，确保 `360dp` 窄屏 + `1.3x` 大字号下不换行、不截断。
+
+### Engineering & Testing
+- **全核心页面 Compose 渲染冒烟套件与静态护栏**：新增 `TguCoreScreensRenderSmokeTest`（覆盖 4 大主 Tab、设置弹窗全部选择器、4 大二级工作台及 `360dp / 1.3x` 窄屏大字号压测）与 `PersonalizationSheet` 渲染回归用例，同步在 `TguMochiFoundationTest` 增加 `:core:designsystem` 叶子原语禁用 `BoxWithConstraints` / `SubcomposeLayout` 的自动化静态守卫。
+
 ## [Aries 2.02] - 2026-12-30
 
 超星学习通原生位置签到协议对齐与内置官方签到页百度同源反地理编码修复更新（`versionName = "Aries 2.02"`, `versionCode = 6`）。
@@ -90,6 +104,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **快递聚合（`:connector:parcel`）**：淘宝校园 / 拼多多 / 京东校园三平台内嵌活码舞台与纯原生待取看板、可选端侧通知取件码识别、多承运商运单原生时间轴追踪。
 - **隐私、换机与开源工程基础设施**：本机加密换机备份（`.tgu.enc`）、国产 ROM 权限与后台自检引导、按平台解耦的通知渠道、全量零 Mock 单元测试套件、Apache-2.0 许可与 GitHub Actions CI/Release 流水线。
 
+[Aries 2.03]: https://github.com/PrismPan/ToGoUni/compare/aries-2.02...aries-2.03
 [Aries 2.02]: https://github.com/PrismPan/ToGoUni/compare/aries-2.01...aries-2.02
 [Aries 2.01]: https://github.com/PrismPan/ToGoUni/compare/aries-2...aries-2.01
 [Aries 2]: https://github.com/PrismPan/ToGoUni/compare/aries-1.02...aries-2

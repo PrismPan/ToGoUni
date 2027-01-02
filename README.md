@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
-  <img alt="ToGoUni Aries 2.02 — 天津工业大学一站式开源智慧校园客户端" src="docs/assets/banner-light.svg" width="100%">
+  <img alt="ToGoUni Aries 2.03 — 天津工业大学一站式开源智慧校园客户端" src="docs/assets/banner-light.svg" width="100%">
 </picture>
 
 <br/>
@@ -207,11 +207,11 @@ flowchart TB
 ### 📲 下载正式版 APK
 
 - **系统要求**：Android 12（API 31）及以上（`targetSdk = 36`）
-- **下载地址**：前往 [**GitHub Releases**](https://github.com/PrismPan/ToGoUni/releases) 下载最新正式签名包（如 `ToGoUni-aries-2.02-release.apk`）及 `.sha256` 校验文件。
+- **下载地址**：前往 [**GitHub Releases**](https://github.com/PrismPan/ToGoUni/releases) 下载最新正式签名包（如 `ToGoUni-aries-2.03-release.apk`）及 `.sha256` 校验文件。
 
 ```bash
 # 安装前核对安装包 SHA-256 完整性
-sha256sum -c ToGoUni-aries-2.02-release.apk.sha256
+sha256sum -c ToGoUni-aries-2.03-release.apk.sha256
 ```
 
 <details>
