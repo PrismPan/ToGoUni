@@ -56,7 +56,7 @@ fun TguMochiIconBadge(
 }
 
 /**
- * Unified centered empty state delegating directly to Mochi 0.8.1's jump-free native
+ * Unified centered empty state delegating directly to Mochi 0.8.8's jump-free native
  * [MochiEmptyState] while keeping semantic [TguIcon] lookup and optional Tonal recovery CTA.
  */
 @Composable

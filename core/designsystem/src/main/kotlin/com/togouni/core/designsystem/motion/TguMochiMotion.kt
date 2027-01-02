@@ -29,11 +29,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -44,13 +46,25 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import com.togouni.core.designsystem.performance.LocalTguPerformanceTier
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import ui.feice.mochi.anim.MochiMotionTokens
@@ -154,7 +168,7 @@ fun resolveTguNavPageTransition(
     MochiPageTransition.MochiDepthPush
   }
 
-private val DateOrFullTimestampRegex = Regex("""\d{4}[-/.年]\d{1,2}|\d{1,2}:\d{2}:\d{2}""")
+private val DateOrFullTimestampRegex = Regex("""\d{4}[-/.年]\d{1,2}|\d{1,2}:\d{2}:\d{2}|\d{1,2}:\d{2}\s*[-–—~]\s*\d{1,2}:\d{2}""")
 
 /**
  * Computes approximate half-width visual units (`CJK / full-width = 2`, `ASCII = 1`) so typography
@@ -208,6 +222,26 @@ fun isTguNumericWheelCandidate(text: String): Boolean {
     }
   }
   return cjkCount <= 4 && visualUnits <= 14
+}
+
+/**
+ * Returns true only when [text] is a compact numeric wheel candidate AND its conservative
+ * single-line width fits inside [maxWidthPx] (`Int.MAX_VALUE` = unbounded). Mochi's
+ * [MochiCounterText] places each character cell inside a standard `Row` without marquee,
+ * ellipsis, or auto-sizing; gating on [maxWidthPx] prevents trailing characters from stacking on
+ * the right edge in constrained list rows, filter capsules, status chips, or Hero stages.
+ */
+fun shouldUseTguNumericWheel(
+  text: String,
+  enableNumericWheel: Boolean,
+  measuredWidthPx: Int,
+  maxWidthPx: Int,
+): Boolean {
+  if (!enableNumericWheel || !isTguNumericWheelCandidate(text)) return false
+  if (maxWidthPx == Int.MAX_VALUE) return true
+  if (maxWidthPx <= 0 || measuredWidthPx < 0) return false
+  val conservativeWidthPx = ceil(measuredWidthPx * 1.04f).toInt() + 4
+  return conservativeWidthPx <= maxWidthPx
 }
 
 private val FirstNumberRegex = Regex("-?\\d+(?:\\.\\d+)?")
@@ -616,6 +650,7 @@ fun TguMochiAnimatedText(
   globalTierOnly: Boolean = false,
   minFontScale: Float = 1f,
   marqueeOnOverflow: Boolean = false,
+  maxWidthHint: Dp = Dp.Unspecified,
   label: String = "tgu_mochi_animated_text",
 ) {
   val policy = rememberTguMotionPolicy()
@@ -647,6 +682,170 @@ fun TguMochiAnimatedText(
   }
 
   val allowWheel = enableNumericWheel && policy.enableNumericWheel
+  if (allowWheel) {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val wheelStyle = remember(style) {
+      if (style.fontFeatureSettings != null) style else style.copy(fontFeatureSettings = "tnum")
+    }
+    val observedMaxWidthPx = remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val hintMaxWidthPx = if (maxWidthHint != Dp.Unspecified && maxWidthHint > 0.dp) {
+      with(density) { maxWidthHint.roundToPx() }
+    } else {
+      Int.MAX_VALUE
+    }
+    val availableMaxWidthPx = minOf(hintMaxWidthPx, observedMaxWidthPx.intValue)
+    val effectiveAllowWheel = remember(text, wheelStyle, availableMaxWidthPx, textMeasurer) {
+      if (!isTguNumericWheelCandidate(text)) {
+        false
+      } else if (availableMaxWidthPx == Int.MAX_VALUE) {
+        true
+      } else {
+        val measuredWidth = textMeasurer.measure(
+          text = AnnotatedString(text),
+          style = wheelStyle,
+          maxLines = 1,
+          softWrap = false,
+        ).size.width
+        shouldUseTguNumericWheel(
+          text = text,
+          enableNumericWheel = true,
+          measuredWidthPx = measuredWidth,
+          maxWidthPx = availableMaxWidthPx,
+        )
+      }
+    }
+    TguBoundedWidthObserverBox(
+      modifier = modifier,
+      contentAlignment = contentAlignment,
+      maxWidthPxState = observedMaxWidthPx,
+    ) {
+      TguMochiAnimatedTextHost(
+        text = text,
+        modifier = Modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        softWrap = softWrap,
+        overflow = overflow,
+        contentAlignment = contentAlignment,
+        allowWheel = effectiveAllowWheel,
+        useMarquee = useMarquee,
+        enableMarqueeMotion = policy.enableTagMotion,
+        minFontScale = minFontScale,
+        label = label,
+      )
+    }
+    return
+  }
+
+  TguMochiAnimatedTextHost(
+    text = text,
+    modifier = modifier,
+    style = style,
+    color = color,
+    maxLines = maxLines,
+    softWrap = softWrap,
+    overflow = overflow,
+    contentAlignment = contentAlignment,
+    allowWheel = false,
+    useMarquee = useMarquee,
+    enableMarqueeMotion = policy.enableTagMotion,
+    minFontScale = minFontScale,
+    label = label,
+  )
+}
+
+/**
+ * Intrinsics-safe single-pass [Layout] wrapper that observes the incoming bounded `constraints.maxWidth`
+ * without using `SubcomposeLayout` / `BoxWithConstraints`. Supports all 4 intrinsic measurement
+ * queries so [TguMochiAnimatedText] works safely inside `ButtonRowMeasurePolicy` (`MochiDropdown`,
+ * `MochiPopoverButton`, `MochiButton`), `MochiListRow`, and `IntrinsicSize.Min`/`Max` containers.
+ */
+@Composable
+private fun TguBoundedWidthObserverBox(
+  modifier: Modifier,
+  contentAlignment: Alignment,
+  maxWidthPxState: MutableIntState,
+  content: @Composable () -> Unit,
+) {
+  val measurePolicy = remember(contentAlignment, maxWidthPxState) {
+    object : MeasurePolicy {
+      override fun MeasureScope.measure(
+        measurables: List<Measurable>,
+        constraints: Constraints,
+      ): MeasureResult {
+        if (!isLookingAhead) {
+          val boundedMaxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+          Snapshot.withoutReadObservation {
+            if (maxWidthPxState.intValue != boundedMaxWidth) {
+              maxWidthPxState.intValue = boundedMaxWidth
+            }
+          }
+        }
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+        val width = (placeables.maxOfOrNull { it.width } ?: 0)
+          .coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = (placeables.maxOfOrNull { it.height } ?: 0)
+          .coerceIn(constraints.minHeight, constraints.maxHeight)
+        return layout(width, height) {
+          val containerSize = IntSize(width, height)
+          placeables.forEach { placeable ->
+            val offset = contentAlignment.align(
+              size = IntSize(placeable.width, placeable.height),
+              space = containerSize,
+              layoutDirection = layoutDirection,
+            )
+            placeable.placeRelative(offset)
+          }
+        }
+      }
+
+      override fun IntrinsicMeasureScope.minIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int,
+      ): Int = measurables.maxOfOrNull { it.minIntrinsicWidth(height) } ?: 0
+
+      override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+        measurables: List<IntrinsicMeasurable>,
+        height: Int,
+      ): Int = measurables.maxOfOrNull { it.maxIntrinsicWidth(height) } ?: 0
+
+      override fun IntrinsicMeasureScope.minIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+      ): Int = measurables.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0
+
+      override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+        measurables: List<IntrinsicMeasurable>,
+        width: Int,
+      ): Int = measurables.maxOfOrNull { it.maxIntrinsicHeight(width) } ?: 0
+    }
+  }
+  Layout(
+    content = content,
+    modifier = modifier,
+    measurePolicy = measurePolicy,
+  )
+}
+
+@Composable
+private fun TguMochiAnimatedTextHost(
+  text: String,
+  modifier: Modifier,
+  style: TextStyle,
+  color: Color,
+  maxLines: Int,
+  softWrap: Boolean,
+  overflow: TextOverflow,
+  contentAlignment: Alignment,
+  allowWheel: Boolean,
+  useMarquee: Boolean,
+  enableMarqueeMotion: Boolean,
+  minFontScale: Float,
+  label: String,
+) {
   val currentSlotKey = resolveTguTextMotionSlotKey(text = text, enableNumericWheel = allowWheel)
   var previousNumber by remember { mutableStateOf(extractLeadingNumberOrNull(text)) }
   var direction by remember { mutableIntStateOf(1) }
@@ -690,7 +889,7 @@ fun TguMochiAnimatedText(
         style = style,
         color = color,
         contentAlignment = contentAlignment,
-        enabled = policy.enableTagMotion,
+        enabled = enableMarqueeMotion,
       )
     } else {
       Text(

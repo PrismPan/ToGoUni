@@ -402,8 +402,21 @@ fun TguMochiLazySheet(
     onHidden = onHidden,
     reopenKey = reopenKey,
   ) { dismissSheet ->
-    CompositionLocalProvider(LocalMochiListItemSpacing provides itemSpacing) {
+    val density = LocalDensity.current
+    val widthHost = remember { TguListContainerWidthHost() }
+    CompositionLocalProvider(
+      LocalMochiListItemSpacing provides itemSpacing,
+      LocalTguListContainerWidthHost provides widthHost,
+    ) {
       MochiLazySheetScaffold(
+        modifier = Modifier.onSizeChanged { size ->
+          if (size.width > 0) {
+            val innerWidthDp = (with(density) { size.width.toDp() } - 32.dp).coerceAtLeast(0.dp)
+            if (innerWidthDp != widthHost.widthDp) {
+              widthHost.widthDp = innerWidthDp
+            }
+          }
+        },
         header = {
           MochiSheetHeader(
             title = title,

@@ -38,9 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,6 +93,8 @@ import ui.feice.mochi.basic.MochiSurface
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.glow.mochiPressIndication
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
+import ui.feice.mochi.list.LocalMochiSegmentedLists
+import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.MochiDefaults
@@ -384,8 +388,9 @@ fun TimetableTab(
               runCatching { LocalDate.parse(iso).plusWeeks((animatedWeek - 1).toLong()) }.getOrNull()
             }
           }
+          val gridSurfaceColor = MochiDefaults.groupedContainer()
           MochiSurface(
-            color = MochiDefaults.groupedContainer(),
+            color = gridSurfaceColor,
             shape = MochiTheme.shapes.extraLarge,
             modifier = Modifier.fillMaxWidth(),
           ) {
@@ -419,6 +424,8 @@ fun TimetableTab(
                           textAlign = TextAlign.Center,
                         ),
                         color = if (isToday) colors.onPrimary else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                       )
                     }
                     if (dateForCol != null) {
@@ -426,6 +433,9 @@ fun TimetableTab(
                         text = "${dateForCol.monthValue}/${dateForCol.dayOfMonth}",
                         style = MochiTheme.textStyles.labelSmall.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
                         color = if (isToday) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        softWrap = false,
+                        minFontScale = 0.78f,
                       )
                     }
                   }
@@ -462,19 +472,25 @@ fun TimetableTab(
                         text = "$period",
                         style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
                         color = colors.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        minFontScale = 0.8f,
                       )
                       if (slot != null) {
                         Text(
                           text = slot.startTime,
                           style = MochiTheme.textStyles.labelSmall.copy(fontSize = 9.sp, fontFeatureSettings = "tnum"),
                           color = colors.onSurfaceVariant,
+                          maxLines = 1,
+                          softWrap = false,
+                          minFontScale = 0.75f,
                         )
                       }
                     }
                   }
                 }
 
-                // 7 Day Columns: single drawBehind grid + today wash + live time indicator (0 extra LayoutNodes)
+                // 7 Day Columns: drawBehind grid + today wash, foreground drawWithContent live time indicator
                 (1..7).forEach { dow ->
                   val isTodayCol = animatedWeek == state.currentWeek && dow == todayDow
                   val dayClusters = remember(animatedWeekCourses, dow) {
@@ -499,18 +515,42 @@ fun TimetableTab(
                             strokeWidth = strokePx,
                           )
                         }
+                      }
+                      .drawWithContent {
+                        drawContent()
                         if (isTodayCol && liveTimeProgressPeriod != null) {
-                          val y = (liveTimeProgressPeriod * slotH).coerceIn(2.dp.toPx(), size.height - 2.dp.toPx())
+                          val slotH = cellHeight.toPx()
+                          val dotRadius = 3.dp.toPx()
+                          val y = (liveTimeProgressPeriod * slotH).coerceIn(
+                            dotRadius,
+                            (size.height - dotRadius).coerceAtLeast(dotRadius),
+                          )
+                          val startX = dotRadius
+                          val endX = (size.width - 1.dp.toPx()).coerceAtLeast(startX)
+                          val haloColor = gridSurfaceColor.copy(alpha = 0.88f)
+                          drawLine(
+                            color = haloColor,
+                            start = Offset(startX, y),
+                            end = Offset(endX, y),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round,
+                          )
+                          drawCircle(
+                            color = haloColor,
+                            radius = dotRadius + 1.dp.toPx(),
+                            center = Offset(startX, y),
+                          )
                           drawLine(
                             color = colors.primary,
-                            start = Offset(2.dp.toPx(), y),
-                            end = Offset(size.width - 1.dp.toPx(), y),
+                            start = Offset(startX, y),
+                            end = Offset(endX, y),
                             strokeWidth = 1.5.dp.toPx(),
+                            cap = StrokeCap.Round,
                           )
                           drawCircle(
                             color = colors.primary,
-                            radius = 3.dp.toPx(),
-                            center = Offset(3.dp.toPx(), y),
+                            radius = dotRadius,
+                            center = Offset(startX, y),
                           )
                         }
                       },
@@ -646,6 +686,7 @@ fun TimetableTab(
                     iconName = TguIconNames.TIMETABLE,
                   )
                 } else {
+                  val segmentedLists = LocalMochiSegmentedLists.current
                   TguMochiListSection(
                     header = "${weekdayLabel(activeDay)}${if (dateLabel.isNotBlank()) " · $dateLabel" else ""}",
                   ) {
@@ -673,6 +714,8 @@ fun TimetableTab(
                       } else {
                         "${session.startPeriod}-${session.endPeriod}"
                       }
+                      val useNativeSegmentedCircle = segmentedLists && !isOngoingNow
+                      val leadingBadgeSize = if (segmentedLists) 40.dp else 34.dp
                       TguMochiListRow(
                         title = session.courseName,
                         subtitle = subtitle,
@@ -682,14 +725,35 @@ fun TimetableTab(
                         } else {
                           null
                         },
+                        leadingStyle = if (useNativeSegmentedCircle) {
+                          MochiListLeadingStyle.Symbol
+                        } else {
+                          MochiListLeadingStyle.Tile
+                        },
+                        leadingSize = leadingBadgeSize,
                         leading = {
-                          MochiSurface(
-                            shape = tileShape,
-                            color = if (isOngoingNow) colors.primaryContainer else colors.surfaceContainerHigh,
-                            contentColor = if (isOngoingNow) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                            modifier = Modifier.size(34.dp),
-                          ) {
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                          if (useNativeSegmentedCircle) {
+                            Text(
+                              text = periodText,
+                              style = MochiTheme.textStyles.labelSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                              ),
+                              color = colors.onSecondaryContainer,
+                              maxLines = 1,
+                              softWrap = false,
+                              minFontScale = 0.8f,
+                            )
+                          } else {
+                            Box(
+                              modifier = Modifier
+                                .size(leadingBadgeSize)
+                                .clip(CircleShape)
+                                .background(
+                                  if (isOngoingNow) colors.primaryContainer else colors.surfaceContainerHigh,
+                                ),
+                              contentAlignment = Alignment.Center,
+                            ) {
                               Text(
                                 text = periodText,
                                 style = MochiTheme.textStyles.labelSmall.copy(
@@ -699,6 +763,7 @@ fun TimetableTab(
                                 color = if (isOngoingNow) colors.onPrimaryContainer else colors.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
+                                minFontScale = 0.8f,
                               )
                             }
                           }

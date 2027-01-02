@@ -19,7 +19,7 @@
 - `:core:model`（纯 Kotlin JVM，零 Android SDK 依赖）
 - `:core:data`（Room、DataStore、Tink `SecureVault`、OkHttp 与数据接口；仅依赖 `:core:model`）
 - `:connector:{jwxs,wxykt,ujing,chaoxing,parcel}`（仅依赖 `:core:model` 与 `:core:data` 接口，**严禁反向依赖 `:app`**）
-- `:core:designsystem`（纯 **Mochi Compose 0.8.1** 六层底层架构：`TguMochiTheme`、`TguOverlayBackdrop`、`TguMochiScaffolds`、`TguMochiOverlays`、`TguMochiList`、`TguMochiFeedback`、`TguMochiMotion`、`TguIcons` 与原生 Canvas 图表；零 Material3 / 零 Haze / 零业务 ViewModel 依赖）
+- `:core:designsystem`（纯 **Mochi Compose 0.8.8** 六层底层架构：`TguMochiTheme`、`TguOverlayBackdrop`、`TguMochiScaffolds`、`TguMochiOverlays`、`TguMochiList`、`TguMochiFeedback`、`TguMochiMotion`、`TguIcons` 与原生 Canvas 图表；零 Material3 / 零 Haze / 零业务 ViewModel 依赖）
 - `:app`（主壳、业务页、Delegate 化 ViewModel 与系统能力）
 
 ### 2.2 关键工程约定
@@ -31,6 +31,10 @@
 - **深色模式与视觉一致性**：
   - 严禁硬编码文字色/背景色，统一使用 `MochiTheme.colorScheme` 与 `MochiTheme.tguSemanticColors`（严禁重新引入 Material 3 或 Haze）。
   - 动效、玻璃材质与阴影须响应 `LocalTguPerformanceTier`（`HIGH` / `BALANCED` / `LITE`）与系统减弱动态效果；所有滚动容器须统一挂载 `MochiScrollDefaults.flingBehavior()`，裸 `.clickable` 须配 `mochiPressIndication`（或 `indication = null`）。
+  - **`:core:designsystem` 叶子原语硬约束**：所有可能落入列表行、按钮、下拉菜单、筛选浮层或 `IntrinsicSize` 容器的叶子原语（文本、状态标签、徽章），**严禁使用 `BoxWithConstraints` 或 `SubcomposeLayout`**（会破坏 Compose 固有尺寸查询并触发运行时崩溃）；需要宽度感知时统一使用完整实现 4 项 Intrinsic 方法的单遍 `Layout`（已由 `TguMochiFoundationTest` 自动拦截）。
+- **Mochi 上游升级轻量检查流程**：
+  1. 对照上游 Release / Diff 核查两项关键变更：**公开控件默认外观**（如 `M3ControlStyle` 覆盖范围变化）与**内部布局/性能契约**（如 `0.8.8` 中 `MochiListRow` 的 `info.rowPlain = modifier === Modifier` 零裁切快路径、`MochiSheet` 的分帧构建与预绘）。
+  2. 升级依赖或改动 `:core:designsystem` 后，签包发布前须在模拟器实跑全核心页面 Compose 渲染冒烟套件（`TguCoreScreensRenderSmokeTest` + `JwxsFreeClassroomRenderTest`，含 `360dp` + `1.3x` 大字号体检）并确认 `adb logcat -d -b crash` 为空。
 - **安全与隐私底线**：
   - 严禁在日志、异常文案、测试夹具或诊断报告中写入真实学号、密码、JWT、Cookie、完整卡号、手机号、取件码、运单号或准考证号。
   - 所有单元测试夹具必须使用明显合成的占位数据（如 `0000000000`、`13800138000`、`YT0000000000001`）。

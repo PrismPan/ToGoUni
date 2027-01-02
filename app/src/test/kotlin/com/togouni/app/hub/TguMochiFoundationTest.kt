@@ -13,6 +13,7 @@ import com.togouni.core.designsystem.motion.isTguNumericWheelCandidate
 import com.togouni.core.designsystem.motion.resolveTguMotionPolicy
 import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
 import com.togouni.core.designsystem.motion.resolveTguTextMotionSlotKey
+import com.togouni.core.designsystem.motion.shouldUseTguNumericWheel
 import com.togouni.core.designsystem.motion.tguVisualTextUnits
 import com.togouni.core.designsystem.performance.VisualPerformanceTier
 import com.togouni.core.designsystem.theme.TguDefaultMochiAppearance
@@ -186,8 +187,21 @@ class TguMochiFoundationTest {
     assertFalse(isTguNumericWheelCandidate("东区 第二公共教学楼 A217"))
     assertFalse(isTguNumericWheelCandidate("20周 2027-01-11 星期一 08:30-10:30"))
     assertFalse(isTguNumericWheelCandidate("2026-12-13 08:18:08"))
+    assertFalse(isTguNumericWheelCandidate("08:20-10:00"))
+    assertFalse(isTguNumericWheelCandidate("10:20-12:00"))
+    assertFalse(isTguNumericWheelCandidate("08:30–10:30"))
+    assertFalse(isTguNumericWheelCandidate("14:00~16:00"))
     assertFalse(isTguNumericWheelCandidate("高等数学C(理三1) · 第二公共教学楼 A301"))
     assertFalse(isTguNumericWheelCandidate("line1\n2"))
+
+    // Numeric wheel overflow guard disables MochiCounterText whenever a numeric candidate would
+    // exceed its bounded slot width so trailing digits never stack on top of each other.
+    assertTrue(shouldUseTguNumericWheel("¥128.40", enableNumericWheel = true, measuredWidthPx = 120, maxWidthPx = 180))
+    assertTrue(shouldUseTguNumericWheel("¥128.40", enableNumericWheel = true, measuredWidthPx = 120, maxWidthPx = Int.MAX_VALUE))
+    assertFalse(shouldUseTguNumericWheel("¥128.40", enableNumericWheel = true, measuredWidthPx = 180, maxWidthPx = 180))
+    assertFalse(shouldUseTguNumericWheel("¥128.40", enableNumericWheel = true, measuredWidthPx = 220, maxWidthPx = 180))
+    assertFalse(shouldUseTguNumericWheel("¥128.40", enableNumericWheel = false, measuredWidthPx = 120, maxWidthPx = 300))
+    assertFalse(shouldUseTguNumericWheel("08:20-10:00", enableNumericWheel = true, measuredWidthPx = 100, maxWidthPx = 300))
 
     // Adaptive list-row trailing budget adapts to actual row width + font scale so wide cards
     // grant generous space while narrower MochiSheet rows NEVER encroach on left-side labels.
@@ -322,6 +336,64 @@ class TguMochiFoundationTest {
     )
     assertTrue(segmentedLeadingBudget in 120.dp..176.dp)
     assertTrue(groupedLeadingBudget in 120.dp..176.dp)
+
+    // Standard 360dp phone (328dp card width) with segmented 40dp leading badge reserves comfortable
+    // room for long course names while still fitting static HH:mm-HH:mm time ranges (~86-88dp).
+    val timetableSegmentedRowBudget = resolveTguListRowValueMaxWidth(
+      title = "高等数学C(理三1)",
+      hasSubtitle = true,
+      hasStatus = false,
+      hasTrailing = false,
+      hasChevron = true,
+      rowWidthDp = 328.dp,
+      hasLeading = true,
+      leadingSize = 40.dp,
+      segmented = true,
+    )
+    assertTrue(
+      "Segmented leading row on 360dp screen should keep >=90dp value budget (got $timetableSegmentedRowBudget)",
+      timetableSegmentedRowBudget >= 90.dp,
+    )
+  }
+
+  /**
+   * Architectural guardrail: `:core:designsystem` leaf primitives placed inside Mochi list rows,
+   * buttons, dropdowns, popovers, or `IntrinsicSize` containers must NEVER use `BoxWithConstraints`
+   * or `SubcomposeLayout` (which throws `IllegalStateException` on intrinsic measurement queries).
+   * Width-aware leaf primitives must use a single-pass `Layout` implementing all 4 intrinsic methods.
+   */
+  @Test
+  fun designsystemLeafPrimitives_neverUseSubcomposeLayoutOrBoxWithConstraints() {
+    val rootCandidates = listOf(
+      java.io.File("core/designsystem/src/main/kotlin/com/togouni/core/designsystem"),
+      java.io.File("../core/designsystem/src/main/kotlin/com/togouni/core/designsystem"),
+    )
+    val designSystemRoot = rootCandidates.firstOrNull { it.isDirectory }
+      ?: error("Could not locate :core:designsystem source root from ${java.io.File(".").absolutePath}")
+
+    val leafFiles = listOf(
+      "motion/TguMochiMotion.kt",
+      "components/TguMochiList.kt",
+      "components/TguMochiHeroStage.kt",
+      "components/TguMochiFilters.kt",
+      "components/TguMochiFeedback.kt",
+    )
+    val forbiddenCallRegex = Regex("""\b(BoxWithConstraints|SubcomposeLayout)\s*\(""")
+    val forbiddenImportRegex = Regex("""^\s*import\s+.*\.(BoxWithConstraints|SubcomposeLayout)\b""", RegexOption.MULTILINE)
+
+    leafFiles.forEach { relPath ->
+      val file = java.io.File(designSystemRoot, relPath)
+      assertTrue("Expected designsystem leaf file to exist: ${file.path}", file.isFile)
+      val source = file.readText()
+      assertFalse(
+        "$relPath must not import BoxWithConstraints or SubcomposeLayout (breaks intrinsics in Mochi buttons/dropdowns/list rows)",
+        forbiddenImportRegex.containsMatchIn(source),
+      )
+      assertFalse(
+        "$relPath must not call BoxWithConstraints(...) or SubcomposeLayout(...) (use a single-pass Layout with 4 intrinsic methods)",
+        forbiddenCallRegex.containsMatchIn(source),
+      )
+    }
   }
 
   @Test

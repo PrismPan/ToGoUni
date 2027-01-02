@@ -3,6 +3,8 @@ package com.togouni.core.designsystem.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -10,15 +12,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,9 +51,24 @@ import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.theme.MochiTheme
 
 /**
+ * Shares the measured container width of [TguMochiListSection] / [TguMochiListCard] /
+ * [TguMochiLazyColumn] / [TguMochiLazySheet] with nested [TguMochiListRow] and
+ * [TguMochiListPickerRow] instances without attaching per-row `onSizeChanged` modifiers.
+ * Keeping `modifier === Modifier` on [MochiListRow] preserves Mochi 0.8.8's `info.rowPlain`
+ * zero-`clipPath` scrolling fast path while giving newly scrolled rows exact Frame-0 budgets.
+ */
+@Stable
+internal class TguListContainerWidthHost {
+  var widthDp by mutableStateOf(Dp.Unspecified)
+}
+
+internal val LocalTguListContainerWidthHost = staticCompositionLocalOf<TguListContainerWidthHost?> { null }
+
+/**
  * Standard Mochi [LazyColumn] host that guarantees uniform [MochiScrollDefaults.flingBehavior]
- * physics and provides [LocalMochiListItemSpacing] automatically so nested [tguMochiListSection]
- * / [mochiListSection] groups join cleanly in both grouped-card and segmented-row modes.
+ * physics and provides [LocalMochiListItemSpacing] + [LocalTguListContainerWidthHost] automatically
+ * so nested [tguMochiListSection] / [mochiListSection] groups join cleanly in both grouped-card
+ * and segmented-row modes while keeping Mochi 0.8.8's zero-clip row fast path active.
  */
 @Composable
 fun TguMochiLazyColumn(
@@ -59,10 +79,25 @@ fun TguMochiLazyColumn(
   horizontalAlignment: Alignment.Horizontal = Alignment.Start,
   content: LazyListScope.() -> Unit,
 ) {
-  CompositionLocalProvider(LocalMochiListItemSpacing provides itemSpacing) {
+  val density = LocalDensity.current
+  val layoutDirection = LocalLayoutDirection.current
+  val horizontalPadDp = contentPadding.calculateStartPadding(layoutDirection) +
+    contentPadding.calculateEndPadding(layoutDirection)
+  val widthHost = remember { TguListContainerWidthHost() }
+  CompositionLocalProvider(
+    LocalMochiListItemSpacing provides itemSpacing,
+    LocalTguListContainerWidthHost provides widthHost,
+  ) {
     LazyColumn(
       state = state,
-      modifier = modifier,
+      modifier = modifier.onSizeChanged { size ->
+        if (size.width > 0) {
+          val innerWidthDp = (with(density) { size.width.toDp() } - horizontalPadDp).coerceAtLeast(0.dp)
+          if (innerWidthDp != widthHost.widthDp) {
+            widthHost.widthDp = innerWidthDp
+          }
+        }
+      },
       contentPadding = contentPadding,
       verticalArrangement = Arrangement.spacedBy(itemSpacing),
       horizontalAlignment = horizontalAlignment,
@@ -73,7 +108,7 @@ fun TguMochiLazyColumn(
 }
 
 /**
- * Lazy grouped section DSL delegating directly to Mochi 0.8.1's [mochiListSection] so long lists
+ * Lazy grouped section DSL delegating directly to Mochi 0.8.8's [mochiListSection] so long lists
  * recycle individual rows while preserving outer section corners, segmented 2dp gaps, and headers.
  */
 fun LazyListScope.tguMochiListSection(
@@ -94,7 +129,8 @@ fun LazyListScope.tguMochiListSection(
 
 /**
  * Wrapper over [MochiListSection] that defaults `animateHeight = false` so dynamic data/background
- * sync updates inside scrolling lists never trigger offscreen clip-layer height jumps.
+ * sync updates inside scrolling lists never trigger offscreen clip-layer height jumps, while
+ * measuring section width once to preserve Mochi 0.8.8's zero-clip `rowPlain` fast path on rows.
  */
 @Composable
 fun TguMochiListSection(
@@ -105,18 +141,30 @@ fun TguMochiListSection(
   animateHeight: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  MochiListSection(
-    modifier = modifier,
-    header = header,
-    footer = footer,
-    colors = colors,
-    animateHeight = animateHeight,
-    content = content,
-  )
+  val density = LocalDensity.current
+  val widthHost = remember { TguListContainerWidthHost() }
+  CompositionLocalProvider(LocalTguListContainerWidthHost provides widthHost) {
+    MochiListSection(
+      modifier = modifier.onSizeChanged { size ->
+        if (size.width > 0) {
+          val measuredDp = with(density) { size.width.toDp() }
+          if (measuredDp != widthHost.widthDp) {
+            widthHost.widthDp = measuredDp
+          }
+        }
+      },
+      header = header,
+      footer = footer,
+      colors = colors,
+      animateHeight = animateHeight,
+      content = content,
+    )
+  }
 }
 
 /**
- * Wrapper over [MochiListCard] defaulting `animateHeight = false`.
+ * Wrapper over [MochiListCard] defaulting `animateHeight = false` and sharing measured card width
+ * with nested rows so [MochiListRow] keeps `modifier === Modifier` (`rowPlain = true`).
  */
 @Composable
 fun TguMochiListCard(
@@ -126,13 +174,24 @@ fun TguMochiListCard(
   animateHeight: Boolean = false,
   content: @Composable () -> Unit,
 ) {
-  MochiListCard(
-    modifier = modifier,
-    colors = colors,
-    showDividers = showDividers,
-    animateHeight = animateHeight,
-    content = content,
-  )
+  val density = LocalDensity.current
+  val widthHost = remember { TguListContainerWidthHost() }
+  CompositionLocalProvider(LocalTguListContainerWidthHost provides widthHost) {
+    MochiListCard(
+      modifier = modifier.onSizeChanged { size ->
+        if (size.width > 0) {
+          val measuredDp = with(density) { size.width.toDp() }
+          if (measuredDp != widthHost.widthDp) {
+            widthHost.widthDp = measuredDp
+          }
+        }
+      },
+      colors = colors,
+      showDividers = showDividers,
+      animateHeight = animateHeight,
+      content = content,
+    )
+  }
 }
 
 /**
@@ -155,12 +214,14 @@ fun resolveTguListRowValueMaxWidth(
 ): Dp {
   val titleUnits = tguVisualTextUnits(title)
   val clampedFontScale = fontScale.coerceIn(0.85f, 1.5f)
-  val titleReserveDp = ((titleUnits * 9.2f + 12f) * clampedFontScale).dp.coerceIn(72.dp, 168.dp)
+  val maxTitleReserveDp = if (hasLeading) 132.dp else 168.dp
+  val titleReserveDp = ((titleUnits * 9.2f + 12f) * clampedFontScale).dp.coerceIn(72.dp, maxTitleReserveDp)
   val effectiveChevron = hasChevron && !segmented
   var chromeReserveDp = 48.dp
   if (hasLeading) {
     val leadMin = if (segmented) 40.dp else 20.dp
-    chromeReserveDp += leadingSize.coerceAtLeast(leadMin) + 14.dp
+    val leadGap = if (segmented) 16.dp else 14.dp
+    chromeReserveDp += leadingSize.coerceAtLeast(leadMin) + leadGap
   }
   if (effectiveChevron) chromeReserveDp += 22.dp
   if (hasStatus) chromeReserveDp += 72.dp
@@ -184,7 +245,7 @@ fun resolveTguListRowValueMaxWidth(
 /**
  * Unified list row built on [MochiListRow] that merges [status], [value], and [trailing] inside a
  * single vertically centered trailing container with dynamic row-width marquee budgeting and
- * tabular numerals (`tnum`), cooperating cleanly with both grouped and Mochi 0.8.1 segmented rows.
+ * tabular numerals (`tnum`), cooperating cleanly with both grouped and Mochi 0.8.8 segmented rows.
  */
 @Composable
 fun TguMochiListRow(
@@ -208,21 +269,10 @@ fun TguMochiListRow(
 ) {
   val density = LocalDensity.current
   val segmented = LocalMochiSegmentedLists.current
-  var rowWidthPx by remember { mutableIntStateOf(0) }
-  val rowWidthDp = if (rowWidthPx > 0) with(density) { rowWidthPx.toDp() } else Dp.Unspecified
+  val widthHost = LocalTguListContainerWidthHost.current
+  val needsFallbackMeasure = widthHost == null && value != null
+  var fallbackRowWidthPx by remember { mutableIntStateOf(0) }
   val valueTextColor = if (enabled) colors.secondary else colors.secondary.copy(alpha = 0.45f)
-  val valueMaxWidth = resolveTguListRowValueMaxWidth(
-    title = title,
-    hasSubtitle = subtitle != null,
-    hasStatus = status != null,
-    hasTrailing = trailing != null,
-    hasChevron = chevron,
-    rowWidthDp = rowWidthDp,
-    fontScale = density.fontScale,
-    hasLeading = leading != null,
-    leadingSize = leadingSize,
-    segmented = segmented,
-  )
   val mergedTrailing: (@Composable () -> Unit)? = if (status != null || value != null || trailing != null) {
     {
       Row(
@@ -233,6 +283,23 @@ fun TguMochiListRow(
           status()
         }
         if (value != null) {
+          val rowWidthDp = when {
+            widthHost != null -> widthHost.widthDp
+            fallbackRowWidthPx > 0 -> with(density) { fallbackRowWidthPx.toDp() }
+            else -> Dp.Unspecified
+          }
+          val valueMaxWidth = resolveTguListRowValueMaxWidth(
+            title = title,
+            hasSubtitle = subtitle != null,
+            hasStatus = status != null,
+            hasTrailing = trailing != null,
+            hasChevron = chevron,
+            rowWidthDp = rowWidthDp,
+            fontScale = density.fontScale,
+            hasLeading = leading != null,
+            leadingSize = leadingSize,
+            segmented = segmented,
+          )
           TguMochiAnimatedText(
             text = value,
             style = MochiTheme.textStyles.subhead.copy(fontFeatureSettings = "tnum"),
@@ -244,6 +311,7 @@ fun TguMochiListRow(
             enableNumericWheel = true,
             globalTierOnly = true,
             marqueeOnOverflow = true,
+            maxWidthHint = valueMaxWidth,
             label = "tgu_list_row_value",
             modifier = Modifier.widthIn(max = valueMaxWidth),
           )
@@ -257,13 +325,19 @@ fun TguMochiListRow(
     null
   }
 
+  val rowModifier = if (needsFallbackMeasure) {
+    modifier.onSizeChanged { size ->
+      if (size.width != fallbackRowWidthPx) {
+        fallbackRowWidthPx = size.width
+      }
+    }
+  } else {
+    modifier
+  }
+
   MochiListRow(
     title = title,
-    modifier = modifier.onSizeChanged { size ->
-      if (size.width != rowWidthPx) {
-        rowWidthPx = size.width
-      }
-    },
+    modifier = rowModifier,
     onClick = onClick,
     subtitle = subtitle,
     value = null,
@@ -300,21 +374,26 @@ fun TguMochiListPickerRow(
   val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
   val density = LocalDensity.current
   val segmented = LocalMochiSegmentedLists.current
-  var rowWidthPx by remember { mutableIntStateOf(0) }
-  val rowWidthDp = if (rowWidthPx > 0) with(density) { rowWidthPx.toDp() } else Dp.Unspecified
+  val widthHost = LocalTguListContainerWidthHost.current
+  var fallbackRowWidthPx by remember { mutableIntStateOf(0) }
   var expanded by remember { mutableStateOf(false) }
   TguHoldOverlayBackdropDemand(active = expanded)
   val menuItems = remember(options) {
     options.map { option -> MochiItem(label = option) }.toImmutableList()
   }
+  val rowModifier = if (widthHost == null) {
+    modifier.onSizeChanged { size ->
+      if (size.width != fallbackRowWidthPx) {
+        fallbackRowWidthPx = size.width
+      }
+    }
+  } else {
+    modifier
+  }
 
   TguMochiListRow(
     title = title,
-    modifier = modifier.onSizeChanged { size ->
-      if (size.width != rowWidthPx) {
-        rowWidthPx = size.width
-      }
-    },
+    modifier = rowModifier,
     enabled = enabled,
     colors = colors,
     onClick = if (enabled) {
@@ -341,6 +420,11 @@ fun TguMochiListPickerRow(
             }
           },
         ) {
+          val rowWidthDp = when {
+            widthHost != null -> widthHost.widthDp
+            fallbackRowWidthPx > 0 -> with(density) { fallbackRowWidthPx.toDp() }
+            else -> Dp.Unspecified
+          }
           val pickerValueMaxWidth = resolveTguListRowValueMaxWidth(
             title = title,
             hasSubtitle = false,
@@ -362,6 +446,7 @@ fun TguMochiListPickerRow(
             enableNumericWheel = true,
             globalTierOnly = true,
             marqueeOnOverflow = true,
+            maxWidthHint = pickerValueMaxWidth,
             label = "tgu_picker_row_value",
             modifier = Modifier.widthIn(max = pickerValueMaxWidth),
           )

@@ -343,7 +343,7 @@ private fun rememberTguDynamicSeedColor(): Color {
 }
 
 /**
- * Global Mochi 0.8.5 appearance specification shared across all Activities via [TguMochiRoot].
+ * Global Mochi 0.8.8 appearance specification shared across all Activities via [TguMochiRoot].
  * Defaults enable Material 3 Expressive (`SPEC_2025`) tonal surfaces ([LocalMochiTonalSurfaces])
  * and separate segmented list cards ([LocalMochiSegmentedLists]) as ToGoUni's unified visual
  * baseline.
@@ -424,9 +424,9 @@ fun resolveTguTextStyles(
 }
 
 /**
- * Unified ToGoUni × Mochi 0.8.5 application root theme.
+ * Unified ToGoUni × Mochi 0.8.8 application root theme.
  * Mount once at the root of each Activity: resolves live home-screen wallpaper colors (with
- * system Monet fallback) through Mochi 0.8.5's `SPEC_2025` [generateColorScheme] pipeline with
+ * system Monet fallback) through Mochi 0.8.8's `SPEC_2025` [MochiLookColors.seed] pipeline with
  * `tonalSurfaces`, manages optional AMOLED pure-black canvas, WCAG dark-container normalization,
  * separate segmented lists, 3-tier graphics/liquid-glass mapping, circular theme reveal
  * transitions, Lucide icon provider, system bar contrast, and Mochi overscroll physics.

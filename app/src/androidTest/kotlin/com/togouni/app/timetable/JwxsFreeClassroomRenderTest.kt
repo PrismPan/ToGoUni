@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.width
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
 import com.togouni.app.hub.JwxsAcademicState
+import com.togouni.app.hub.PersonalizationSheetContent
 import com.togouni.app.hub.TguHubUiState
 import com.togouni.app.hub.TguJwxsActions
 import com.togouni.core.designsystem.motion.resolveTguNavPageTransition
@@ -1396,6 +1397,68 @@ class JwxsFreeClassroomRenderTest {
       Thread.sleep(160L)
       composeRule.waitForIdle()
     }
+  }
+
+  /**
+   * Regression for intrinsics queries (`ButtonRowMeasurePolicy.measure` / `IntrinsicSize`) hitting
+   * [TguMochiAnimatedText] inside [PersonalizationSheetContent] (`TguMochiListPickerRow` +
+   * `TguMochiStatusChip`) under Mochi 0.8.8.
+   */
+  @Test
+  fun personalizationSheet_withPickerRowsAndStatusChip_opensAndRendersWithoutIntrinsicCrash() {
+    var openSheetFn: (() -> Unit)? = null
+    composeRule.setContent {
+      TguMochiRoot(
+        themeMode = TguThemeMode.LIGHT,
+        performanceTier = VisualPerformanceTier.HIGH,
+      ) {
+        var visible by remember { mutableStateOf(false) }
+        openSheetFn = { visible = true }
+        val backdrop = rememberMochiBackdrop(MochiDefaults.groupedBackground())
+        val demand = remember { TguOverlayBackdropDemand() }
+        CompositionLocalProvider(
+          LocalTguOverlayBackdrop provides backdrop,
+          LocalTguOverlayBackdropDemand provides demand,
+        ) {
+          Box(modifier = Modifier.fillMaxSize()) {
+            TguDemandBackdropBox(
+              backdrop = backdrop,
+              demand = demand,
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              Text("设置主页")
+            }
+            TguMochiSheet(
+              visible = visible,
+              title = "外观与性能",
+              onDismiss = { visible = false },
+              detents = listOf(MochiSheetDetent.Medium, MochiSheetDetent.Large),
+              initialDetent = MochiSheetDetent.Large,
+            ) {
+              PersonalizationSheetContent(
+                state = TguHubUiState(),
+                currentColumns = 2,
+                onSelectTheme = {},
+                onTogglePureBlackDark = {},
+                onSelectFontFamily = {},
+                onSelectLayoutMode = {},
+                onSelectPerformanceTier = {},
+              )
+            }
+          }
+        }
+      }
+    }
+
+    composeRule.waitForIdle()
+    composeRule.runOnIdle { openSheetFn?.invoke() }
+    composeRule.waitUntil(timeoutMillis = 5_000L) {
+      runCatching {
+        composeRule.onNodeWithText("应用字体").fetchSemanticsNode().boundsInRoot.height > 10f
+      }.getOrDefault(false)
+    }
+    composeRule.onNodeWithText("Google Sans").fetchSemanticsNode()
+    composeRule.onNodeWithText("内容排布").fetchSemanticsNode()
   }
 }
 
